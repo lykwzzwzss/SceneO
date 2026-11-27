@@ -11,7 +11,16 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import java.io.File
 
-open class AppInfoLoader(private val context: Context, private val cacheSize: Int = 0) {
+/**
+ * 应用信息 / 图标加载器。
+ *
+ * cacheSize 原来默认是 0，使 iconCaches 恒为 null —— 等于图标缓存整体关闭。
+ * 5 个列表适配器（AdapterAppList / AdapterSceneMode / AdapterFreezeApp /
+ * AdapterBatteryStats / ActivityFpsChart）都用默认值构造，滚动列表时每次 getView
+ * 都会重跑 getPackageInfo + loadIcon。默认改为 200 后一处生效。
+ * （AdapterProcess / AdapterProcessMini 显式传 100，不受影响。）
+ */
+open class AppInfoLoader(private val context: Context, private val cacheSize: Int = 200) {
     private val iconCaches = if (cacheSize < 1) null else LruCache<String, Drawable>(cacheSize)
     private fun saveCache(packageName: String, drawable: Drawable?) {
         if (iconCaches != null && drawable != null) {
@@ -19,14 +28,14 @@ open class AppInfoLoader(private val context: Context, private val cacheSize: In
         }
     }
 
-    private var pmInstance: PackageManager? = null
+    // 原来是 check-then-set：多个 IO 线程并发首次取 pm 时会各自赋值一次。
+    // 结果本身幂等（packageManager 是同一个实例），但 lazy(SYNCHRONIZED) 语义更准确。
+    private val pmInstance: PackageManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        context.packageManager
+    }
+
     protected val pm: PackageManager
-        get() {
-            if (pmInstance == null) {
-                pmInstance = context.packageManager
-            }
-            return pmInstance!!
-        }
+        get() = pmInstance
 
     fun loadIcon(item: AppInfo): Deferred<Drawable?> {
         return GlobalScope.async(Dispatchers.IO) {

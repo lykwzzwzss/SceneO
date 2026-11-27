@@ -22,6 +22,13 @@ class BackupRestoreUtils(var context: Activity) {
         private var recPartPath = ""
         private var dtboPartPath = ""
         private var persistPartPath = ""
+        // 上次探测的时间戳。探测失败时 bootPartPath 等会保持空串，
+        // 原先的缓存判断（bootPartPath 非空且文件仍存在）永远不成立，
+        // 于是分区名不匹配的机型上，每次进页面 / 每次刷写都会重探一轮
+        // （最多 8 次 itemExists + 4 次 find，每次都是一条 root 往返）。
+        // 加 TTL 既避免重复探测，又保留"用户刚授权 root 后能重试"的语义。
+        private const val PROBE_CACHE_TTL_MS = 30_000L
+        @Volatile private var lastProbeTime = 0L
 
         private fun resolvePartitionPath(name: String, slotSuffix: String): String {
             val candidates = ArrayList<String>()
@@ -58,6 +65,14 @@ class BackupRestoreUtils(var context: Activity) {
             if (bootPartPath.isNotEmpty() && RootFile.itemExists(bootPartPath)) {
                 return true
             }
+            // 30 秒内不重复探测（无论上次成功与否），避免频繁 root 往返
+            val now = System.currentTimeMillis()
+            if (lastProbeTime != 0L && now - lastProbeTime < PROBE_CACHE_TTL_MS) {
+                return bootPartPath.isNotEmpty() || recPartPath.isNotEmpty() ||
+                    dtboPartPath.isNotEmpty() || persistPartPath.isNotEmpty()
+            }
+            lastProbeTime = now
+
             val rawSuffix = KeepShellPublic.doCmdSync("getprop ro.boot.slot_suffix").trim()
             val slotSuffix = if (rawSuffix.startsWith("_")) rawSuffix else ""
 
@@ -95,80 +110,99 @@ class BackupRestoreUtils(var context: Activity) {
     }
 
     //刷入Boot
+    private fun weakSelf(): java.lang.ref.WeakReference<BackupRestoreUtils> =
+        java.lang.ref.WeakReference(this)
+
     fun flashBoot(path: String) {
         isSupport()
-        FlashImgThread(path, bootPartPath).start()
+        FlashImgThread(weakSelf(), path, bootPartPath).start()
     }
 
     fun flashRecovery(path: String) {
         isSupport()
-        FlashImgThread(path, recPartPath).start()
+        FlashImgThread(weakSelf(), path, recPartPath).start()
     }
 
     fun flashDTBO(path: String) {
         isSupport()
-        FlashImgThread(path, dtboPartPath).start()
+        FlashImgThread(weakSelf(), path, dtboPartPath).start()
     }
 
     fun flashPersist(path: String) {
         isSupport()
-        FlashImgThread(path, persistPartPath).start()
+        FlashImgThread(weakSelf(), path, persistPartPath).start()
     }
 
-    internal inner class FlashImgThread(var inputPath: String, var outputPath: String) : Thread() {
+    // 不能用 inner class：它会隐式持有 BackupRestoreUtils，而后者持有 Activity，
+    // dd 可能跑几十秒，期间用户按返回，Activity 就被这条线程钉住无法回收；
+    // showMsg / showProgressBar 也会 post 到已经 finish 的 Activity 上。
+    // 改成嵌套类 + WeakReference，并且只在真正要发消息的那一瞬取强引用，
+    // 绝不在 doCmdSync 期间持有（否则等于没改）。
+    internal class FlashImgThread(
+        private val owner: java.lang.ref.WeakReference<BackupRestoreUtils>,
+        var inputPath: String,
+        var outputPath: String
+    ) : Thread() {
         override fun run() {
             if (outputPath.isEmpty() || !RootFile.itemExists(outputPath)) {
-                showMsg("未找到对应分区或暂不支持您的设备！", true)
+                owner.get()?.showMsg("未找到对应分区或暂不支持您的设备！", true)
                 return
             }
-            showMsg("即将刷入\n$inputPath\n请勿操作手机！", true)
-            showProgressBar()
+            owner.get()?.showMsg("即将刷入\n$inputPath\n请勿操作手机！", true)
+            owner.get()?.showProgressBar()
             val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outputPath\" && sync && echo __OK__")
+            val done = owner.get()
             if (result.contains("__OK__")) {
-                showMsg("操作成功！", true)
+                done?.showMsg("操作成功！", true)
             } else {
-                showMsg("镜像刷入失败", true)
+                done?.showMsg("镜像刷入失败", true)
             }
-            hideProgressBar()
+            done?.hideProgressBar()
         }
     }
 
     fun saveBoot() {
         isSupport()
-        SaveImgThread(bootPartPath, "boot").start()
+        SaveImgThread(weakSelf(), bootPartPath, "boot").start()
     }
 
     fun saveRecovery() {
         isSupport()
-        SaveImgThread(recPartPath, "recovery").start()
+        SaveImgThread(weakSelf(), recPartPath, "recovery").start()
     }
 
     fun saveDTBO() {
         isSupport()
-        SaveImgThread(dtboPartPath, "dtbo").start()
+        SaveImgThread(weakSelf(), dtboPartPath, "dtbo").start()
     }
 
     fun savePersist() {
         isSupport()
-        SaveImgThread(persistPartPath, "persist").start()
+        SaveImgThread(weakSelf(), persistPartPath, "persist").start()
     }
 
-    internal inner class SaveImgThread(var inputPath: String, var outputName: String) : Thread() {
+    // 同 FlashImgThread：改成嵌套类 + WeakReference
+    internal class SaveImgThread(
+        private val owner: java.lang.ref.WeakReference<BackupRestoreUtils>,
+        var inputPath: String,
+        var outputName: String
+    ) : Thread() {
         override fun run() {
             val outPath = "${CommonCmds.SDCardDir}/$outputName.img"
 
             if (inputPath.isEmpty() || !RootFile.itemExists(inputPath)) {
-                showMsg("未找到对应分区或暂不支持您的设备！", true)
+                owner.get()?.showMsg("未找到对应分区或暂不支持您的设备！", true)
                 return
             }
-            showProgressBar()
+            owner.get()?.showProgressBar()
             val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outPath\" && sync && echo __OK__")
+            val done = owner.get()
             if (result.contains("__OK__")) {
-                showMsg("分区镜像导出成功，已保存为$outPath ！", true)
+                done?.showMsg("分区镜像导出成功，已保存为$outPath ！", true)
             } else {
-                showMsg("分区镜像导出失败！", true)
+                done?.showMsg("分区镜像导出失败！", true)
             }
-            hideProgressBar()
+            done?.hideProgressBar()
         }
     }
 }

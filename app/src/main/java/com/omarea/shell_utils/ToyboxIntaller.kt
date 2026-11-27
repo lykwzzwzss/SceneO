@@ -17,8 +17,15 @@ class ToyboxIntaller(private val context: Context) {
         val toyboxInstallPath = "$installPath/$fileName"
         val outsideToybox = getPrivateFilePath(context, toyboxInstallPath)
 
-        if (!File(outsideToybox).exists()) {
-            writePrivateFile(context.getAssets(), toyboxInstallPath, toyboxInstallPath, context)
+        // check-then-act 有并发窗口：两个线程可能同时看到"文件不存在"并同时开始写入，
+        // 后完成的那次会覆盖前者；若中途失败就会留下一个被截断的 toybox 二进制，
+        // 而它此后能通过 exists() 检查，导致 toybox 永久损坏（只能清数据恢复）。
+        // 加锁串行化，写入完成后用长度校验兜底。
+        synchronized(ToyboxIntaller::class.java) {
+            val target = File(outsideToybox)
+            if (!target.exists() || target.length() <= 0L) {
+                writePrivateFile(context.getAssets(), toyboxInstallPath, toyboxInstallPath, context)
+            }
         }
 
         return outsideToybox

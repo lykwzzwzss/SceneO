@@ -16,13 +16,17 @@ public class GpuUtils {
     private static String GPU_MEMORY_CMD1 = "cat /proc/mali/memory_usage | grep \"Total\" | cut -f2 -d \"(\" | cut -f1 -d \" \"";
     private static String GPU_MEMORY_CMD2 = null;
 
-    private static String platform;
-    private static boolean kgsGM = true;
-    private static Boolean $isAdrenoGPU = null;
-    private static Boolean $isMaliGPU = null;
+    // 这些字段被多个 TimerTask 线程（FloatMonitorMini:137、FloatFpsWatch:330）
+    // 并发惰性初始化，原先是纯 check-then-set 且无任何可见性保证，
+    // 一个线程可能看到"分支已定但内容未写"的中间态，
+    // 从而把 Adreno 当 Mali 处理，且该错误会持续到进程结束。
+    private static volatile String platform;
+    private static volatile boolean kgsGM = true;
+    private static volatile Boolean $isAdrenoGPU = null;
+    private static volatile Boolean $isMaliGPU = null;
     private static String gpuParamsDirAdreno = "/sys/class/kgsl/kgsl-3d0";
     private static String gpuParamsDirMali = "/sys/class/devfreq/gpufreq";
-    private static String gpuParamsDir = null;
+    private static volatile String gpuParamsDir = null;
 
     private static boolean isMTK() {
         if (platform == null) {
@@ -47,7 +51,11 @@ public class GpuUtils {
                 long b = (Long.parseLong(bytes));
                 return (b / 1024 / 1024) + "MB";
             } catch (Exception ex) {
-                kgsGM = false;
+                // 只在"节点确实不存在"时才永久关闭；瞬时失败（su 忙 / doCmdSync 返回 "error"）
+                // 不该把本进程后续所有 GPU 显存读取一并废掉。
+                if (!RootFile.INSTANCE.fileExists("/sys/devices/virtual/kgsl/kgsl/page_alloc")) {
+                    kgsGM = false;
+                }
             }
         }
         return null;
@@ -78,6 +86,11 @@ public class GpuUtils {
             return "";
         } else {
             String freq = KeepShellPublic.INSTANCE.doCmdSync(GPU_FREQ_CMD);
+            // doCmdSync 失败返回哨兵 "error"（5 个字符），正好短于下面的 6 字符裁剪阈值，
+            // 会被原样返回给 UI —— 首页/悬浮窗显示 "errorMhz"。
+            if (freq == null || "error".equals(freq)) {
+                return "";
+            }
             if (freq.length() > 6) {
                 return freq.substring(0, freq.length() - 6);
             }
@@ -168,6 +181,37 @@ public class GpuUtils {
         return gpuParamsDir;
     }
 
+    /**
+     * 写 sysfs 节点并回读校验。
+     *
+     * 原来的 setMinFreq / setMaxFreq / setGovernor / setAdrenoGPU* 都是
+     * "chmod + echo" 两条命令且完全不看返回值，写失败时 UI 仍显示"已设置"，
+     * 要到下次读回才发现没生效。
+     * 这里统一走 ( 写入 && 回读比对 ) && echo OK 的模式，
+     * 与 CpuFrequencyUtils.writeFrequency / SwapUtils.setVmParameter 保持一致。
+     *
+     * @return 是否确认写入成功
+     */
+    private static boolean writeAndVerify(String path, String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        // 值只允许数字/字母/下划线/空格/短横线，避免命令注入
+        if (!value.matches("[A-Za-z0-9_ .-]+")) {
+            return false;
+        }
+        // 写入后在同一条 shell 里把节点读回来，由 Java 侧比对，
+        // 避免在 $( ) 里再嵌一层引号（可读性差、后续改动容易改坏）。
+        String cmd = "chmod 0664 \"" + path + "\" 2>/dev/null; "
+                + "echo \"" + value + "\" > \"" + path + "\" 2>/dev/null; "
+                + "cat \"" + path + "\" 2>/dev/null";
+        String result = KeepShellPublic.INSTANCE.doCmdSync(cmd);
+        if (result == null || "error".equals(result)) {
+            return false;
+        }
+        return result.trim().equals(value);
+    }
+
     public static String[] getGovernors() {
         String g = KernelProrp.INSTANCE.getProp(getGpuParamsDir() + "/available_governors");
         return g.isEmpty() ? (new String[]{}) : g.split("[ ]+");
@@ -177,33 +221,24 @@ public class GpuUtils {
         return KernelProrp.INSTANCE.getProp(getGpuParamsDir() + "/min_freq");
     }
 
-    public static void setMinFreq(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 " + getGpuParamsDir() + "/min_freq;");
-        commands.add("echo " + value + " > " + getGpuParamsDir() + "/min_freq;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setMinFreq(String value) {
+        return writeAndVerify(getGpuParamsDir() + "/min_freq", value);
     }
 
     public static String getMaxFreq() {
         return KernelProrp.INSTANCE.getProp(getGpuParamsDir() + "/max_freq");
     }
 
-    public static void setMaxFreq(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 " + getGpuParamsDir() + "/max_freq;");
-        commands.add("echo " + value + " > " + getGpuParamsDir() + "/max_freq;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setMaxFreq(String value) {
+        return writeAndVerify(getGpuParamsDir() + "/max_freq", value);
     }
 
     public static String getGovernor() {
         return KernelProrp.INSTANCE.getProp(getGpuParamsDir() + "/governor");
     }
 
-    public static void setGovernor(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 " + getGpuParamsDir() + "/governor;");
-        commands.add("echo " + value + " > " + getGpuParamsDir() + "/governor;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setGovernor(String value) {
+        return writeAndVerify(getGpuParamsDir() + "/governor", value);
     }
 
     // #region Adreno GPU Power Level
@@ -211,33 +246,24 @@ public class GpuUtils {
         return KernelProrp.INSTANCE.getProp("/sys/class/kgsl/kgsl-3d0/min_pwrlevel");
     }
 
-    public static void setAdrenoGPUMinPowerLevel(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 /sys/class/kgsl/kgsl-3d0/min_pwrlevel;");
-        commands.add("echo " + value + " > /sys/class/kgsl/kgsl-3d0/min_pwrlevel;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setAdrenoGPUMinPowerLevel(String value) {
+        return writeAndVerify("/sys/class/kgsl/kgsl-3d0/min_pwrlevel", value);
     }
 
     public static String getAdrenoGPUMaxPowerLevel() {
         return KernelProrp.INSTANCE.getProp("/sys/class/kgsl/kgsl-3d0/max_pwrlevel");
     }
 
-    public static void setAdrenoGPUMaxPowerLevel(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 /sys/class/kgsl/kgsl-3d0/max_pwrlevel;");
-        commands.add("echo " + value + " > /sys/class/kgsl/kgsl-3d0/max_pwrlevel;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setAdrenoGPUMaxPowerLevel(String value) {
+        return writeAndVerify("/sys/class/kgsl/kgsl-3d0/max_pwrlevel", value);
     }
 
     public static String getAdrenoGPUDefaultPowerLevel() {
         return KernelProrp.INSTANCE.getProp("/sys/class/kgsl/kgsl-3d0/default_pwrlevel");
     }
 
-    public static void setAdrenoGPUDefaultPowerLevel(String value) {
-        ArrayList<String> commands = new ArrayList<>();
-        commands.add("chmod 0664 /sys/class/kgsl/kgsl-3d0/default_pwrlevel;");
-        commands.add("echo " + value + " > /sys/class/kgsl/kgsl-3d0/default_pwrlevel;");
-        KeepShellPublic.INSTANCE.doCmdSync(commands);
+    public static boolean setAdrenoGPUDefaultPowerLevel(String value) {
+        return writeAndVerify("/sys/class/kgsl/kgsl-3d0/default_pwrlevel", value);
     }
 
     public static String[] getAdrenoGPUPowerLevels() {

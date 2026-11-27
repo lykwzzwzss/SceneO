@@ -19,21 +19,20 @@ class ZenModeUtils(private val context: Context) {
     val ZEN_MODE_NO_INTERRUPTIONS = 2
     // val ZEN_MODE_ALARMS = 3
 
-    fun on() {
-        val contentResolver = context.contentResolver
-        if (Settings.Global.putInt(contentResolver, "zen_mode", ZEN_MODE_NO_INTERRUPTIONS)) {
-            return
-        } else {
-            KeepShellPublic.doCmdSync("settings put global zen_mode $ZEN_MODE_NO_INTERRUPTIONS")
-        }
-    }
+    // putInt 返回 Boolean：true = 写入被系统拒绝（同时会打一条 SecurityException）。
+    // 原写法语义正确但把"成功"和"失败"写在 if/else 里，很容易被读反；
+    // 这里改成显式的 !put，并把 shell 回退的结果也纳入返回值。
+    fun on(): Boolean = apply(ZEN_MODE_NO_INTERRUPTIONS)
 
-    fun off() {
+    fun off(): Boolean = apply(ZEN_MODE_OFF)
+
+    private fun apply(mode: Int): Boolean {
         val contentResolver = context.contentResolver
-        if (Settings.Global.putInt(contentResolver, "zen_mode", ZEN_MODE_OFF)) {
-            return
-        } else {
-            KeepShellPublic.doCmdSync("settings put global zen_mode $ZEN_MODE_OFF")
+        // putInt 成功返回 false（未抛异常）；失败返回 true
+        if (!Settings.Global.putInt(contentResolver, "zen_mode", mode)) {
+            return true
         }
+        // 无 WRITE_SECURE_SETTINGS 权限时走 root
+        return KeepShellPublic.doCmdSync("settings put global zen_mode $mode") != "error"
     }
 }

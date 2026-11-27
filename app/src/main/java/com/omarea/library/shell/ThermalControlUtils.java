@@ -57,17 +57,20 @@ public class ThermalControlUtils {
 
 
     public ArrayList<String> buildSetThermalParams(CpuStatus cpuStatus, ArrayList<String> commands) {
+        // echo 的值一律加引号：当前写入方只产生 1/0/Y/N（防御性缺失，非现行漏洞），
+        // 但 CpuStatus 是可变 POJO，将来任何一处写错就会变成命令注入。
+        // 与 CpuFrequencyUtils.setGovernor 的正例写法保持一致。
         if (!(cpuStatus.coreControl == null || cpuStatus.coreControl.isEmpty())) {
             commands.add("chmod 0664 " + thermal_core_control);
-            commands.add("echo " + cpuStatus.coreControl + " > " + thermal_core_control);
+            commands.add("echo \"" + cpuStatus.coreControl + "\" > " + thermal_core_control);
         }
         if (!(cpuStatus.vdd == null || cpuStatus.vdd.isEmpty())) {
             commands.add("chmod 0664 " + thermal_vdd_restriction);
-            commands.add("echo " + cpuStatus.vdd + " > " + thermal_vdd_restriction);
+            commands.add("echo \"" + cpuStatus.vdd + "\" > " + thermal_vdd_restriction);
         }
         if (!(cpuStatus.msmThermal == null || cpuStatus.msmThermal.isEmpty())) {
             commands.add("chmod 0664 " + thermal_parameters);
-            commands.add("echo " + cpuStatus.msmThermal + " > " + thermal_parameters);
+            commands.add("echo \"" + cpuStatus.msmThermal + "\" > " + thermal_parameters);
         }
         return commands;
     }

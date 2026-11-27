@@ -27,7 +27,11 @@ class GeneralPermissions(private val context: Context) {
     }
 
 
-    fun grantPermissions() {
+    /**
+     * 批量授予应用所需的 root 侧权限。
+     * @return 整段脚本是否成功执行（原来无返回值，失败对调用方完全不可见）
+     */
+    fun grantPermissions(): Boolean {
         val shellStr = StringBuilder()
         // 必需的权限
         val requiredPermission = arrayOf(
@@ -55,7 +59,14 @@ class GeneralPermissions(private val context: Context) {
                 if (!checkPermission(it)) {
                     val option = it.substring("android.permission.".length)
                     shellStr.append("appops set ${context.packageName} ${option} allow\n")
-                    shellStr.append("pm grant ${context.packageName} $it\n")
+                    // CHANGE_CONFIGURATION / WRITE_SECURE_SETTINGS 的 protectionLevel 是
+                    // signature|privileged，pm grant 只会返回
+                    // "Error: Permission ... is not a changeable permission type"，
+                    // 白白往 shell 里多塞一条必然失败的命令。
+                    if (it != Manifest.permission.WRITE_SECURE_SETTINGS &&
+                            it != Manifest.permission.CHANGE_CONFIGURATION) {
+                        shellStr.append("pm grant ${context.packageName} $it\n")
+                    }
                 }
             }
         }
@@ -73,6 +84,10 @@ class GeneralPermissions(private val context: Context) {
             cmds.append("pm grant ${context.packageName} android.permission.WRITE_SETTINGS;\n")
         }
         */
-        KeepShellPublic.doCmdSync(shellStr.toString())
+        if (shellStr.isEmpty()) {
+            return true
+        }
+        // 原来丢弃返回值，用户点完"一键授权"拿不到任何成功/失败反馈
+        return KeepShellPublic.doCmdSync(shellStr.toString()) != "error"
     }
 }

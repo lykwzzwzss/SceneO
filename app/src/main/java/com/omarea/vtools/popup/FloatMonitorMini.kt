@@ -147,7 +147,8 @@ public class FloatMonitorMini(private val mContext: Context) {
         if (centerIndex >= 2) {
             try {
                 for (i in centerIndex until coreCount) {
-                    val coreLoad = loads[i]!!
+                    // 用 ?: 而不是 !!：核心离线/热插拔时该索引可能根本没有采样值
+                    val coreLoad = loads[i] ?: -1.0
                     if (coreLoad > bigCoreLoadMax) {
                         bigCoreLoadMax = coreLoad
                     }

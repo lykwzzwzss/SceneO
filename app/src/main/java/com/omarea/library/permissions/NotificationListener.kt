@@ -23,11 +23,16 @@ class NotificationListener {
     fun setPermission(context: Context) {
         try {
             val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            //intent.data = Uri.parse("package:" + context.getPackageName())
-            //intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // 非 Activity 上下文（applicationContext / Service）启动 Activity 必须带 NEW_TASK，
+            // 否则 API 28+ 直接抛 AndroidRuntimeException。
+            // FloatPowercfgSelector 传进来的正是 applicationContext，
+            // 原来这个异常被下面的空 catch 吞掉，表现为"点了没反应"，该开关 100% 打不开。
+            if (context !is android.app.Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             context.startActivity(intent)
         } catch (ex: Exception) {
-
+            android.util.Log.e("Scene-NotificationListener", "open notification listener settings failed: " + ex.message)
         }
     }
 }

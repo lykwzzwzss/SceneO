@@ -20,9 +20,20 @@ public class GpuInfo {
 
     // 注意：container必须是可见的，且高度宽度不能为0，否则回调不会被执行
     public static void getGpuInfo(ViewGroup container, GpuInfoHandler gpuInfoHandler) {
-        GpuInfoView gpuInfoView = new GpuInfoView(container, gpuInfoHandler);
-        container.removeAllViews();
-        container.addView(gpuInfoView);
+        // 构造器里已经 container.addView(this)，
+        // 原来这里又 removeAllViews() 再 addView：多一轮 surface 创建/销毁，
+        // 且会把调用方容器里原有的其它子 View 一并清掉。
+        //
+        // 另外必须防重复：FragmentHome.onViewCreated 每次返回首页都会调用本方法。
+        // 容器不可见时 surface 永远不会创建，onSurfaceCreated 里的 removeView
+        // 也就永远不执行，于是每进出一次首页就多挂一个 GLSurfaceView + EGL 上下文，
+        // 直到 Fragment 销毁才释放。
+        for (int i = 0; i < container.getChildCount(); i++) {
+            if (container.getChildAt(i) instanceof GpuInfoView) {
+                return;
+            }
+        }
+        new GpuInfoView(container, gpuInfoHandler);
     }
 
     @SuppressLint("ViewConstructor")

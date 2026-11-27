@@ -20,13 +20,42 @@ class SwapUtils(private val context: Context) {
 
     private var swapfilePath: String = "/data/swapfile"
     private var swapControlScript = FileWrite.writePrivateShellFile("addin/swap_control.sh", "addin/swap_control.sh", context)
+    // 该字段被内存回收路径与设置页并发首调，必须 volatile
+    @Volatile
     private var swapForceKswapdScript:String? = null
+    // 原来用 script == null 同时表达"未初始化"和"初始化失败"，
+    // 失败后每次调用都会重写脚本 + 删日志。单独用一个标志区分两者。
+    @Volatile
+    private var swapForceKswapdScriptTried: Boolean = false
     private val zramControlScript by lazy {
         FileWrite.writePrivateShellFile("addin/zram_control.sh", "addin/zram_control.sh", context)
     }
 
     companion object {
         private val swapLock = Any()
+
+        /**
+         * 安全地取 /proc/swaps 行内的第 [index] 列并转 Int。
+         *
+         * /proc/swaps 的列数依赖内核版本与 swap 后端（zram / 文件 / 分区并不完全一致），
+         * 原来各 getter 直接写 `cols[3]` / `cols[4]`，且取列语句落在 try 之外 ——
+         * 行短时抛出的 IndexOutOfBoundsException 会从 getter 直接逃逸。
+         * 三个 getter 的调用方都是 ActivitySwap 里的裸 TimerTask，
+         * 异常一旦逃逸就会静默打死该 Timer，swap 用量从此不再刷新。
+         *
+         * @return 列值，行太短或非数字时返回 null
+         */
+        @JvmStatic
+        fun columnAsInt(row: String, index: Int): Int? {
+            if (index < 0) {
+                return null
+            }
+            val cols = row.split(" ")
+            if (index >= cols.size) {
+                return null
+            }
+            return cols[index].toIntOrNull()
+        }
 
         fun setVmParameter(parameter: VmParameter, value: Int, keepShell: KeepShell? = null): Boolean {
             val node = "/proc/sys/vm/${parameter.node}"
@@ -199,13 +228,21 @@ class SwapUtils(private val context: Context) {
     // 强制触发内存回收
     // level    0:极微    1:轻微    2:更重    3:极端
     fun forceKswapd(level: Int): String {
-        if (swapForceKswapdScript == null) {
-            swapForceKswapdScript = FileWrite.writePrivateShellFile("addin/force_compact.sh", "addin/force_compact.sh", context)
-            KeepShellPublic.doCmdSync("rm /cache/force_compact.log 2>/dev/null")
+        if (!swapForceKswapdScriptTried) {
+            synchronized(this) {
+                if (!swapForceKswapdScriptTried) {
+                    swapForceKswapdScript = FileWrite.writePrivateShellFile("addin/force_compact.sh", "addin/force_compact.sh", context)
+                    KeepShellPublic.doCmdSync("rm /cache/force_compact.log 2>/dev/null")
+                    swapForceKswapdScriptTried = true
+                }
+            }
         }
 
-        if (swapForceKswapdScript != null) {
-            return KeepShellPublic.getInstance("swap-clear", true).doCmdSync("sh $swapForceKswapdScript $level")
+        // 路径必须加引号：部分定制 ROM 的私有目录路径含空格，
+        // 裸拼接会让 sh 只拿到路径的前半段。
+        val script = swapForceKswapdScript
+        if (!script.isNullOrEmpty()) {
+            return KeepShellPublic.getInstance("swap-clear", true).doCmdSync("sh \"$script\" $level")
         }
         return "Fail!"
     }
@@ -229,15 +266,15 @@ class SwapUtils(private val context: Context) {
             }
             for (row in procSwaps) {
                 if (row.startsWith("/swapfile ") || row.startsWith("/data/swapfile ") || (loopName != null && row.contains(loopName))) {
-                    val cols = row.split(" ").toMutableList()
-                    val sizeStr = cols[2]
-                    val usedStr = cols[3]
-
-                    try {
-                        return usedStr.toInt() / 1024
-                    } catch (ex: java.lang.Exception) {
-                        break
+                    // 取列必须放在 try 之内（原来在 try 之前）：
+                    // /proc/swaps 行异常时 cols[3] 会抛 IndexOutOfBoundsException，
+                    // 而调用方是 ActivitySwap 里的裸 TimerTask —— 异常逃逸会打死该 Timer，
+                    // 之后 swap 用量再也不刷新，且不会再恢复。
+                    val used = columnAsInt(row, 3)
+                    if (used != null) {
+                        return used / 1024
                     }
+                    break
                 }
             }
             return -1
@@ -246,16 +283,13 @@ class SwapUtils(private val context: Context) {
     val zramUsedSize: Int
         get() {
             for (row in procSwaps) {
-            if (row.substringBefore(' ').endsWith("/zram0")) {
-                    val cols = row.split(" ").toMutableList()
-                    val sizeStr = cols[2]
-                    val usedStr = cols[3]
-
-                    try {
-                        return usedStr.toInt() / 1024
-                    } catch (ex: java.lang.Exception) {
-                        break
+                if (row.substringBefore(' ').endsWith("/zram0")) {
+                    // 同 swapUsedSize：走 columnAsInt，避免越界异常从 getter 逃逸打死 Timer。
+                    val used = columnAsInt(row, 3)
+                    if (used != null) {
+                        return used / 1024
                     }
+                    break
                 }
             }
             return -1
@@ -265,13 +299,12 @@ class SwapUtils(private val context: Context) {
         get() {
             for (row in procSwaps) {
                 if (row.substringBefore(' ').endsWith("/zram0")) {
-                    val cols = row.split(" ").toMutableList()
-
-                    try {
-                        return cols[4].toInt()
-                    } catch (ex: java.lang.Exception) {
-                        break
+                    // 同上：走 columnAsInt，越界不能从 getter 逃逸。
+                    val priority = columnAsInt(row, 4)
+                    if (priority != null) {
+                        return priority
                     }
+                    break
                 }
             }
             return null

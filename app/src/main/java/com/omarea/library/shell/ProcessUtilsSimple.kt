@@ -81,7 +81,9 @@ class ProcessUtilsSimple(private val context: Context) {
     // 解析单行数据
     private fun readRow(row: String): ProcessInfo? {
         val columns = row.split(" +".toRegex()).toTypedArray()
-        if (columns.size >= 3) {
+        // 下面用到了 columns[3]，判据必须是 >= 4，否则恰好 3 列的行会抛
+        // ArrayIndexOutOfBoundsException 并被 catch 吞掉，进程静默从列表消失。
+        if (columns.size >= 4) {
             try {
                 val processInfo = ProcessInfo()
                 processInfo.cpu = columns[0].toFloat()
@@ -108,13 +110,10 @@ class ProcessUtilsSimple(private val context: Context) {
             val psCommand = this.psCommand.toString()
             if (psCommand.isNotEmpty()) {
                 val skipRows = if (psCommand.startsWith("ps")) 1 else 0
-                val rows = KeepShellPublic.doCmdSync(psCommand).split("\n".toRegex()).toTypedArray()
-                var index = 0
-                for (row in rows) {
-                    if (index < skipRows) {
-                        continue
-                    }
-                    index ++
+                val rows = KeepShellPublic.doCmdSync(psCommand).split("\n".toRegex())
+                // 复用 ProcessUtils.rowsAfterHeader：B2-01 的 skipRows 语义只在一处定义，
+                // 避免两个文件各自改一遍、再各自改错一遍。
+                for (row in ProcessUtils.rowsAfterHeader(rows, skipRows)) {
                     val processInfo = readRow(row.trim { it <= ' ' })
                     if (processInfo != null) {
                         processInfoList.add(processInfo)
@@ -193,10 +192,11 @@ class ProcessUtilsSimple(private val context: Context) {
                 // Log.e("Scene-ProcessUtils", "" + ex.getMessage() + " -> " + row);
             }
         }
-        threadData.sortWith { o1, o2 ->
-            val r = o2.cpuLoad - o1.cpuLoad
-            if (r > 0) 1 else if (r < 0) -1 else 0
-        }
+        // 用"差值再判符号"不是合法 comparator：遇到 NaN（toybox top 在单次采样、
+        // 总时长差为 0 时会打印 nan，而 "nan".toDouble() 不抛异常）时三个比较全为 false，
+        // 该元素变得"与所有元素相等"，传递性被破坏 —— TimSort 在 ≥32 元素时抛
+        // IllegalArgumentException，而这里没有 try，异常会冒泡到 TimerTask 把线程面板打死。
+        threadData.sortWith(Comparator { o1, o2 -> java.lang.Double.compare(o2.cpuLoad, o1.cpuLoad) })
         val count = threadData.size
         /*
            String taskDir = "/proc/" + pid + "/task/";

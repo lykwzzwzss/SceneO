@@ -22,8 +22,11 @@ public class CpuFrequencyUtils {
     // private  final  String scaling_cur_freq = cpufreq_sys_dir + "cpuinfo_cur_freq";
     private final String scaling_max_freq = cpufreq_sys_dir + "scaling_max_freq";
     private final String scaling_governor = cpufreq_sys_dir + "scaling_governor";
-    private volatile ArrayList<String[]> cpuClusterInfo;
-    private final ArrayList<String> clusterPaths = new ArrayList<>();
+    // 簇信息是设备级不可变事实，实例化一次即可全局复用。
+    // 原来是实例字段，每 new 一个 CpuFrequencyUtil 都要重新读一遍 related_cpus
+    //（每个 policy 目录一条 root 往返），FloatFpsWatch 一处就连 new 了两个。
+    private static volatile ArrayList<String[]> cpuClusterInfo;
+    private static final ArrayList<String> clusterPaths = new ArrayList<>();
     private static final String PPM_MIN = "/proc/ppm/policy/hard_userlimit_min_cpu_freq";
     private static final String PPM_MAX = "/proc/ppm/policy/hard_userlimit_max_cpu_freq";
     private SceneJNI JNI = new SceneJNI();
@@ -36,6 +39,17 @@ public class CpuFrequencyUtils {
         return platform.startsWith("mt");
     }
 
+    /**
+     * cluster 是否可安全用于索引 getClusterInfo() / clusterPaths。
+     *
+     * 原来这几个 getter 只判了上界（cluster >= size()），负数照样放行，
+     * 随后 ArrayList.get(-1) 抛 IndexOutOfBoundsException。
+     * setMin/Max/Governor 已经做了双边界，这里补齐 getter 侧的一致性。
+     */
+    private boolean validCluster(Integer cluster) {
+        return cluster != null && cluster >= 0 && cluster < getClusterInfo().size();
+    }
+
     private String getCpuFreqValue(String path) {
         long freqValue = JNI.getKernelPropLong(path);
         if (freqValue > -1) {
@@ -45,7 +59,7 @@ public class CpuFrequencyUtils {
     }
 
     public String[] getAvailableFrequencies(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return new String[]{};
         }
         String[] frequencies;
@@ -63,7 +77,7 @@ public class CpuFrequencyUtils {
     }
 
     public String getCurrentMaxFrequency(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return "";
         }
         return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_max_freq");
@@ -74,7 +88,7 @@ public class CpuFrequencyUtils {
     }
 
     public String getCurrentFrequency(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return "";
         }
 
@@ -86,7 +100,7 @@ public class CpuFrequencyUtils {
     }
 
     public String getCurrentMinFrequency(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return "";
         }
         return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_min_freq");
@@ -97,14 +111,14 @@ public class CpuFrequencyUtils {
     }
 
     public String[] getAvailableGovernors(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return new String[]{};
         }
         return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_available_governors").trim().split("\\s+");
     }
 
     public String getCurrentScalingGovernor(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return "";
         }
         return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_governor");
@@ -115,7 +129,7 @@ public class CpuFrequencyUtils {
     }
 
     public HashMap<String, String> getCurrentScalingGovernorParams(Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
+        if (!validCluster(cluster)) {
             return null;
         }
         String cpu = "cpu" + getClusterInfo().get(cluster)[0];
@@ -207,10 +221,19 @@ public class CpuFrequencyUtils {
     */
 
     public boolean getCoreOnlineState(int coreIndex) {
+        // cpu0 是 boot CPU，内核从不导出 /sys/devices/system/cpu/cpu0/online，
+        // getProp 恒返回 "" -> 恒 false -> CPU 0 在界面上永远显示为"离线"。
+        if (coreIndex == 0) {
+            return true;
+        }
         return KernelProrp.INSTANCE.getProp("/sys/devices/system/cpu/cpu0/online".replace("cpu0", "cpu" + coreIndex)).equals("1");
     }
 
     public void setCoreOnlineState(int coreIndex, boolean online) {
+        // 同上：cpu0 不可热插拔，写一个不存在的节点是静默空操作。
+        if (coreIndex == 0) {
+            return;
+        }
         ArrayList<String> commands = new ArrayList<>();
         if (exynosCpuhotplugSupport() && getExynosHotplug()) {
             commands.add("echo 0 > /sys/devices/system/cpu/cpuhotplug/enabled;");
@@ -301,7 +324,7 @@ public class CpuFrequencyUtils {
 
     public ArrayList<String[]> getClusterInfo() {
         if (cpuClusterInfo != null) return cpuClusterInfo;
-        synchronized (this) {
+        synchronized (CpuFrequencyUtils.class) {
             if (cpuClusterInfo != null) return cpuClusterInfo;
             ArrayList<String[]> clusters = new ArrayList<>();
             File[] policies = new File("/sys/devices/system/cpu/cpufreq")
@@ -387,7 +410,9 @@ public class CpuFrequencyUtils {
         ArrayList<String> commands = new ArrayList<>();
         if (cpuStatus != null) {
             // thermal
-            commands.addAll(new ThermalControlUtils().buildSetThermalParams(cpuStatus, commands));
+            // buildSetThermalParams 会把命令追加进传入的 commands 并原样返回同一个引用，
+            // 再 addAll 等于把自己加到自己身上 —— 每条 thermal 命令会被下发两遍。
+            new ThermalControlUtils().buildSetThermalParams(cpuStatus, commands);
 
             // core online
             if (cpuStatus.coreOnline != null && cpuStatus.coreOnline.size() > 0) {

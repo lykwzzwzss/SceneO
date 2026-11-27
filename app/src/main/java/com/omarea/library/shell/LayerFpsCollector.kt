@@ -25,7 +25,25 @@ class LayerFpsCollector(private val keepShell: KeepShell) {
     private var lastPollTimeNs: Long = 0L
     private var consecutiveEmptyCount: Int = 0
 
+    /**
+     * 重置代数。sample() 在锁内做 1~2 次 root 往返（doCmdSync 没有读超时），
+     * 而 reset() 由 UI 线程调用（FloatFpsWatch 的开始/停止录制），
+     * 若 reset() 去抢同一把锁，UI 线程就会被 su 往返卡住 → 人为制造 ANR。
+     * 因此 reset() 不取锁，只递增一个 volatile 代数；
+     * sample() 在下次进入锁内时发现代数变化，再做真正的清零。
+     */
+    @Volatile
+    private var resetGeneration: Long = 0L
+
+    /** 已处理到的重置代数，只在 sample() 的锁内读写。 */
+    private var observedGeneration: Long = 0L
+
     fun reset() {
+        resetGeneration++
+    }
+
+    /** 真正清零字段。调用方必须持有 this 的锁。 */
+    private fun clearState() {
         cachedPkg = null
         cachedLayer = null
         lastResolveTimeMs = 0L
@@ -38,9 +56,21 @@ class LayerFpsCollector(private val keepShell: KeepShell) {
      * 采集当前前台包名对应图层的 FPS、是否静止、Jank 次数。
      * 若无法定位图层或系统不支持，返回 valid = false，调用方可无缝回退到内核 measured_fps。
      */
+    // sample() 由 TimerTask 线程调用、reset() 由 UI 线程调用，
+    // 下面 6 个可变字段两边都读写且无任何同步。
+    // 不加以保护时，一次 reset 插进 sample 的中间会造成
+    // "缓存层名已清但 lastPresentTimeNs 未清"之类的错配，
+    // 进而算出错误的 fps / 虚假的静止判定。
+    @Synchronized
     fun sample(packageName: String?): LayerSample {
+        // 先把期间累积的 reset 请求落地（见 resetGeneration 的说明）
+        if (observedGeneration != resetGeneration) {
+            observedGeneration = resetGeneration
+            clearState()
+        }
+
         if (packageName.isNullOrEmpty() || packageName == "android") {
-            reset()
+            clearState()
             return LayerSample(0f, false, 0, false)
         }
 

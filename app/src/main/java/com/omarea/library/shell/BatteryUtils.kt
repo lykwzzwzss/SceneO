@@ -124,7 +124,9 @@ class BatteryUtils {
                         if (info.startsWith("POWER_SUPPLY_CHARGE_FULL=")) {
                             val keyword = "POWER_SUPPLY_CHARGE_FULL="
                             stringBuilder.append("充满容量 = ")
-                            stringBuilder.append(info.substring(keyword.length, keyword.length + 4))
+                            // 定长 +4 在 "POWER_SUPPLY_CHARGE_FULL=0" 这类短值上会越界，
+                            // 而外层是空 catch，只会静默丢行。
+                            stringBuilder.append(info.substring(keyword.length).let { if (it.length > 4) it.substring(0, 4) else it })
                             if (mahLength == 0) {
                                 val value = info.substring(keyword.length, info.length)
                                 mahLength = value.length
@@ -133,34 +135,42 @@ class BatteryUtils {
                         } else if (info.startsWith("POWER_SUPPLY_CHARGE_FULL_DESIGN=")) {
                             val keyword = "POWER_SUPPLY_CHARGE_FULL_DESIGN="
                             stringBuilder.append("设计容量 = ")
-                            stringBuilder.append(info.substring(keyword.length, keyword.length + 4))
+                            stringBuilder.append(info.substring(keyword.length).let { if (it.length > 4) it.substring(0, 4) else it })
                             stringBuilder.append("mAh")
                             val value = info.substring(keyword.length, info.length)
                             mahLength = value.length
                         } else if (info.startsWith("POWER_SUPPLY_TEMP=")) {
                             val keyword = "POWER_SUPPLY_TEMP="
                             stringBuilder.append("电池温度 = ")
-                            val temp = info.substring(keyword.length, info.length)
-                            val prefix = if (temp.contains("-")) "-" else ""
-                            val tempStr = temp.replace("-", "")
-                            stringBuilder.append(prefix)
-                            stringBuilder.append(if (tempStr.length >= 3) {
-                                tempStr.substring(0, 3).toInt() / 10f
+                            // 原来用定长 substring 取前 3 / 前 2 位，
+                            // "POWER_SUPPLY_TEMP=5" 这类短值直接越界。
+                            // 改为按数值解析，同时保留原有"除以 10"的温度换算。
+                            val temp = info.substring(keyword.length).trim()
+                            val rawTemp = temp.toIntOrNull()
+                            if (rawTemp != null) {
+                                stringBuilder.append(if (rawTemp < 0) "-" else "")
+                                stringBuilder.append(if (kotlin.math.abs(rawTemp) >= 100) {
+                                    kotlin.math.abs(rawTemp) / 10f
+                                } else {
+                                    kotlin.math.abs(rawTemp)
+                                })
                             } else {
-                                tempStr.substring(0, 2).toInt()
-                            })
+                                stringBuilder.append(temp)
+                            }
                             stringBuilder.append("°C")
                         } else if (info.startsWith("POWER_SUPPLY_TEMP_WARM=")) {
                             val keyword = "POWER_SUPPLY_TEMP_WARM="
                             stringBuilder.append("警戒温度 = ")
-                            val value = Integer.parseInt(info.substring(keyword.length, info.length))
-                            stringBuilder.append(value / 10)
+                            // parseInt 遇到空值/非数字会抛异常，而外层是空 catch，
+                            // 结果是"整行静默消失"。改为 toIntOrNull 兜住。
+                            val raw = info.substring(keyword.length).trim()
+                            stringBuilder.append(raw.toIntOrNull()?.let { it / 10 } ?: raw)
                             stringBuilder.append("°C")
                         } else if (info.startsWith("POWER_SUPPLY_TEMP_COOL=")) {
                             val keyword = "POWER_SUPPLY_TEMP_COOL="
                             stringBuilder.append("低温温度 = ")
-                            val value = Integer.parseInt(info.substring(keyword.length, info.length))
-                            stringBuilder.append(value / 10)
+                            val raw = info.substring(keyword.length).trim()
+                            stringBuilder.append(raw.toIntOrNull()?.let { it / 10 } ?: raw)
                             stringBuilder.append("°C")
                         } else if (info.startsWith("POWER_SUPPLY_VOLTAGE_NOW=")) {
                             val keyword = "POWER_SUPPLY_VOLTAGE_NOW="
@@ -233,8 +243,13 @@ class BatteryUtils {
                 }
 
                 if (io.isNotEmpty() && mahLength != 0) {
-                    val `val` = if (mahLength < 5) Integer.parseInt(io) else (Integer.parseInt(io) / Math.pow(10.0, (mahLength - 4).toDouble())).toInt()
-                    stringBuilder.insert(0, "放电速度 = " + `val` + "mA\n")
+                    // io 来自 POWER_SUPPLY_CURRENT_NOW，可能是 "error" 或非数字；
+                    // 原来这里抛异常会被外层空 catch 吞掉，整行"放电速度"静默消失。
+                    val ioValue = io.trim().toLongOrNull()
+                    if (ioValue != null) {
+                        val val2 = if (mahLength < 5) ioValue else (ioValue / Math.pow(10.0, (mahLength - 4).toDouble())).toLong()
+                        stringBuilder.insert(0, "放电速度 = " + val2 + "mA\n")
+                    }
                 }
 
                 return stringBuilder.toString()
@@ -270,7 +285,7 @@ class BatteryUtils {
                             stringBuilder.append(str2voltage(info.substring(keyword.length, info.length)))
                         } */ else if (info.startsWith("POWER_SUPPLY_CURRENT_MAX=")) {
                             val keyword = "POWER_SUPPLY_CURRENT_MAX="
-                            val v = Integer.parseInt(info.substring(keyword.length, info.length)) / 1000 / 1000.0f
+                            val v = (info.substring(keyword.length).trim().toLongOrNull() ?: 0L) / 1000 / 1000.0f
                             if (v > 0) {
                                 stringBuilder.append("最大电流 = ")
                                 stringBuilder.append(v)
@@ -285,8 +300,8 @@ class BatteryUtils {
                         } else if (info.startsWith("POWER_SUPPLY_CONNECTOR_TEMP=")) {
                             val keyword = "POWER_SUPPLY_CONNECTOR_TEMP="
                             stringBuilder.append("接口温度 = ")
-                            val v = Integer.parseInt(info.substring(keyword.length, info.length))
-                            stringBuilder.append((v / 10.0f))
+                            val v = info.substring(keyword.length).trim().toIntOrNull()
+                            stringBuilder.append(if (v != null) (v / 10.0f).toString() else info.substring(keyword.length).trim())
                             stringBuilder.append("°C")
                         } else if (info.startsWith("POWER_SUPPLY_PD_VOLTAGE_MIN=")) {
                             val keyword = "POWER_SUPPLY_PD_VOLTAGE_MIN="
@@ -294,7 +309,7 @@ class BatteryUtils {
                             stringBuilder.append(str2voltage(info.substring(keyword.length, info.length)))
                         } else if (info.startsWith("POWER_SUPPLY_PD_CURRENT_MAX=")) {
                             val keyword = "POWER_SUPPLY_PD_CURRENT_MAX="
-                            val v = Integer.parseInt(info.substring(keyword.length, info.length)) / 1000 / 1000.0f
+                            val v = (info.substring(keyword.length).trim().toLongOrNull() ?: 0L) / 1000 / 1000.0f
                             if (v > 0) {
                                 stringBuilder.append("最大电流(PD) = ")
                                 stringBuilder.append(v)
@@ -304,7 +319,7 @@ class BatteryUtils {
                             }
                         } else if (info.startsWith("POWER_SUPPLY_INPUT_CURRENT_NOW=")) {
                             val keyword = "POWER_SUPPLY_INPUT_CURRENT_NOW="
-                            val v = Integer.parseInt(info.substring(keyword.length, info.length))
+                            val v = info.substring(keyword.length).trim().toLongOrNull() ?: 0L
                             electricity = v / 1000 / 1000.0f
                             continue
                         } else if (info.startsWith("POWER_SUPPLY_QUICK_CHARGE_TYPE=")) {
@@ -438,37 +453,48 @@ class BatteryUtils {
             return false
         } else {
             synchronized(Scene.context) {
+                // 必须 try/finally 复位：changeLimitRunning 只在两条正常返回路径上被清掉，
+                // 一旦 FileWrite / doCmdSync / IO 抛异常，它就会永久卡在 true，
+                // 之后所有调用都在方法开头直接 return false —— 充电限速静默失效且无法自愈。
                 changeLimitRunning = true
-
-                if (fastChargeScript.isEmpty()) {
-                    val output = FileWrite.writePrivateShellFile("addin/fast_charge.sh", "addin/fast_charge.sh", context)
-                    val output2 = FileWrite.writePrivateShellFile("addin/fast_charge_run_once.sh", "addin/fast_charge_run_once.sh", context)
-                    if (output != null && output2 != null) {
-                        if (isFirstRun) {
-                            KeepShellPublic.getInstance("setChargeInputLimit", true).doCmdSync("sh $output2")
-                            isFirstRun = false
-                        }
-
-                        fastChargeScript = "sh $output "
-                    }
-                }
-
-                return if (fastChargeScript.isNotEmpty()) {
-                    if (limit > 3000 && !mi11ProSeries) {
-                        var current = 3000
-                        while (current < (limit - 300) && current < 5000) {
-                            if (KeepShellPublic.getInstance("setChargeInputLimit", true).doCmdSync("$fastChargeScript$current 1") == "error") {
-                                break
+                return try {
+                    if (fastChargeScript.isEmpty()) {
+                        val output = FileWrite.writePrivateShellFile("addin/fast_charge.sh", "addin/fast_charge.sh", context)
+                        val output2 = FileWrite.writePrivateShellFile("addin/fast_charge_run_once.sh", "addin/fast_charge_run_once.sh", context)
+                        if (output != null && output2 != null) {
+                            if (isFirstRun) {
+                                KeepShellPublic.getInstance("setChargeInputLimit", true).doCmdSync("sh $output2")
+                                isFirstRun = false
                             }
-                            current += 300
+
+                            fastChargeScript = "sh $output "
                         }
                     }
-                    KeepShellPublic.getInstance("setChargeInputLimit", true).doCmdSync("$fastChargeScript$limit 0")
+
+                    if (fastChargeScript.isNotEmpty()) {
+                        // 原来这里是 3000→limit 的逐档循环，每档一次 doCmdSync（最多 7 个来回），
+                        // 而每次往返都要抢 KeepShell 的锁 —— 滑杆松手时会冻结 UI 0.4~1.5s。
+                        // fast_charge.sh 本身就支持 only_taller=1 的"只升不降"语义，
+                        // 所以整段爬坡可以放进一条 shell 里跑完，往返次数 7 → 1。
+                        val ramp = if (limit > 3000 && !mi11ProSeries) {
+                            val steps = StringBuilder()
+                            var current = 3000
+                            while (current < (limit - 300) && current < 5000) {
+                                steps.append("$fastChargeScript$current 1\n")
+                                current += 300
+                            }
+                            steps.toString()
+                        } else {
+                            ""
+                        }
+                        KeepShellPublic.getInstance("setChargeInputLimit", true)
+                            .doCmdSync(ramp + "$fastChargeScript$limit 0")
+                        true
+                    } else {
+                        false
+                    }
+                } finally {
                     changeLimitRunning = false
-                    true
-                } else {
-                    changeLimitRunning = false
-                    false
                 }
             }
         }
@@ -479,16 +505,36 @@ class BatteryUtils {
     }
 
     fun pdAllowed(): Boolean {
-        return KernelProrp.getProp("/sys/class/power_supply/usb/pd_allowed") == "1"
+        // 与 setAllowed() 保持同一取源口径：优先 pd_allowed，
+        // 只有 pd_allowed 时才退回 pd_active，否则状态与写入对不上。
+        return if (RootFile.fileExists("/sys/class/power_supply/usb/pd_allowed")) {
+            KernelProrp.getProp("/sys/class/power_supply/usb/pd_allowed") == "1"
+        } else {
+            KernelProrp.getProp("/sys/class/power_supply/usb/pd_active") == "1"
+        }
     }
 
     fun setAllowed(boolean: Boolean): Boolean {
+        val value = if (boolean) "1" else "0"
         val builder = java.lang.StringBuilder()
-        builder.append("chmod 777 /sys/class/power_supply/usb/pd_allowed\n")
-        builder.append("echo ${if (boolean) "1" else "0"}> /sys/class/power_supply/usb/pd_allowed\n")
-        builder.append("chmod 777 /sys/class/power_supply/usb/pd_active\n")
-        builder.append("echo 1 > /sys/class/power_supply/usb/pd_active\n")
-        return KeepShellPublic.doCmdSync(builder.toString()) != "error"
+        builder.append("chmod 777 /sys/class/power_supply/usb/pd_allowed 2>/dev/null\n")
+        builder.append("echo $value > /sys/class/power_supply/usb/pd_allowed 2>/dev/null\n")
+        // pd_active 不能无条件写 1：取消勾选时它会把 PD 通路重新激活，
+        // 与刚写入的 pd_allowed=0 直接冲突，最终状态取决于厂商内核实现。
+        if (boolean) {
+            builder.append("chmod 777 /sys/class/power_supply/usb/pd_active 2>/dev/null\n")
+            builder.append("echo 1 > /sys/class/power_supply/usb/pd_active 2>/dev/null\n")
+        }
+        if (KeepShellPublic.doCmdSync(builder.toString()) == "error") {
+            return false
+        }
+        // 回读确认，并让"只有 pd_active 没有 pd_allowed"的机型也能正确反映状态
+        // （原来 pdAllowed() 只读 pd_allowed，这类机型开关永远打不开也关不掉）。
+        return if (RootFile.fileExists("/sys/class/power_supply/usb/pd_allowed")) {
+            KernelProrp.getProp("/sys/class/power_supply/usb/pd_allowed") == value
+        } else {
+            (KernelProrp.getProp("/sys/class/power_supply/usb/pd_active") == "1") == boolean
+        }
     }
 
     fun pdActive(): Boolean {

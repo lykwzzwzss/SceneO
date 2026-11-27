@@ -335,15 +335,19 @@ public class FloatFpsWatch(private val mContext: Context) {
         // val cpuLoad = (cpu.cpuLoad.getValue(-1)?: -1.0).toFloat()
 
         // 尝试获得大核心的最高负载
+        // 不能写 getValue(-1)：Map.getValue 键缺失是抛 NoSuchElementException 而非返回 null，
+        // 后面的 ?: 是死代码。updateInfo() 外层没有 try，一次 /proc/stat 读失败
+        // 就会让异常从 TimerTask.run() 冒到 CrashHandler（默认 killall 自杀）。
         val loads = cpu.cpuLoad
-        var cpuLoad = (loads.getValue(-1)?: -1.0).toDouble()
+        var cpuLoad = loads[-1] ?: -1.0
         // 一般BigLittle架构的处理器，后面几个核心都是大核，游戏主要依赖大核性能。而小核负载一般来源于后台进程，因此不需要分析小核负载
         val centerIndex = coreCount / 2
         var bigCoreLoadMax = 0.0
         if (centerIndex >= 2) {
             try {
                 for (i in centerIndex until coreCount) {
-                    val coreLoad = loads[i]!!
+                    // 用 ?: 而不是 !!：核心离线/热插拔时该索引可能根本没有采样值
+                    val coreLoad = loads[i] ?: -1.0
                     if (coreLoad > bigCoreLoadMax) {
                         bigCoreLoadMax = coreLoad
                     }

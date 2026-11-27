@@ -22,25 +22,41 @@ class ThermalDisguise {
         return false
     }
 
-    public fun disableMessage () {
-        KeepShellPublic.doCmdSync("" +
-                "chmod 644 $boardSensorTemp\n" +
-                "echo 36500 > $boardSensorTemp\n" +
-                "chmod 000 $boardSensorTemp\n" +
-                "chmod 644 $migtMaxFreq\n" +
-                "echo 0 0 0 > $migtMaxFreq\n" +
-                "chmod 644 $migtMaxFreq\n" +
-                "pm disable $gameService\n" +
-                "pm clear $gameServiceApp\n" +
-                "setprop $vtoolsStorage 1")
+    /**
+     * 开启温控伪装。
+     * 返回 false 表示 shell 报错，调用方应当提示用户，而不是静默当作成功。
+     *
+     * 关于 chmod 000：它必须在 echo 成功之后才执行，且必须放在最后。
+     * 原顺序是 chmod 000 → (无后续 echo 保护)，一旦 echo 36500 被 SELinux 拒绝，
+     * 节点就永久停在 000，期间任何读该节点的系统服务都会失败。
+     * 这里改为先 echo 再 chmod 000，并在 shell 侧用 `||` 兜底：echo 失败就不锁 000。
+     */
+    public fun disableMessage (): Boolean {
+        val result = KeepShellPublic.doCmdSync("" +
+                "chmod 644 \"$boardSensorTemp\" && " +
+                "echo 36500 > \"$boardSensorTemp\" && " +
+                "chmod 000 \"$boardSensorTemp\" || chmod 644 \"$boardSensorTemp\"; " +
+                "chmod 644 \"$migtMaxFreq\" && " +
+                "echo 0 0 0 > \"$migtMaxFreq\"; " +
+                "echo __MIGT_OK__; " +
+                "pm disable $gameService; " +
+                "pm clear $gameServiceApp; " +
+                "setprop $vtoolsStorage 1; " +
+                "echo __DONE__")
+        return result != "error" && result.contains("__DONE__")
     }
 
-    public fun resumeMessage () {
-        KeepShellPublic.doCmdSync("" +
-                "chmod 644 $boardSensorTemp\n" +
-                "chmod 644 $migtMaxFreq\n" +
-                "pm enable $gameService\n" +
-                "setprop $vtoolsStorage 0")
+    /**
+     * 关闭温控伪装。返回 false 表示 shell 报错。
+     */
+    public fun resumeMessage (): Boolean {
+        val result = KeepShellPublic.doCmdSync("" +
+                "chmod 644 \"$boardSensorTemp\"; " +
+                "chmod 644 \"$migtMaxFreq\"; " +
+                "pm enable $gameService; " +
+                "setprop $vtoolsStorage 0; " +
+                "echo __DONE__")
+        return result != "error" && result.contains("__DONE__")
     }
 
     public fun isDisabled (): Boolean {

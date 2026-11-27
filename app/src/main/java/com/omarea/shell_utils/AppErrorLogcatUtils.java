@@ -18,6 +18,20 @@ public class AppErrorLogcatUtils {
     }
 
     public void catLogInfo2File(int pid) {
-        KeepShellPublic.INSTANCE.doCmdSync("logcat -d *:E --pid " + pid + " > \"" + logPath + "\"");
+        // *:E 必须加引号，否则会被 shell 当 glob 展开后上报 "no matches"，
+        // 命令直接失败，日志文件永远是 0 字节（同文件 :16 的写法就是对的）。
+        // 此外本方法由 CrashHandler 在 uncaughtException 里同步调用，
+        // 若此时 shell 被 dd/logcat 占住，崩溃线程会被挂住最长 10s
+        // （KeepShell 的 LOCK_TIMEOUT），用户看到的是"崩溃时死机"。
+        // 因此放到独立线程，不阻塞崩溃收尾。
+        final String cmd = "logcat -d '*:E' --pid " + pid + " > \"" + logPath + "\"";
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                KeepShellPublic.INSTANCE.doCmdSync(cmd);
+            }
+        }, "vtools-error-logcat");
+        t.setDaemon(true);
+        t.start();
     }
 }

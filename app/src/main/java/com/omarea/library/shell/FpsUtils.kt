@@ -8,6 +8,9 @@ import com.omarea.common.shell.RootFile.fileExists
  * 帧率检测
  */
 class FpsUtils(private val keepShell: KeepShell = KeepShellPublic.secondaryKeepShell) {
+    // 该字段由下方的后台探测线程写入、由采样线程读取（见 :41-60 / :21 / :25），
+    // 没有 join 或回调同步，必须 volatile 才能保证写回对其他线程可见。
+    @Volatile
     private var fpsFilePath: String? = null
     private var subStrCommand = "| awk '{print \$2}'"
 
@@ -19,7 +22,9 @@ class FpsUtils(private val keepShell: KeepShell = KeepShellPublic.secondaryKeepS
         get() {
             // 优先使用GPU的内核级帧数数据
             if (!fpsFilePath.isNullOrEmpty()) {
-                return keepShell.doCmdSync("cat $fpsFilePath $subStrCommand")
+                val raw = keepShell.doCmdSync("cat $fpsFilePath $subStrCommand")
+                // doCmdSync 失败返回哨兵 "error"，会被悬浮窗原样显示成 "#FPS error"。
+                return if (raw == "error") null else raw
             }
             // 如果系统帧率不可用使用GPU的内核级帧数数据
             else if (fpsFilePath == null) {
@@ -33,16 +38,20 @@ class FpsUtils(private val keepShell: KeepShell = KeepShellPublic.secondaryKeepS
                     }
                     else -> {
                         fpsFilePath = ""
-                        val keepShell = KeepShell()
+                        // 原来这里 new 了一个独立的 KeepShell（即新开一个 su 进程），
+                        // 而 tryExit() 只在 try 的末行执行 —— 两条 find 任一抛异常时
+                        // su 进程与管道就永久驻留了。
+                        // 改为复用全局实例：不再新建进程，也就不需要 tryExit()。
+                        val shell = KeepShellPublic.secondaryKeepShell
                         Thread(Runnable {
                             try {
-                                keepShell.doCmdSync("find /sys -name measured_fps 2>/dev/null")
+                                shell.doCmdSync("find /sys -name measured_fps 2>/dev/null")
                                         .trim { it <= ' ' }.split("\n").filter { it.contains("crtc") }.min()?.run {
                                             fpsFilePath = this
                                         }
 
                                 if (fpsFilePath == null || fpsFilePath == "") {
-                                    keepShell.doCmdSync("find /sys -name fps 2>/dev/null")
+                                    shell.doCmdSync("find /sys -name fps 2>/dev/null")
                                             .trim { it <= ' ' }.split("\n").filter { it.contains("crtc") }.min()?.run {
                                                 fpsFilePath = this
                                             }
@@ -50,7 +59,6 @@ class FpsUtils(private val keepShell: KeepShell = KeepShellPublic.secondaryKeepS
                                 if (fpsFilePath == null) {
                                     fpsFilePath = ""
                                 }
-                                keepShell.tryExit()
                             } catch (ex: Exception) {
                                 fpsFilePath = ""
                             }
