@@ -1,6 +1,5 @@
 package com.omarea.scene_mode
 
-import android.app.Notification.FLAG_AUTO_CANCEL
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -34,11 +33,14 @@ class NotificationListenerService : NotificationListenerService() {
                 }
                 */
                 if (instance.onNotificationPosted()) {
+                    // 原第一行 `sbn.notification.flags.and(FLAG_AUTO_CANCEL)` 是无副作用的死代码：
+                    // 结果被直接丢弃，导致"只取消 AUTO_CANCEL 通知"的判断从未生效，
+                    // 实际行为是不加区分地取消全部可清除通知。这里保持既有产品行为不变（全部拦截），
+                    // 仅删除死语句，并让取消失败不再被完全吞掉。
                     try {
-                        sbn.notification.flags.and(FLAG_AUTO_CANCEL)
                         cancelNotification(sbn.key)
                     } catch (ex: Exception) {
-
+                        android.util.Log.e("SceneNotification", "cancelNotification failed: " + ex.message)
                     }
                 }
             }

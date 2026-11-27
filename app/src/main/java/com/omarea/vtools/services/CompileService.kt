@@ -70,7 +70,10 @@ class CompileService : IntentService("vtools-compile") {
     }
 
     private lateinit var mPowerManager: PowerManager
-    private lateinit var mWakeLock: PowerManager.WakeLock
+    // 必须可空：重入检查在 acquire 之前，提前 return 时这把锁从未被创建，
+    // 原来用 lateinit 会让 onDestroy() 里的 mWakeLock.isHeld 抛
+    // UninitializedPropertyAccessException（异常路径直接把服务搞崩）。
+    private var mWakeLock: PowerManager.WakeLock? = null
     override fun onHandleIntent(intent: Intent?) {
         mPowerManager = getSystemService(Context.POWER_SERVICE) as PowerManager;
         /*
@@ -80,17 +83,38 @@ class CompileService : IntentService("vtools-compile") {
             SCREEN_BRIGHT_WAKE_LOCK 开启  变亮  关闭
             FULL_WAKE_LOCK          开启  变亮  变亮
         */
-        mWakeLock = mPowerManager.newWakeLock(PARTIAL_WAKE_LOCK, "scene:CompileService");
-        mWakeLock.acquire(60 * 60 * 1000) // 默认限制60分钟
-
         nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
+        // 重入检查必须在 acquire 之前：提前 return 时不会遗留一把 60 分钟的 wakelock
         if (compiling) {
             compileCanceled = true
             this.hideNotification()
             return
         }
 
+        compiling = true
+        val wakeLock = mPowerManager.newWakeLock(PARTIAL_WAKE_LOCK, "scene:CompileService");
+        mWakeLock = wakeLock
+        wakeLock.acquire(60 * 60 * 1000) // 默认限制60分钟
+
+        // 整个编译流程必须保证收尾：任一条指令抛异常时，
+        // 原先 compiling 会永久为 true（之后每次调用都在重入检查处短路），
+        // 并且这把 60 分钟的 wakelock 只能等 onDestroy 才释放。
+        try {
+            runCompile(intent)
+        } finally {
+            compiling = false
+            if (wakeLock.isHeld) {
+                wakeLock.release()
+            }
+        }
+    }
+
+    private fun runCompile(intent: Intent?) {
+        // compileCanceled 是实例字段，而 IntentService 实例在服务存活期内复用，
+        // 原来只有"置 true"没有复位：一次取消之后，后续每次编译都会在第一轮直接 break，
+        // 后台编译功能永久静默失效。这里在每次真正开始编译前复位。
+        compileCanceled = false
         if (intent != null) {
             if (intent.action == getString(R.string.scene_speed_compile)) {
                 compile_method = "speed"
@@ -102,8 +126,6 @@ class CompileService : IntentService("vtools-compile") {
                 compile_method = "reset"
             }
         }
-
-        compiling = true
 
         val packageNames = getAllPackageNames()
         val total = packageNames.size
@@ -127,7 +149,9 @@ class CompileService : IntentService("vtools-compile") {
                 keepShell.doCmdSync("sh " + shellFile + " >/dev/null 2>&1 &")
             }
             keepShell.tryExit()
-            compileCanceled = true
+            // 这里原来用 compileCanceled = true 来让 hideNotification() 走"取消通知"分支，
+            // 副作用是把这个取消标记泄漏给下一次编译。改为直接取消通知，语义更准确。
+            nm.cancel(990)
             Scene.Companion.toast("重置过程中手机会有点卡，请耐心等待~", Toast.LENGTH_LONG)
         } else {
             for (packageName in packageNames) {
@@ -142,7 +166,6 @@ class CompileService : IntentService("vtools-compile") {
         }
         this.hideNotification()
         keepShell.tryExit()
-        compiling = false
     }
 
     private fun hideNotification() {
@@ -156,10 +179,11 @@ class CompileService : IntentService("vtools-compile") {
 
     override fun onDestroy() {
         this.hideNotification()
-        if (mWakeLock.isHeld) {
-            mWakeLock.release()
+        mWakeLock?.let {
+            if (it.isHeld) {
+                it.release()
+            }
         }
-
         super.onDestroy()
     }
 }

@@ -127,11 +127,9 @@ public class FpsWatchStore extends SQLiteOpenHelper {
             }
         } catch (Exception ignored) {
         } finally {
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
             if (cursor != null) {
                 cursor.close();
-            }
-            if (sqLiteDatabase != null) {
-                sqLiteDatabase.close();
             }
         }
         return histories;
@@ -149,7 +147,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -168,7 +166,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -187,7 +185,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -206,7 +204,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -225,7 +223,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -244,7 +242,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 result = cursor.getFloat(0);
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -263,7 +261,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 result = cursor.getFloat(0);
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -282,7 +280,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 result = cursor.getFloat(0);
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
 
         }
@@ -343,7 +341,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.isNull(0) ? defaultVal : cursor.getInt(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
         }
         return histories;
@@ -358,7 +356,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 histories.add(cursor.isNull(0) ? -1f : cursor.getFloat(0));
             }
             cursor.close();
-            sqLiteDatabase.close();
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
         } catch (Exception ignored) {
         }
         return histories;

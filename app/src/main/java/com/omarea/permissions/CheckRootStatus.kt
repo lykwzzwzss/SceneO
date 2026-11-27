@@ -35,15 +35,15 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
                 myHandler.post(next)
             }
         } else {
-            var completed = false
+            // 该标志由工作线程写、由 15 秒超时线程读，必须同步，
+            // 否则超时线程可能读到陈旧的 false，在 root 已经成功时误弹超时对话框。
+            val completed = java.util.concurrent.atomic.AtomicBoolean(false)
             therad = Thread {
                 setRootStatus(KeepShellPublic.checkRoot())
 
-                if (completed) {
+                if (!completed.compareAndSet(false, true)) {
                     return@Thread
                 }
-
-                completed = true
 
                 if (lastCheckResult) {
                     if (disableSeLinux) {
@@ -84,7 +84,7 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
             Thread {
                 Thread.sleep(1000 * 15)
 
-                if (!completed) {
+                if (!completed.get()) {
                     KeepShellPublic.tryExit()
                     myHandler.post {
                         val view = LayoutInflater.from(context).inflate(R.layout.dialog_root_timeout, null)

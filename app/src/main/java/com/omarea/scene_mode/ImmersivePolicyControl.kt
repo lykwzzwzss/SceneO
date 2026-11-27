@@ -7,9 +7,83 @@ import android.provider.Settings
  * 沉浸式策略设置
  */
 class ImmersivePolicyControl(private var contentResolver: ContentResolver) {
-    val NAV = "immersive.navigation"
-    val STATUS = "immersive.status"
-    val FULL = "immersive.full"
+    companion object {
+        const val NAV = "immersive.navigation"
+        const val STATUS = "immersive.status"
+        const val FULL = "immersive.full"
+
+        /** 取出 "immersive.xxx=" 之后的包名 token 列表（纯函数，便于单元测试） */
+        @JvmStatic
+        fun tokensOf(prop: String): List<String> {
+            if (prop.isEmpty()) {
+                return emptyList()
+            }
+            return prop.substringAfter('=', "").split(",").filter { it.isNotEmpty() }
+        }
+
+        /**
+         * 判断 prop 描述的策略是否对 packageName 生效。
+         *
+         * 修复点：原实现用 `prop.contains(packageName)` 裸子串匹配，
+         * com.foo 会误命中 com.foobar；且通配符判据硬编码成 STATUS，
+         * 导致 isFullScreen() 对 immersive.full=apps 永远返回 false。
+         */
+        @JvmStatic
+        fun isHide(prop: String, packageName: String, key: String): Boolean {
+            if (prop.isEmpty()) {
+                return false
+            }
+            val tokens = tokensOf(prop)
+            return when {
+                tokens.contains("-$packageName") -> false
+                tokens.contains(packageName) -> true
+                tokens.contains("*") -> true
+                tokens.contains("apps") -> true
+                else -> false
+            }
+        }
+
+        /** 重建策略串，移除与 packageName 完全相等的 token（保留 immersive.xxx= 前缀） */
+        @JvmStatic
+        fun removeToken(prop: String, packageName: String, key: String): String {
+            if (prop.isEmpty() || !prop.startsWith("$key=")) {
+                return prop
+            }
+            val tokens = tokensOf(prop).filter { it != packageName }
+            return if (tokens.isEmpty()) "" else "$key=" + tokens.joinToString(",")
+        }
+
+        /**
+         * 把本类管理的三个 key 合并进系统当前值，**保留**其它来源写入的段落。
+         *
+         * @param current 系统当前的 policy_control 值
+         * @param status / nav / full 本类持有的三段（空串表示本类不管这一段）
+         */
+        @JvmStatic
+        fun mergePolicyControl(current: String, status: String, nav: String, full: String): String {
+            val others = current.split(":").filter {
+                it.isNotEmpty() && !it.startsWith(FULL) && !it.startsWith(NAV) && !it.startsWith(STATUS)
+            }
+            val managed = listOf(status, nav, full).filter { it.isNotEmpty() }
+            return (others + managed).joinToString(":")
+        }
+
+        /** 从 policy_control 全串中解出三段，返回 Triple(status, nav, full) */
+        @JvmStatic
+        fun parsePolicyControl(value: String): Triple<String, String, String> {
+            var status = ""
+            var nav = ""
+            var full = ""
+            for (item in value.split(":")) {
+                when {
+                    item.startsWith(FULL) -> full = item
+                    item.startsWith(NAV) -> nav = item
+                    item.startsWith(STATUS) -> status = item
+                }
+            }
+            return Triple(status, nav, full)
+        }
+    }
 
     var nav = ""
     var status = ""
@@ -31,30 +105,16 @@ class ImmersivePolicyControl(private var contentResolver: ContentResolver) {
         }
     }
 
-    private fun isHide(prop: String, packageName: String): Boolean {
-        if (prop.contains("-$packageName")) {
-            return false
-        } else if (prop.contains(packageName)) {
-            return true
-        } else if (prop.contains("$STATUS=*")) {
-            return true
-        } else if (prop.contains("$STATUS=apps")) {
-            return true
-        } else {
-            return false
-        }
-    }
-
     fun isHideStatusOnly(packageName: String): Boolean {
-        return isHide(status, packageName)
+        return isHide(status, packageName, STATUS)
     }
 
     fun isHideNavbarOnly(packageName: String): Boolean {
-        return isHide(nav, packageName)
+        return isHide(nav, packageName, NAV)
     }
 
     fun isFullScreen(packageName: String): Boolean {
-        return isHide(full, packageName)
+        return isHide(full, packageName, FULL)
     }
 
     fun hideNavBar(packageName: String): Boolean {
@@ -77,10 +137,11 @@ class ImmersivePolicyControl(private var contentResolver: ContentResolver) {
             showAll(packageName)
             hideStatusBar(packageName)
         }
-        if (nav.contains("$NAV=*") || nav.contains("$NAV=apps")) {
+        val navTokens = tokensOf(nav)
+        if (navTokens.contains("*") || navTokens.contains("apps")) {
             nav = "$nav,-$packageName"
-        } else if (nav.contains(packageName)) {
-            nav = nav.replace(",$packageName", "").replace(packageName, "")
+        } else {
+            nav = removeToken(nav, packageName, NAV)
         }
         return saveChange()
     }
@@ -105,10 +166,11 @@ class ImmersivePolicyControl(private var contentResolver: ContentResolver) {
             showAll(packageName)
             hideNavBar(packageName)
         }
-        if (status.contains("$STATUS=*") || status.contains("$STATUS=apps")) {
+        val statusTokens = tokensOf(status)
+        if (statusTokens.contains("*") || statusTokens.contains("apps")) {
             status = "$status,-$packageName"
-        } else if (status.contains(packageName)) {
-            status = status.replace(",$packageName", "").replace(packageName, "")
+        } else {
+            status = removeToken(status, packageName, STATUS)
         }
         return saveChange()
     }
@@ -132,31 +194,46 @@ class ImmersivePolicyControl(private var contentResolver: ContentResolver) {
         if (!isFullScreen(packageName)) {
             return true
         }
-        if (full.contains("$FULL=*") || status.contains("$FULL=apps")) {
+        val fullTokens = tokensOf(full)
+        if (fullTokens.contains("*") || fullTokens.contains("apps")) {
             full = "$full,-$packageName"
-        } else if (full.contains(packageName)) {
-            full = full.replace(",$packageName", "").replace(packageName, "")
+        } else {
+            // 只移除精确的包名 token，避免误伤同前缀的其他包
+            full = removeToken(full, packageName, FULL)
         }
         return saveChange()
     }
 
+    /**
+     * 与当前系统实际值合并后再写回。
+     *
+     * 修复点：原先 saveChange() 直接把自己 init 时读到的快照拼回去。
+     * 而 Immersive.kt 会通过 `settings put global policy_control ...` 直接改写这个值，
+     * 两边不同步时，这里的写回会用陈旧快照覆盖掉对方的修改，导致沉浸式设置被"吃掉"。
+     * 现在先重新读取系统值，仅覆盖本类管理的三个 key，其余段原样保留。
+     */
+    private fun mergeWithCurrent(): String {
+        val current = Settings.Global.getString(contentResolver, "policy_control") ?: ""
+        return mergePolicyControl(current, status, nav, full)
+    }
+
     fun saveChange(): Boolean {
-        val stringBuilder = StringBuilder()
-        if (!status.isEmpty()) {
-            stringBuilder.append(status)
+        // 原先这里先用 StringBuilder 拼一遍，但拼接结果从未被使用
+        //（真正的写回值来自 mergeWithCurrent()），整段已删除。
+        val merged = mergeWithCurrent()
+        // 写回成功后，用系统实际生效的值刷新本地快照，供后续判断使用
+        if (Settings.Global.putString(contentResolver, "policy_control", merged)) {
+            reloadFromSystem()
+            return true
         }
-        if (!nav.isEmpty()) {
-            if (!stringBuilder.isEmpty()) {
-                stringBuilder.append(":")
-            }
-            stringBuilder.append(nav)
-        }
-        if (!full.isEmpty()) {
-            if (!stringBuilder.isEmpty()) {
-                stringBuilder.append(":")
-            }
-            stringBuilder.append(full)
-        }
-        return Settings.Global.putString(contentResolver, "policy_control", stringBuilder.toString())
+        return false
+    }
+
+    /** 重新从系统读取三个受管 key，刷新本地快照 */
+    private fun reloadFromSystem() {
+        val parsed = parsePolicyControl(Settings.Global.getString(contentResolver, "policy_control") ?: "")
+        status = parsed.first
+        nav = parsed.second
+        full = parsed.third
     }
 }

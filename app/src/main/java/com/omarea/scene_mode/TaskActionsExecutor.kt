@@ -53,6 +53,9 @@ class TaskActionsExecutor(
         mWakeLock = mPowerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "scene:TaskActionsExecutor");
         mWakeLock.acquire(600 * 1000) // 默认限制10分钟
 
+        // 整个执行体必须收口在 try/finally 里：
+        // 任一条任务抛异常时，10 分钟的 PARTIAL_WAKE_LOCK、shell 进程与通知都不会被清理。
+        try {
         taskActions?.forEach {
             try {
                 when (it) {
@@ -85,16 +88,34 @@ class TaskActionsExecutor(
         }
 
         customTaskActions?.forEach {
-            updateNotification(it.Name)
-            keepShell.doCmdSync(it.Command)
+            // 与 taskActions 保持一致：逐条捕获，单条命令失败不能中断整个任务
+            try {
+                updateNotification(it.Name)
+                keepShell.doCmdSync(it.Command)
+            } catch (ex: Exception) {
+                com.omarea.common.ui.AppToast.show(context, "自定义任务出错：" + ex.message, Toast.LENGTH_LONG)
+            }
         }
-
-        if (!isCommonShell) {
-            currentShell?.tryExit()
+        } catch (ex: Exception) {
+            com.omarea.common.ui.AppToast.show(context, "定时任务出错：" + ex.message, Toast.LENGTH_LONG)
+        } finally {
+            try {
+                if (!isCommonShell) {
+                    currentShell?.tryExit()
+                }
+            } catch (ex: Exception) {
+            }
+            try {
+                hideNotification()
+            } catch (ex: Exception) {
+            }
+            try {
+                if (mWakeLock != null && mWakeLock.isHeld) {
+                    mWakeLock.release()
+                }
+            } catch (ex: Exception) {
+            }
         }
-        hideNotification()
-
-        mWakeLock.release()
     }
 
     private fun speedDex2oatCompile() {

@@ -108,6 +108,7 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
         }
     }
 
+    @Synchronized
     private fun startUpdate() {
         if (screenState.isScreenOn()) {
             if (timer == null) {
@@ -203,6 +204,7 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
         }
     }
 
+    @Synchronized
     private fun cancelUpdate() {
         timer?.run {
             cancel()

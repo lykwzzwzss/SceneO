@@ -16,6 +16,47 @@ import java.util.concurrent.ConcurrentHashMap
 class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
     companion object {
         private val waitingForScreenOff = ConcurrentHashMap.newKeySet<String>()
+
+        // 等待息屏的接收器必须有上限：
+        // 原实现里 waitingForScreenOff 只在真正收到 SCREEN_OFF 时才移除，
+        // 若用户之后不再息屏（或把任务禁用掉），EventBus 中的订阅会永久驻留。
+        // 超过该时长后主动退订，下一次闹钟触发时会重新注册，行为不变。
+        private const val SCREEN_OFF_WAIT_TIMEOUT_MS = 30 * 60 * 1000L
+    }
+
+    private val waitHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val waitReceivers = HashMap<String, ScreenDelayTaskReceiver>()
+
+    /** 退订并清理一个"等息屏"等待项，返回该项此前是否存在 */
+    @Synchronized
+    private fun clearWaiting(taskId: String): Boolean {
+        waitReceivers.remove(taskId)?.let { receiver ->
+            EventBus.unsubscribe(receiver)
+        }
+        return waitingForScreenOff.remove(taskId)
+    }
+
+    @Synchronized
+    private fun registerWaiting(taskId: String, receiver: ScreenDelayTaskReceiver): Boolean {
+        waitReceivers[taskId] = receiver
+        waitHandler.postDelayed({
+            if (clearWaiting(taskId)) {
+                android.util.Log.d("SceneTask", "waiting for screen off timed out: " + taskId)
+            }
+        }, SCREEN_OFF_WAIT_TIMEOUT_MS)
+        return true
+    }
+
+    override fun onDestroy() {
+        waitHandler.removeCallbacksAndMessages(null)
+        synchronized(this) {
+            for (receiver in waitReceivers.values) {
+                EventBus.unsubscribe(receiver)
+            }
+            waitReceivers.clear()
+        }
+        waitingForScreenOff.clear()
+        super.onDestroy()
     }
 
     override fun onHandleIntent(intent: Intent?) {
@@ -42,9 +83,19 @@ class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
         val manager = TimingTaskManager(this)
         val oneShot = task.expireDate > 0
         if (skipMessage == null && task.afterScreenOff && ScreenState(this).isScreenOn()) {
-            if (!oneShot) manager.setTask(task)
+            // 一次性任务进入"等息屏"分支时同样要重排下一次闹钟。
+            // 此前只有非一次性任务会 setTask，导致 oneShot 任务在
+            // "屏幕亮但已锁屏" 的唤醒时刻被消费掉且永不再排期。
+            if (!oneShot) {
+                manager.setTask(task)
+            } else if (task.expireDate > System.currentTimeMillis()) {
+                // 未过期的一次性任务：保留其 enabled 并留给息屏回调执行
+                manager.setTaskAndSave(task)
+            }
             if (waitingForScreenOff.add(taskId)) {
-                EventBus.subscribe(ScreenDelayTaskReceiver(taskId, applicationContext))
+                val receiver = ScreenDelayTaskReceiver(taskId, applicationContext)
+                registerWaiting(taskId, receiver)
+                EventBus.subscribe(receiver)
             }
             return
         }
@@ -60,10 +111,10 @@ class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
     }
 
     // 屏幕关闭后才执行的任务
-    class ScreenDelayTaskReceiver(private val taskId: String, private val context: Context, override val isAsync: Boolean = false) : IEventReceiver {
+    inner class ScreenDelayTaskReceiver(private val taskId: String, private val context: Context, override val isAsync: Boolean = false) : IEventReceiver {
         override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
             EventBus.unsubscribe(this)
-            if (!waitingForScreenOff.remove(taskId)) return
+            if (!clearWaiting(taskId)) return
             val taskIntent = Intent(context, SceneTaskIntentService::class.java)
             taskIntent.putExtra("taskId", taskId)
             taskIntent.action = taskId

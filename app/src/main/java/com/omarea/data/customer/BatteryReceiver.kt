@@ -83,6 +83,8 @@ class BatteryReceiver(private var service: Context, override val isAsync: Boolea
                 }
             }
         } catch (ex: Exception) {
+            // 静默吞掉会让 chargeDisabled 与实际下发的 shell 状态永久分叉
+            Log.e("BatteryReceiver", "charge protection failed: " + ex.message)
         }
     }
 
@@ -206,21 +208,48 @@ class BatteryReceiver(private var service: Context, override val isAsync: Boolea
     }
 
     internal fun onDestroy() {
-        this.resumeCharge()
+        if (chargeDisabled) {
+            this.resumeCharge()
+        }
         keepShellAsync?.tryExit()
         keepShellAsync = null
     }
 
+    private fun ensureKeepShell(): KeepShellAsync {
+        // onDestroy 会把 keepShellAsync 置空，此后若仍收到广播会走到这里重建，
+        // 而不是在 !! 上抛 NPE 并被外层空的 catch 静默吞掉。
+        var shell = keepShellAsync
+        if (shell == null) {
+            shell = KeepShellAsync(service)
+            keepShellAsync = shell
+        }
+        return shell
+    }
+
     private fun disableCharge() {
         Scene.toast("充电保护策略已为您暂停充电！", Toast.LENGTH_SHORT)
-        keepShellAsync?.doCmd(DisableCharge)
-        chargeDisabled = true
+        try {
+            ensureKeepShell().doCmd(DisableCharge)
+            chargeDisabled = true
+        } catch (ex: Exception) {
+            // 下发失败就不要改标志，否则状态机会误以为已经暂停充电
+            Log.e("BatteryReceiver", "disableCharge failed: " + ex.message)
+        }
     }
 
     private fun resumeCharge() {
-        Scene.toast("充电保护策略已为您恢复充电！", Toast.LENGTH_SHORT)
-        keepShellAsync!!.doCmd(ResumeCharge)
-        chargeDisabled = false
+        try {
+            ensureKeepShell().doCmd(ResumeCharge)
+            // 无论此前标志为何，这里都代表"已恢复"，恢复成功才置位
+            if (!chargeDisabled) {
+                // 已经处于可充电状态，避免重复 toast
+                return
+            }
+            chargeDisabled = false
+            Scene.toast("充电保护策略已为您恢复充电！", Toast.LENGTH_SHORT)
+        } catch (ex: Exception) {
+            Log.e("BatteryReceiver", "resumeCharge failed: " + ex.message)
+        }
     }
 
     private var lastSetChargeLimit = 0L
@@ -249,13 +278,17 @@ class BatteryReceiver(private var service: Context, override val isAsync: Boolea
     private fun startGovernorTimer() {
         if (governorTimer == null) {
             Log.d("@Scene", "Start ForceQuickChargeTimer")
+            // 周期原为 1000ms：在 SPEED_FORCE 模式下每次 tick 都会走
+            // autoChangeLimitValue() -> BatteryUtils.setChargeInputLimit() -> doCmdSync，
+            // 也就是每秒执行一次 root shell 写 sysfs，开销与耗电都不必要。
+            // 充电限流本身是慢变量，5 秒粒度足够。
             governorTimer = Timer().apply {
                 schedule(object : TimerTask() {
                     override fun run() {
                         governorRun()
                     }
 
-                }, 0, 1000)
+                }, 0, 5000)
             }
         }
     }

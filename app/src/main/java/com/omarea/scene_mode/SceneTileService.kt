@@ -29,44 +29,48 @@ class SceneTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
 
+        // TileService.getQsTile() 是 @Nullable：磁贴尚未绑定或被 SystemUI 回收时会返回 null，
+        // 直接 qsTile.run / qsTile.updateTile() 会抛 NullPointerException。
+        val tile = qsTile ?: return
+
         val currentMode = ModeSwitcher.getCurrentPowerMode()
         when (currentMode) {
             ModeSwitcher.POWERSAVE -> {
-                qsTile.run {
+                tile.run {
                     state = Tile.STATE_ACTIVE
                     icon = getIcon(R.drawable.p1)
                     label = getString(R.string.powersave)
                 }
             }
             ModeSwitcher.BALANCE -> {
-                qsTile.run {
+                tile.run {
                     state = Tile.STATE_ACTIVE
                     icon = getIcon(R.drawable.p2)
                     label = getString(R.string.balance)
                 }
             }
             ModeSwitcher.PERFORMANCE -> {
-                qsTile.run {
+                tile.run {
                     state = Tile.STATE_ACTIVE
                     icon = getIcon(R.drawable.p3)
                     label = getString(R.string.performance)
                 }
             }
             ModeSwitcher.FAST -> {
-                qsTile.run {
+                tile.run {
                     state = Tile.STATE_ACTIVE
                     icon = getIcon(R.drawable.p4)
                     label = getString(R.string.fast)
                 }
             }
             else -> {
-                qsTile.run {
+                tile.run {
                     state = Tile.STATE_INACTIVE
                     icon = getIcon(R.drawable.p2)
                     label = getString(R.string.app_name)
                 }
             }
         }
-        qsTile.updateTile()
+        tile.updateTile()
     }
 }

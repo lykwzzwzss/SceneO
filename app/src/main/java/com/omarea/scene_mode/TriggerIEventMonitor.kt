@@ -34,7 +34,8 @@ class TriggerIEventMonitor(private val context: Context, override val isAsync: B
                                     // 正常时间睡觉【睡觉时间】大于【起床时间】，如 23:00 睡到 7:00 起床
                                     (getUp < sleep && (nowTimeValue >= sleep || nowTimeValue <= getUp))
                     if (!inTimeSection) {
-                        return
+                        // 只跳过当前触发器，不能从 onReceive 直接返回，否则同一事件的其余触发器都不会执行
+                        return@forEach
                     }
                 }
                 triggers.add(it)

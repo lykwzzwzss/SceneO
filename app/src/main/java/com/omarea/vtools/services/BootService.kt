@@ -52,7 +52,13 @@ class BootService : IntentService("vtools-boot") {
             globalConfig = getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
             val delay = if (globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_START_DELAY, false)) 25_000L else 2_000L
             Thread.sleep(delay)
-            if (PropsUtils.getProp("vtools.boot").isNotEmpty()) return
+            // 守卫原意：本次开机已成功执行过就不要重复执行。
+            // 原写法 getprop("vtools.boot").isNotEmpty() 有两个问题：
+            //   1) 全仓没有任何 setprop 写入点，正常机型上该属性恒为空 → 守卫永远不生效；
+            //   2) doCmdSync 失败时返回 "error"（非空）→ shell 异常时守卫反而误命中，
+            //      整段开机配置被跳过，且 bootSucceeded 保持 false，表现为开机静默失败。
+            // 改为只认真正的标记值 "1"。
+            if (PropsUtils.getProp("vtools.boot") == "1") return
 
             EventBus.publish(EventType.BOOT_COMPLETED)
             autoBoot()

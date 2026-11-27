@@ -39,8 +39,16 @@ internal class AlwaysNotification(
 
     }
 
+    // 这三个字段会被不同线程读写：
+    //   showNofity   —— setNotify() 任意线程写，notifyPowerModeChange() 读
+    //   notification / notificationManager —— notifyPowerModeChange() 写，hideNotify() 读并置空
+    // 原来是普通字段，存在可见性问题，且 notifyPowerModeChange() 里用 notificationManager!! 断言，
+    // 一旦 hideNotify() 并发把它置空就会 NPE（被外层空 catch 吞掉，表现为通知莫名消失）。
+    @Volatile
     private var showNofity: Boolean = false
+    @Volatile
     private var notification: Notification? = null
+    @Volatile
     private var notificationManager: NotificationManager? = null
     private var globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
 
@@ -80,6 +88,7 @@ internal class AlwaysNotification(
                 notifyPowerModeChange(currentApp, currentMode)
             }
         } catch (ex: Exception) {
+            android.util.Log.w("SceneNotify", "update notification failed: " + ex.message)
         }
     }
 
@@ -120,12 +129,14 @@ internal class AlwaysNotification(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
         val icon = getModIcon(mode)
-        notificationManager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager
-        if (notificationManager!!.getNotificationChannel("vtool-long-time") == null) {
-            notificationManager!!.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
+        // 全程使用局部变量，最后再一次性赋给字段：
+        // 避免中途被 hideNotify() 并发置空导致的 !! 崩溃（NPE 会被外层空 catch 静默吞掉）。
+        val manager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel("vtool-long-time") == null) {
+            manager.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
         }
         val builder = NotificationCompat.Builder(context, "vtool-long-time")
-        notification =
+        val built =
                 builder.setSmallIcon(icon)
                         .setContent(remoteViews)
                         .setWhen(System.currentTimeMillis())
@@ -135,8 +146,10 @@ internal class AlwaysNotification(
                         .setContentIntent(clickIntent)
                         .build()
 
-        notification!!.flags = Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE
-        notificationManager?.notify(0x100, notification)
+        built.flags = Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE
+        notificationManager = manager
+        notification = built
+        manager.notify(0x100, built)
     }
 
     private fun getRemoteViews(): RemoteViews {
@@ -150,8 +163,9 @@ internal class AlwaysNotification(
 
     //隐藏通知
     internal fun hideNotify() {
-        if (notification != null) {
-            notificationManager?.cancel(0x100)
+        val manager = notificationManager
+        if (notification != null || manager != null) {
+            manager?.cancel(0x100)
             notification = null
             notificationManager = null
         }

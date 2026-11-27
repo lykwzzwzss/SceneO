@@ -64,6 +64,10 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     private fun updateConfig() {
         clearInitedState()
         lastMode = ""
+        // 配置变更后必须清掉焦点去重状态：
+        // 否则用户停在同一个应用上时 onFocusedAppChanged 会在 :288 早退，
+        // 场景配置已经更新而 sceneMode.onAppEnter 不再触发，状态与当前应用长期分叉。
+        lastPackage = null
         firstMode = spfGlobal.getString(SpfConfig.GLOBAL_SPF_POWERCFG_FIRST_MODE, BALANCE)
 
         initConfig()
@@ -170,9 +174,14 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
         if (!screenOn) {
             screenOn = true
-            startTimer() // 屏幕开启后开始定时更新通知
             updateModeNoitfy() // 屏幕点亮后更新通知
         }
+        // 无论此前 screenOn 是什么值都尝试补启定时器。
+        // startTimer() 内部有 timer == null 幂等保护，重复调用无副作用；
+        // 而原先把 startTimer() 放在 if (!screenOn) 里，一旦出现
+        // "屏幕亮但仍锁屏" 期间 updateConfig() 停掉定时器的情况，
+        // 解锁时因 screenOn 早已是 true 而不会走进来，定时器就永久缺失了。
+        startTimer() // 屏幕开启后开始定时更新通知
     }
 
     /**
@@ -267,6 +276,10 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
     override fun onUnsubscribe() {
         sceneMode.clearState()
+        // clearState() 不再置空 companion 的 instance（避免重建窗口期 getCurrentInstance() 返回 null），
+        // 因此这里必须显式注销，否则旧实例会连同它持有的 AccessibilityScenceMode、
+        // SceneConfigStore 一起永久驻留。
+        sceneMode.releaseInstance()
         notifyHelper.hideNotify()
         stopTimer()
         if (sceneAppChanged != null) {

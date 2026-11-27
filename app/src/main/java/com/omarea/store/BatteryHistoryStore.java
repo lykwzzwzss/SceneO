@@ -123,11 +123,10 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
             }
         } catch (Exception ignored) {
         } finally {
+            // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接，
+            // 在此 close() 会与采样线程并发使用同一对象冲突。
             if (cursor != null) {
                 cursor.close();
-            }
-            if (sqLiteDatabase != null) {
-                sqLiteDatabase.close();
             }
         }
         return 0;
@@ -176,10 +175,9 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
     }
 
     public ArrayList<BatteryAvgStatus> getAvgData() {
-        try (SQLiteDatabase sqLiteDatabase = getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery(
-                 "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io), avg(case when power_mw >= 0 then power_mw else null end) as avg_mw, count(case when power_mw >= 0 then 1 else null end) as power_cnt from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
-                 new String[]{
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io), avg(case when power_mw >= 0 then power_mw else null end) as avg_mw, count(case when power_mw >= 0 then 1 else null end) as power_cnt from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
+                new String[]{
                      "" + BatteryManager.BATTERY_STATUS_DISCHARGING,
                      "" + BatteryManager.BATTERY_STATUS_NOT_CHARGING,
                      ""
@@ -206,11 +204,10 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
 
     public ArrayList<PowerHistory> getCurve() {
         ArrayList<PowerHistory> histories = new ArrayList<>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery(
-                 "select time, capacity, screen_on, status from battery_io order by cast(time as integer) asc",
-                 new String[]{}
-             )) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery(
+                "select time, capacity, screen_on, status from battery_io order by cast(time as integer) asc",
+                new String[]{}
+        )) {
             PowerHistory prev = null;
             while (cursor.moveToNext()) {
                 PowerHistory row = new PowerHistory() {{

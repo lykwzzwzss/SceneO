@@ -38,8 +38,7 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
     // 获取总充入电量
     public int getSum() {
         int total = 0;
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select sum(io) as total from charge_history", new String[]{})) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select sum(io) as total from charge_history", new String[]{})) {
             while (cursor.moveToNext()) {
                 total = (int) (cursor.getLong(cursor.getColumnIndex("total")) / 3600);
             }
@@ -50,8 +49,7 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
 
     public ArrayList<ChargeSpeedHistory> statistics() {
         ArrayList<ChargeSpeedHistory> histories = new ArrayList<>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, avg(io) as io from charge_history group by capacity order by capacity", new String[]{})) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select capacity, avg(io) as io from charge_history group by capacity order by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeSpeedHistory() {{
                     capacity = cursor.getInt(cursor.getColumnIndex("capacity"));
@@ -65,8 +63,7 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
 
     public ArrayList<ChargeSpeedHistory> getTemperature() {
         ArrayList<ChargeSpeedHistory> histories = new ArrayList<>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, max(temperature) as temperature from charge_history group by capacity", new String[]{})) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select capacity, max(temperature) as temperature from charge_history group by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeSpeedHistory() {{
                     capacity = cursor.getInt(cursor.getColumnIndex("capacity"));
@@ -80,8 +77,7 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
 
     public ArrayList<ChargeTimeHistory> chargeTime() {
         ArrayList<ChargeTimeHistory> histories = new ArrayList<>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, min(time) as start_time, max(time) as end_time from charge_history group by capacity", new String[]{})) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select capacity, min(time) as start_time, max(time) as end_time from charge_history group by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeTimeHistory() {{
                     startTime = cursor.getLong(cursor.getColumnIndex("start_time"));
@@ -123,8 +119,8 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
                     return cursor.getInt(0);
                 }
             } finally {
+                // 只关 Cursor：sqLiteDatabase 是 SQLiteOpenHelper 缓存的共享连接
                 cursor.close();
-                sqLiteDatabase.close();
             }
         } catch (Exception ignored) {
         }

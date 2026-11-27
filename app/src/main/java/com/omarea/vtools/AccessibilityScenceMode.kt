@@ -55,6 +55,9 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             }
             return false
         }
+    // 由 GlobalScope.launch(Dispatchers.IO) 写入、由无障碍主线程在 onAccessibilityEvent 中读取，
+    // 必须 @Volatile 保证可见性，否则可能长期读到空的输入法列表（横屏优化误判）。
+    @Volatile
     private var inputMethods = ArrayList<String>()
 
     private var displayWidth = 1080
@@ -622,7 +625,10 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         }
     }
 
+    // onUnbind 与 onDestroy 都会调用本方法，必须幂等：
+    // 此前 EventBus.unsubscribe(this) 无条件执行两遍，且 onDestroy 路径不会复位 serviceIsConnected。
     private fun destroy() {
+        serviceIsConnected = false
         EventBus.unsubscribe(this)
         if (appSwitchHandler != null) {
             appSwitchHandler?.run {
@@ -650,6 +656,7 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     }
 
     override fun onDestroy() {
+        serviceIsConnected = false
         autoClickInstall.reset()
         autoSkipAd?.reset()
         stopActivityPolling()

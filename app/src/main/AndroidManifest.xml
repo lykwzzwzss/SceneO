@@ -82,18 +82,22 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- 仅由应用内显式 Intent 触发（AlwaysNotification），无需对外导出。
+             此前 exported=true 且无 permission，任意应用都能发广播触发 root shell 与悬浮窗。 -->
         <receiver
             android:name="com.omarea.scene_mode.ReceiverSceneMode"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.omarea.scene_mode.ReceiverSceneMode" />
             </intent-filter>
         </receiver>
+        <!-- 广播由 root shell 中的 am broadcast 发出；root(uid=0) 在 exported 检查之前即被放行，
+             因此关闭导出不影响功能，同时阻止普通第三方应用伪造编译进度通知。 -->
         <receiver
             android:name="com.omarea.vtools.ReceiverCompileState"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.omarea.vtools.ReceiverCompileState" />
             </intent-filter>

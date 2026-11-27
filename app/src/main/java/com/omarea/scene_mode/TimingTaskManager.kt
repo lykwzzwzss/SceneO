@@ -37,7 +37,8 @@ public class TimingTaskManager(private var context: Context) {
     public fun setTask(timingTaskInfo: TimingTaskInfo) {
         // 如果任务启用了，立即添加到队列
         if (timingTaskInfo.enabled && (timingTaskInfo.expireDate < 1 || timingTaskInfo.expireDate > System.currentTimeMillis())) {
-            val delay = GetUpTime(timingTaskInfo.triggerTimeMinutes).minutes.toLong() * 60 * 1000 // 下次执行
+            // 用精确毫秒而不是整分钟，避免每次重排都累积几十秒的漂移
+            val delay = GetUpTime(timingTaskInfo.triggerTimeMinutes).nextOccurrenceDelayMillis // 下次执行
 
             val pendingIntent = getPendingIntent(timingTaskInfo)
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delay, pendingIntent)

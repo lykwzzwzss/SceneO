@@ -54,8 +54,10 @@ class SceneStandbyMode(private val context: Context, private val keepShell: Keep
             cmds.append(" 1")
             cmds.append("\n")
         } else {
+            // pm unsuspend 只接受包名一个参数，原先末尾多传了一个 "1"，
+            // 在部分机型上会让整条命令报错，导致批量解冻静默失败。
             cmds.append("for app in `pm list package | cut -f2 -d ':'`; do\n" +
-                    "      pm unsuspend \$app 1 > /dev/null\n" +
+                    "      pm unsuspend \$app > /dev/null\n" +
                     "    done\n")
             cmds.append("setprop ")
             cmds.append(stateProp)
@@ -65,15 +67,24 @@ class SceneStandbyMode(private val context: Context, private val keepShell: Keep
         return cmds.toString()
     }
 
+    /**
+     * 读取当前待机模式标记。
+     * 首次开机该属性为空、shell 异常时 KeepShell 返回 "error"，两者都不应被当成有效状态。
+     */
+    private fun currentState(): String? {
+        val value = keepShell.doCmdSync("getprop $stateProp")
+        return if (value == "error") null else value
+    }
+
     public fun on() {
-        if (keepShell.doCmdSync("getprop $stateProp").equals("1")) {
+        if (currentState() == "1") {
             return
         }
         keepShell.doCmdSync(getCmds(true))
     }
 
     public fun off() {
-        if (keepShell.doCmdSync("getprop $stateProp").equals("0")) {
+        if (currentState() == "0") {
             return
         }
         keepShell.doCmdSync(getCmds(false))

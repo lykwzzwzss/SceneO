@@ -87,10 +87,11 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public ArrayList<SceneConfigInfo> queryAppConfig(String selection, String[] selectionArgs) {
         ArrayList<SceneConfigInfo> configInfoList = new ArrayList<>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.query(
-                 "scene_config3", new String[]{ "*" }, selection, selectionArgs, null, null, null
-             )) {
+        // 只关闭 Cursor；getReadableDatabase() 返回的是 SQLiteOpenHelper 缓存的共享连接，
+        // 在这里 close() 会与其它线程共用同一对象并发访问冲突（attempt to re-open an already-closed object）。
+        try (Cursor cursor = this.getReadableDatabase().query(
+                "scene_config3", new String[]{ "*" }, selection, selectionArgs, null, null, null
+        )) {
             while (cursor.moveToNext()) {
                 configInfoList.add(getAppConfig(cursor));
             }
@@ -120,8 +121,7 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public SceneConfigInfo getAppConfig(String app) {
         SceneConfigInfo sceneConfigInfo = null;
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where id = ?", new String[]{app})) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select * from scene_config3 where id = ?", new String[]{app})) {
             if (cursor.moveToNext()) {
                 sceneConfigInfo = getAppConfig(cursor);
             }
@@ -187,8 +187,7 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public ArrayList<String> getFreezeAppList() {
         ArrayList<String> list = new ArrayList<String>();
-        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-             Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where freeze == 1", null)) {
+        try (Cursor cursor = this.getReadableDatabase().rawQuery("select * from scene_config3 where freeze == 1", null)) {
             while (cursor.moveToNext()) {
                 list.add(cursor.getString(0));
             }

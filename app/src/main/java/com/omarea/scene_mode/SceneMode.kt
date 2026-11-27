@@ -23,7 +23,8 @@ import kotlin.collections.ArrayList
 class SceneMode private constructor(private val context: AccessibilityScenceMode, private var store: SceneConfigStore) {
     private var lastAppPackageName = "com.android.systemui"
     private var contentResolver: ContentResolver = context.contentResolver
-    private var freezList = ArrayList<FreezeAppHistory>()
+    // 该列表会被 Timer 线程、FreezeAppThread 与 UI 主线程并发读写，且存在“遍历中删除”，必须使用线程安全实现
+    private val freezList = java.util.Collections.synchronizedList(ArrayList<FreezeAppHistory>())
     private val config = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
 
     // 偏见应用后台超时时间
@@ -133,12 +134,21 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
             if (!isValidPackageName(app)) return
             getCurrentInstance()?.setFreezeAppLeaveTime(app)
 
-            if (app == "com.android.vending") {
-                GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell)
-            } else {
-                val uid = currentUserId()
-                KeepShellPublic.doCmdSync("pm unsuspend --user $uid $app\npm enable --user $uid $app")
-            }
+            // doCmdSync 是同步阻塞的 root shell 调用（KeepShell 内部 lockInterruptibly + readLine），
+            // 而 ActivityAppDetails / ActivityFreezeApps 都在主线程直接调这里，
+            // 会造成 UI 卡顿甚至 ANR。解冻的实际下发改到后台线程执行。
+            Thread {
+                try {
+                    if (app == "com.android.vending") {
+                        GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell)
+                    } else {
+                        val uid = currentUserId()
+                        KeepShellPublic.doCmdSync("pm unsuspend --user $uid $app\npm enable --user $uid $app")
+                    }
+                } catch (ex: Exception) {
+                    Log.e("SceneMode", "unfreezeApp(" + app + ") failed: " + ex.message)
+                }
+            }.start()
         }
     }
 
@@ -185,7 +195,9 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
     }
 
     fun removeFreezeAppHistory(packageName: String): FreezeAppHistory? {
-        for (it in freezList) {
+        // 快照后遍历，避免持锁遍历期间再调用 remove 造成 ConcurrentModificationException
+        val snapshot = synchronized(freezList) { ArrayList(freezList) }
+        for (it in snapshot) {
             if (it.packageName == packageName) {
                 freezList.remove(it)
                 return it
@@ -508,7 +520,12 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
     private var am: ActivityManager? = null
     private var memoryWatchTimer: Timer? = null
     private var swapUtils: SwapUtils? = null
+    @Synchronized
     fun startMemoryDynamicBooster() {
+        // 已经有一个在跑就不要重复创建，否则每次进入应用都会叠加一个孤儿 Timer
+        if (memoryWatchTimer != null) {
+            return
+        }
         //获取运行内存的信息
         if (am == null) {
             am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager?
@@ -534,6 +551,7 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
         }
     }
 
+    @Synchronized
     private fun stoptMemoryDynamicBooster() {
         if (memoryWatchTimer != null) {
             memoryWatchTimer?.cancel()
@@ -553,7 +571,19 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
         resumeBrightnessState()
         currentSceneConfig = null
         floatScreenRotation.remove()
-        instance = null
+        stoptMemoryDynamicBooster()
+        // 注意：这里不能把 companion 的 instance 置空。
+        // getNewInstance() 会先调用旧实例的 clearState() 再赋新实例，
+        // 若在此置空，重建窗口期内 getCurrentInstance() 返回 null，
+        // 导致 unfreezeApp / BootService / NotificationListenerService 等静默失效。
+        // 单例的注销由 releaseInstance() 显式负责。
+    }
+
+    /** 显式注销当前实例（仅在确认不再需要时调用） */
+    fun releaseInstance() {
+        if (instance === this) {
+            instance = null
+        }
     }
 
     fun onScreenOn() {

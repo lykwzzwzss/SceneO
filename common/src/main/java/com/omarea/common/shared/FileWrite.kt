@@ -34,20 +34,22 @@ object FileWrite {
             else
                 file.substring(0, if (file.lastIndexOf(".") > 0) file.lastIndexOf(".") else file.length)
 
-            val fileOutputStream = FileOutputStream(filePath)
-
-            val datas = ByteArray(20480)
-            while (true) {
-                val len = inputStream.read(datas)
-                if (len > 0) {
-                    fileOutputStream.write(datas, 0, len)
-                } else {
-                    break
+            // use{} 保证异常路径上输出流一定关闭
+            FileOutputStream(filePath).use { fileOutputStream ->
+                val datas = ByteArray(20480)
+                while (true) {
+                    val len = inputStream.read(datas)
+                    if (len > 0) {
+                        fileOutputStream.write(datas, 0, len)
+                    } else {
+                        break
+                    }
                 }
             }
-
-            fileOutputStream.close()
-            inputStream.close()
+            try {
+                inputStream.close()
+            } catch (e: IOException) {
+            }
             val writedFile = File(filePath)
             writedFile.setWritable(true)
             writedFile.setExecutable(true)
@@ -88,20 +90,22 @@ object FileWrite {
             if (!fileDir.exists())
                 fileDir.mkdirs()
 
-            val fileOutputStream = FileOutputStream(filePath)
-
-            val datas = ByteArray(20480)
-            while (true) {
-                val len = inputStream.read(datas)
-                if (len > 0) {
-                    fileOutputStream.write(datas, 0, len)
-                } else {
-                    break
+            // use{} 保证异常路径上输出流一定关闭
+            FileOutputStream(filePath).use { fileOutputStream ->
+                val datas = ByteArray(20480)
+                while (true) {
+                    val len = inputStream.read(datas)
+                    if (len > 0) {
+                        fileOutputStream.write(datas, 0, len)
+                    } else {
+                        break
+                    }
                 }
             }
-
-            fileOutputStream.close()
-            inputStream.close()
+            try {
+                inputStream.close()
+            } catch (e: IOException) {
+            }
             val writedFile = File(filePath)
             writedFile.setWritable(true)
             writedFile.setExecutable(true)
@@ -125,9 +129,9 @@ object FileWrite {
             if (!fileDir.exists())
                 fileDir.mkdirs()
 
-            val fileOutputStream = FileOutputStream(filePath)
-            fileOutputStream.write(bytes, 0, bytes.size)
-            fileOutputStream.close()
+            FileOutputStream(filePath).use { fileOutputStream ->
+                fileOutputStream.write(bytes, 0, bytes.size)
+            }
             File(filePath).setExecutable(true, false)
             //getApplicationContext().getClassLoader().getResourceAsStream("");
             val writedFile = File(filePath)
