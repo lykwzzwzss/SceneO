@@ -24,8 +24,18 @@ class AdapterProcess(private val context: Context,
                      private var sortMode: Int = SORT_MODE_CPU,
                      private var filterMode: Int = FILTER_ANDROID_USER) : BaseAdapter() {
     private val appInfoLoader = AppInfoLoader(context, 100)
-    private val androidIcon = context.getDrawable(R.drawable.process_android)
-    private val linuxIcon = context.getDrawable(R.drawable.process_linux)
+    private val androidIcon = context.getDrawable(R.drawable.process_android)?.mutate()?.apply {
+        val tv = android.util.TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.colorAccent, tv, true)) {
+            setTint(tv.data)
+        }
+    }
+    private val linuxIcon = context.getDrawable(R.drawable.process_linux)?.mutate()?.apply {
+        val tv = android.util.TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.colorAccent, tv, true)) {
+            setTint(tv.data)
+        }
+    }
 
     companion object {
         val SORT_MODE_DEFAULT = 1;
@@ -115,6 +125,15 @@ class AdapterProcess(private val context: Context,
         return processInfo.user.matches(regexUser)
     }
 
+    private fun applyIconDisplay(imageView: ImageView, drawable: Drawable?, isFallback: Boolean, itemTag: String) {
+        val pad = if (isFallback) (5 * imageView.resources.displayMetrics.density).toInt() else 0
+        imageView.setPadding(pad, pad, pad, pad)
+        (imageView.parent as? View)?.findViewById<View>(R.id.ProcessIconBg)?.visibility =
+            if (isFallback) View.VISIBLE else View.GONE
+        imageView.setImageDrawable(drawable)
+        imageView.tag = itemTag
+    }
+
     private fun loadIcon(imageView: ImageView, item: ProcessInfo) {
         if (("" + imageView.tag).equals(item.name)) {
             return
@@ -128,13 +147,11 @@ class AdapterProcess(private val context: Context,
                     } catch (ex: Exception) {
                     }
                     imageView.post {
-                        imageView.setImageDrawable(if (icon != null) icon else androidIcon)
-                        imageView.tag = item.name
+                        applyIconDisplay(imageView, icon ?: androidIcon, icon == null, item.name)
                     }
                 }
             } else {
-                imageView.setImageDrawable(linuxIcon)
-                imageView.tag = item.name
+                applyIconDisplay(imageView, linuxIcon, true, item.name)
             }
         }
     }

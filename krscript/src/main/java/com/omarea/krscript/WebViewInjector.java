@@ -142,7 +142,7 @@ public class WebViewInjector {
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
                     @Override
                     public void run() {
-                        Toast.makeText(context, ex.getMessage(), Toast.LENGTH_SHORT).show();
+                        com.omarea.common.ui.AppToast.show(context, ex.getMessage(), Toast.LENGTH_SHORT);
                     }
                 });
             }

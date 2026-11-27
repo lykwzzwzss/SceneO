@@ -6,6 +6,7 @@ import com.omarea.common.shell.KeepShellPublic;
 import com.omarea.common.shell.RootFile;
 
 import java.io.File;
+import java.util.Map;
 
 public class MagiskExtend {
     // source /data/adb/util_functions.sh
@@ -250,18 +251,42 @@ public class MagiskExtend {
     public static boolean moduleInstalled() {
         return magiskSupported()
                 && RootFile.INSTANCE.fileExists(MAGISK_PATH + "module.prop")
-                && !RootFile.INSTANCE.fileExists(MAGISK_PATH + "remove");
+                && !RootFile.INSTANCE.fileExists(MAGISK_PATH + "remove")
+                && !RootFile.INSTANCE.fileExists(MAGISK_PATH + "disable");
     }
 
-    public static boolean setSystemProp(String prop, String value) {
-        if (!spaceValidation(prop.length() + 4 + value.length())) {
-            return false;
+    public static synchronized boolean setSystemProps(Map<String, String> updates) {
+        if (updates.isEmpty() || !moduleInstalled()) return false;
+        StringBuilder filter = new StringBuilder("1");
+        StringBuilder values = new StringBuilder();
+        StringBuilder checks = new StringBuilder();
+        for (Map.Entry<String, String> entry : updates.entrySet()) {
+            String name = entry.getKey();
+            String value = entry.getValue();
+            if (!name.matches("[A-Za-z0-9_.-]+") || value.isEmpty() ||
+                    value.chars().anyMatch(ch -> ch < 32 || ch == 127)) return false;
+            String line = shellLiteral(name + "=" + value);
+            filter.append(" && $1 != \"").append(name).append("\"");
+            values.append(" ").append(line);
+            checks.append("grep -Fxq -- ").append(line).append(" \"$temp\" || exit 1\n");
         }
+        if (!spaceValidation(values.length())) return false;
+        String dir = shellLiteral(MAGISK_PATH);
+        String command = "(\n" +
+                "dir=" + dir + "\n" +
+                "[ ! -e \"$dir/disable\" ] && [ ! -e \"$dir/remove\" ] || exit 1\n" +
+                "props=\"$dir/system.prop\"\n" +
+                "temp=$(mktemp \"$props.XXXXXX\") || exit 1\n" +
+                "trap 'rm -f -- \"$temp\"' EXIT\n" +
+                "if [ -e \"$props\" ]; then awk -F= '" + filter + "' \"$props\" > \"$temp\" || exit 1; fi\n" +
+                "printf '%s\\n'" + values + " >> \"$temp\" || exit 1\n" +
+                checks +
+                "chmod 644 \"$temp\" && mv -f -- \"$temp\" \"$props\" && echo OK\n) 2>/dev/null";
+        return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(command));
+    }
 
-        KeepShellPublic.INSTANCE.doCmdSync(
-                "sed -i '/" + prop + "=/'d " + MAGISK_PATH + "system.prop\n" +
-                "echo " + prop + "=\"" + value + "\" >> " + MAGISK_PATH + "system.prop\n");
-        return true;
+    private static String shellLiteral(String value) {
+        return "'" + value.replace("'", "'\"'\"'") + "'";
     }
 
     public static void deleteSystemPath(String orginPath) {
@@ -273,15 +298,22 @@ public class MagiskExtend {
     }
 
     public static boolean replaceSystemFile(String orginPath, String newfile) {
+        if (!moduleInstalled()) {
+            return false;
+        }
         if (spaceValidation(getTotalSizeOfFilesInDir(new File(newfile)))) {
             if (RootFile.INSTANCE.itemExists(newfile)) {
                 String output = getMagiskReplaceFilePath(orginPath);
                 String dir = new File(output).getParent();
-                KeepShellPublic.INSTANCE.doCmdSync(
-                        "mkdir -p \"" + dir + "\"\n" +
-                                "cp \"" + newfile + "\" \"" + output + "\"\n" +
-                                "chmod 777 \"" + output + "\"");
-                return true;
+                if (dir == null) return false;
+                String tmpOut = output + ".scene_tmp";
+                String cmd = "mkdir -p " + shellLiteral(dir) +
+                        " && cp -f " + shellLiteral(newfile) + " " + shellLiteral(tmpOut) +
+                        " && chmod 644 " + shellLiteral(tmpOut) +
+                        " && mv -f " + shellLiteral(tmpOut) + " " + shellLiteral(output) +
+                        " && cmp -s " + shellLiteral(newfile) + " " + shellLiteral(output) +
+                        " && echo OK";
+                return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(cmd).trim());
             }
         }
 
@@ -289,7 +321,11 @@ public class MagiskExtend {
     }
 
     public static String getMagiskReplaceFilePath(String systemPath) {
-        return MAGISK_PATH.substring(0, MAGISK_PATH.length() - 1) + ((systemPath.startsWith("/vendor") || systemPath.startsWith("/product")) ? ("/system" + systemPath) : systemPath);
+        boolean needsSystemPrefix = systemPath.startsWith("/vendor/")
+                || systemPath.startsWith("/product/")
+                || systemPath.startsWith("/odm/")
+                || systemPath.startsWith("/system_ext/");
+        return MAGISK_PATH.substring(0, MAGISK_PATH.length() - 1) + (needsSystemPrefix ? ("/system" + systemPath) : systemPath);
     }
 
     public static boolean replaceSystemDir(String orginPath, String newfile) {

@@ -70,7 +70,7 @@ class FragmentNav : Fragment(), View.OnClickListener {
     override fun onClick(v: View?) {
         v?.run {
             if (!CheckRootStatus.lastCheckResult && "root".equals(getTag())) {
-                Toast.makeText(context, "没有获得ROOT权限，不能使用本功能", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "没有获得ROOT权限，不能使用本功能", Toast.LENGTH_SHORT)
                 return
             }
 
@@ -100,7 +100,7 @@ class FragmentNav : Fragment(), View.OnClickListener {
                         val intent = Intent(context, ActivityImg::class.java)
                         startActivity(intent)
                     } else {
-                        Toast.makeText(context, "此功能不支持你的手机", Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(context, "此功能不支持你的手机", Toast.LENGTH_SHORT)
                     }
                     return
                 }

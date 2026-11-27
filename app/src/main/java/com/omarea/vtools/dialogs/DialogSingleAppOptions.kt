@@ -32,7 +32,7 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
             AppInfo.AppType.SYSTEM -> showSystemAppOptions()
             AppInfo.AppType.BACKUPFILE -> showBackupAppOptions()
             else -> {
-                Toast.makeText(context, "UNSupport！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "UNSupport！", Toast.LENGTH_SHORT)
             }
         }
     }
@@ -258,13 +258,13 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
     private fun copyPackageName() {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.text = app.packageName
-        Toast.makeText(context, "已复制：${app.packageName}", Toast.LENGTH_LONG).show()
+        com.omarea.common.ui.AppToast.show(context, "已复制：${app.packageName}", Toast.LENGTH_LONG)
     }
 
     private fun copyInstallPath() {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.text = app.path
-        Toast.makeText(context, "已复制：${app.path}", Toast.LENGTH_LONG).show()
+        com.omarea.common.ui.AppToast.show(context, "已复制：${app.path}", Toast.LENGTH_LONG)
     }
 
     private fun showInMarket() {

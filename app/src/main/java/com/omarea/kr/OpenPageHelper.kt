@@ -56,7 +56,7 @@ class OpenPageHelper(private var activity: Activity) {
                 activity.startActivity(intent)
             }
         } catch (ex: Exception) {
-            Toast.makeText(activity, "" + ex.message, Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(activity, "" + ex.message, Toast.LENGTH_SHORT)
         }
     }
 }

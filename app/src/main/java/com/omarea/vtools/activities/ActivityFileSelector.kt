@@ -90,7 +90,7 @@ class ActivityFileSelector : ActivityBase() {
         if (startDir.exists() && startDir.isDirectory) {
             val list = startDir.listFiles()
             if (list == null) {
-                Toast.makeText(applicationContext, "没有读取文件的权限！", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, "没有读取文件的权限！", Toast.LENGTH_LONG)
                 return
             }
             val onSelected = Runnable {

@@ -175,7 +175,7 @@ public class AdapterRootFileSelector extends BaseAdapter {
                     @Override
                     public void onClick(View v) {
                         if (!file.exists()) {
-                            Toast.makeText(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                            com.omarea.common.ui.AppToast.show(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT);
                             return;
                         }
                         ArrayList<RootFileInfo> files = file.listFiles();
@@ -211,7 +211,7 @@ public class AdapterRootFileSelector extends BaseAdapter {
                                         @Override
                                         public void onClick(DialogInterface dialog, int which) {
                                             if (!file.exists()) {
-                                                Toast.makeText(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                                                com.omarea.common.ui.AppToast.show(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT);
                                                 return;
                                             }
                                             selectedFile = file;
@@ -239,7 +239,7 @@ public class AdapterRootFileSelector extends BaseAdapter {
                                     @Override
                                     public void run() {
                                         if (!file.exists()) {
-                                            Toast.makeText(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                                            com.omarea.common.ui.AppToast.show(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT);
                                             return;
                                         }
                                         selectedFile = file;

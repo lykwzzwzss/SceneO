@@ -24,15 +24,15 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
 
     private fun triggerCompile (action: String) {
         if (CompileService.compiling) {
-            Toast.makeText(context, "有一个后台编译过程正在进行，不能重复开启", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, "有一个后台编译过程正在进行，不能重复开启", Toast.LENGTH_SHORT)
         } else {
             try {
                 val service = Intent(context, CompileService::class.java)
                 service.action = action
                 context.startService(service)
-                Toast.makeText(context, "开始后台编译，请查看通知了解进度", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "开始后台编译，请查看通知了解进度", Toast.LENGTH_SHORT)
             } catch (ex: java.lang.Exception) {
-                Toast.makeText(context, "启动后台过程失败", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "启动后台过程失败", Toast.LENGTH_SHORT)
             }
         }
     }
@@ -44,7 +44,7 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
         }
 
         if (CompileService.compiling) {
-            Toast.makeText(context, "有一个后台编译过程正在进行~", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, "有一个后台编译过程正在进行~", Toast.LENGTH_SHORT)
             return
         }
 
@@ -68,7 +68,7 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
         }
         view.findViewById<View>(R.id.faq).setOnClickListener {
             dialog.dismiss()
-            Toast.makeText(context, "此页面，在国内(CN)可能需要“虚拟专用网络”才能正常访问", Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(context, "此页面，在国内(CN)可能需要“虚拟专用网络”才能正常访问", Toast.LENGTH_LONG)
 
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.addin_dex2oat_helplink))))
         }
@@ -119,7 +119,7 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
                     stringBuilder.append("chmod 0755 /system/build.prop\n")
 
                     execShell(stringBuilder)
-                    Toast.makeText(context, "配置已修改，但需要重启才能生效！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, "配置已修改，但需要重启才能生效！", Toast.LENGTH_SHORT)
                 }
                 .setNeutralButton("查看说明") { _, _ ->
                     DialogHelper.animDialog(AlertDialog.Builder(context).setTitle("说明").setMessage("interpret-only模式安装应用更快。speed模式安装应用将会很慢，但是运行速度更快。"))
@@ -195,7 +195,7 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
                     stringBuilder.append("chmod 0755 /system/build.prop\n")
 
                     execShell(stringBuilder)
-                    Toast.makeText(context, "配置已修改，但需要重启才能生效！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, "配置已修改，但需要重启才能生效！", Toast.LENGTH_SHORT)
                 }
                 .setNeutralButton("查看说明") { _, _ ->
                     DialogHelper.animDialog(AlertDialog.Builder(context)

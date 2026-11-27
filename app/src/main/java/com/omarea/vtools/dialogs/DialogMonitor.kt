@@ -33,7 +33,7 @@ class DialogMonitor(var context: Activity) {
                     if (floatTaskManager.supported) {
                         FloatTaskManager(context).showPopupWindow()
                     } else {
-                        Toast.makeText(context, context.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(context, context.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT)
                         isChecked = false
                     }
                 } else {
@@ -49,7 +49,7 @@ class DialogMonitor(var context: Activity) {
                     if (floatTaskManager.supported) {
                         FloatMonitorThreads(context).showPopupWindow()
                     } else {
-                        Toast.makeText(context, context.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(context, context.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT)
                         isChecked = false
                     }
                 } else {

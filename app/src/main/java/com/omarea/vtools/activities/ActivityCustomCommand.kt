@@ -29,9 +29,9 @@ class ActivityCustomCommand : ActivityBase() {
             val title = command_title.text?.toString()
             val script = command_script.text?.toString()
             if (title.isNullOrEmpty()) {
-                Toast.makeText(this, "先输入一个标题吧！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, "先输入一个标题吧！", Toast.LENGTH_SHORT)
             } else if (script.isNullOrEmpty()) {
-                Toast.makeText(this, "脚本内容不能为空哦！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, "脚本内容不能为空哦！", Toast.LENGTH_SHORT)
             } else {
                 saveCommand(title, script)
             }
@@ -39,7 +39,7 @@ class ActivityCustomCommand : ActivityBase() {
     }
 
     private fun runCommand() {
-        Toast.makeText(this, "还未实现此功能！", Toast.LENGTH_SHORT).show()
+        com.omarea.common.ui.AppToast.show(this, "还未实现此功能！", Toast.LENGTH_SHORT)
     }
 
     private fun saveCommand(title: String, script: String, replace: Boolean = false) {
@@ -58,9 +58,9 @@ class ActivityCustomCommand : ActivityBase() {
                     putExtra("path", fullPath)
                 })
                 finish()
-                Toast.makeText(this, "添加成功！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, "添加成功！", Toast.LENGTH_SHORT)
             } else {
-                Toast.makeText(this, "保存失败！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, "保存失败！", Toast.LENGTH_SHORT)
             }
         }
     }

@@ -243,7 +243,7 @@ class ActivityChargeController : ActivityBase() {
         battery_night_mode.setOnClickListener {
             val checked = (it as CompoundButton).isChecked
             if (checked && !spf.getBoolean(SpfConfig.CHARGE_SPF_QC_BOOSTER, false)) {
-                Toast.makeText(this.context, "需要开启 " + getString(R.string.battery_qc_charger), Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(this.context, "需要开启 " + getString(R.string.battery_qc_charger), Toast.LENGTH_LONG)
                 it.isChecked = false
             } else {
                 spf.edit().putBoolean(SpfConfig.CHARGE_SPF_NIGHT_MODE, checked).apply()
@@ -386,7 +386,7 @@ class ActivityChargeController : ActivityBase() {
             }
         } else {
             battery_forgery_ratio.setOnClickListener {
-                Toast.makeText(this, getString(R.string.device_unsupport), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, getString(R.string.device_unsupport), Toast.LENGTH_SHORT)
             }
         }
         if (chargeFull > 0) {
@@ -396,7 +396,7 @@ class ActivityChargeController : ActivityBase() {
             }
         } else {
             battery_forgery_full_now.setOnClickListener {
-                Toast.makeText(this, getString(R.string.device_unsupport), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, getString(R.string.device_unsupport), Toast.LENGTH_SHORT)
             }
         }
 

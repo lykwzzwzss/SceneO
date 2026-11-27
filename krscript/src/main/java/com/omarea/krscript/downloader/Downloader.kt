@@ -66,7 +66,7 @@ class Downloader(private var context: Context, private var activity: Activity? =
             if (taskAliasId.isNotEmpty()) {
                 addTaskHisotry(downloadId, taskAliasId, url)
             }
-            Toast.makeText(context, context.getString(R.string.kr_download_create_success), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, context.getString(R.string.kr_download_create_success), Toast.LENGTH_SHORT)
             // 注册下载完成事件监听
             DownloaderReceiver.autoRegister(context.applicationContext)
             return downloadId

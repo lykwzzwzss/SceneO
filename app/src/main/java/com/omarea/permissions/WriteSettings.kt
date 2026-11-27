@@ -26,7 +26,7 @@ class WriteSettings {
 
     fun requestPermission(context: Context) {
         try {
-            Toast.makeText(context, "请为Scene授予“修改系统设置”权限，以确保“场景模式”功能能正常运行！", Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(context, "请为Scene授予“修改系统设置”权限，以确保“场景模式”功能能正常运行！", Toast.LENGTH_LONG)
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             val uri = Uri.fromParts("package", context.packageName, null)
             intent.data = uri

@@ -39,11 +39,11 @@ class TryOpenActivity(private val context:  Context, private val activity:String
                 if (success) {
                     return true
                 } else {
-                    Toast.makeText(context, context.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, context.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT)
                     return false
                 }
             } catch (ex: Exception) {
-                Toast.makeText(context, context.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, context.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT)
                 return false
             }
         }

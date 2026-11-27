@@ -55,10 +55,11 @@ class CpuConfigStorage(private val context: Context) : ObjectStorage<CpuStatus>(
 
     private fun removeCache(name: String) {
         remove("$name.sh")
+        remove("$name.cpufreq-v2.sh")
     }
 
     private fun getCacheName(name: String): String {
-        return getSaveDir("$name.sh")
+        return getSaveDir("$name.cpufreq-v2.sh")
     }
 
     private fun saveCache(shellContent: String, name: String) {

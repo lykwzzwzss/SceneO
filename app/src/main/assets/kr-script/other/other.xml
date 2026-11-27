@@ -26,15 +26,6 @@
             <desc>查看温度传感器当前数值</desc>
             <set>run sensor_values.sh</set>
         </action>
-        <picker
-            visible="run 377_key/support.sh"
-            options-sh="run 377_key/options.sh"
-            shell="hidden">
-            <title>Google键事件</title>
-            <summary sh="run 377_key/summary.sh" />
-            <get>run 377_key/get.sh</get>
-            <set>run 377_key/set.sh</set>
-        </picker>
     </group>
 
     <group>
@@ -70,16 +61,5 @@
             <get>settings get secure accessibility_display_daltonizer</get>
             <set>settings put secure accessibility_display_daltonizer $state</set>
         </picker>
-    </group>
-
-    <group>
-        <action id="PixivID" logo="../icons/pixiv.png" shell="hidden" auto-finish="true">
-            <title>查看Pixiv作品</title>
-            <desc>输入Pixiv作品ID，访问其网页地址</desc>
-            <param name="id" label="作品ID" placeholder="如：82661417" desc="天朝网络环境，请自备楼梯" />
-            <set>
-                am start -a android.intent.action.VIEW -d https://www.pixiv.net/artworks/$id
-            </set>
-        </action>
     </group>
 </group>

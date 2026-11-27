@@ -226,7 +226,7 @@ class ActionPageOnline : ActivityBase() {
     private fun chooseFilePath(fileSelectedInterface: ParamsFileChooserRender.FileSelectedInterface): Boolean {
         if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 2);
-            Toast.makeText(this, getString(R.string.kr_write_external_storage), Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(this, getString(R.string.kr_write_external_storage), Toast.LENGTH_LONG)
             return false
         } else {
             try {
@@ -302,13 +302,13 @@ class ActionPageOnline : ActivityBase() {
             val myClipboard: ClipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val myClip = ClipData.newPlainText("text", kr_download_name.text.toString())
             myClipboard.setPrimaryClip(myClip)
-            Toast.makeText(this@ActionPageOnline, getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this@ActionPageOnline, getString(R.string.copy_success), Toast.LENGTH_SHORT)
         }
         kr_download_url_copy.setOnClickListener {
             val myClipboard: ClipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val myClip = ClipData.newPlainText("text", kr_download_url.text.toString())
             myClipboard.setPrimaryClip(myClip)
-            Toast.makeText(this@ActionPageOnline, getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this@ActionPageOnline, getString(R.string.copy_success), Toast.LENGTH_SHORT)
         }
 
         val handler = Handler(Looper.getMainLooper())

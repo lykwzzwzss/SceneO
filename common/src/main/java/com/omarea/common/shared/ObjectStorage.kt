@@ -50,7 +50,7 @@ open class ObjectStorage<T : Serializable>(private val context: Context) {
                 return true
             } catch (ex: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    Toast.makeText(context, "存储配置失败！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, "存储配置失败！", Toast.LENGTH_SHORT)
                 }
                 return false
             } finally {

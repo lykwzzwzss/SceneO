@@ -99,9 +99,9 @@ class DialogLogFragment : androidx.fragment.app.DialogFragment() {
                 val myClipboard: ClipboardManager = this.context!!.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val myClip: ClipData = ClipData.newPlainText("text", shell_output.text.toString())
                 myClipboard.setPrimaryClip(myClip)
-                Toast.makeText(context, getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, getString(R.string.copy_success), Toast.LENGTH_SHORT)
             } catch (ex: Exception) {
-                Toast.makeText(context, getString(R.string.copy_fail), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, getString(R.string.copy_fail), Toast.LENGTH_SHORT)
             }
         }
         if (nodeInfo.interruptable) {

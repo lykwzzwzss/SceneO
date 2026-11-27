@@ -15,13 +15,13 @@ class PageConfigSh(private var activity: Activity, private var pageConfigSh: Str
 
     private fun pageConfigShError(content: String) {
         handler.post {
-            Toast.makeText(activity, activity.getString(R.string.kr_page_sh_invalid) + "\n" + content, Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(activity, activity.getString(R.string.kr_page_sh_invalid) + "\n" + content, Toast.LENGTH_LONG)
         }
     }
 
     private fun noReadPermission() {
         handler.post {
-            Toast.makeText(activity, activity.getString(R.string.kr_page_sh_file_permission), Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(activity, activity.getString(R.string.kr_page_sh_file_permission), Toast.LENGTH_LONG)
         }
     }
 

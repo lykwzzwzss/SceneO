@@ -4,9 +4,15 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.content.ContentValues;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 public class AutoSkipConfigStore extends SQLiteOpenHelper {
     private static final int DB_VERSION = 1;
+    private static final Object RULES_LOCK = new Object();
+    private static volatile Map<String, String> rules = Collections.emptyMap();
 
     public AutoSkipConfigStore(Context context) {
         super(context, "auto_skip_config", null, DB_VERSION);
@@ -14,58 +20,50 @@ public class AutoSkipConfigStore extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        try {
-            db.execSQL("create table auto_skip_ids(" +
-                    "activity text primary key, " +
-                    "viewId text" +
-                    ")");
-        } catch (Exception ignored) {
-        }
+        db.execSQL("create table auto_skip_ids(activity text primary key, viewId text)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
     }
 
-    public boolean addConfig(String activity, String viewId) {
-        try {
-            SQLiteDatabase database = getWritableDatabase();
-            database.execSQL("insert into auto_skip_ids(activity, viewId) values (?, ?)", new Object[]{
-                    activity,
-                    viewId
-            });
-            return true;
-        } catch (Exception ex) {
-            return false;
-        }
+    public static String getCachedViewId(String activity) {
+        return rules.get(activity);
     }
 
-    public String getSkipViewId(String activity) {
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select viewId from auto_skip_ids where activity = ?", new String[]{
-                    activity
-            });
-            try {
-                if (cursor.moveToNext()) {
-                    return cursor.getString(0);
+    public void loadRules() {
+        synchronized (RULES_LOCK) {
+            try (Cursor cursor = getReadableDatabase().rawQuery(
+                    "select activity, viewId from auto_skip_ids", null)) {
+                Map<String, String> loaded = new HashMap<>();
+                while (cursor.moveToNext()) {
+                    String activity = cursor.getString(0);
+                    String viewId = cursor.getString(1);
+                    if (activity != null && viewId != null) loaded.put(activity, viewId);
                 }
-            } finally {
-                cursor.close();
-                sqLiteDatabase.close();
+                rules = Collections.unmodifiableMap(loaded);
             }
-        } catch (Exception ignored) {
         }
-        return null;
     }
 
-    public boolean clearAll() {
-        try {
-            SQLiteDatabase database = getWritableDatabase();
-            database.execSQL("delete from auto_skip_ids", new String[]{});
-            return true;
-        } catch (Exception ex) {
-            return false;
+    public void replaceRules(Map<String, String> newRules) {
+        synchronized (RULES_LOCK) {
+            Map<String, String> snapshot = new HashMap<>(newRules);
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                db.delete("auto_skip_ids", null, null);
+                ContentValues values = new ContentValues(2);
+                for (Map.Entry<String, String> rule : snapshot.entrySet()) {
+                    values.put("activity", rule.getKey());
+                    values.put("viewId", rule.getValue());
+                    db.insertOrThrow("auto_skip_ids", null, values);
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+            rules = Collections.unmodifiableMap(snapshot);
         }
     }
 }

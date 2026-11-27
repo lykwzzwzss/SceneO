@@ -12,10 +12,13 @@ else
       echo 'MIUI服务器'
     ;;
     *"v2ex"*)
-      echo 'V2EX服务器'
+      echo '旧版 V2EX 配置，可切换服务器或还原默认'
     ;;
     "null"|"")
       echo '默认服务器'
+    ;;
+    *)
+      echo '自定义服务器'
     ;;
   esac
 fi

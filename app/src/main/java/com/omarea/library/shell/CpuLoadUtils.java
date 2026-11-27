@@ -49,7 +49,10 @@ public class CpuLoadUtils {
         }
 
         @SuppressLint("UseSparseArrays") HashMap<Integer, Double> loads = new HashMap<>();
-        String times = KernelProrp.INSTANCE.getProp("/proc/stat", "^cpu");
+        String times = UnixDaemonClient.INSTANCE.readSysfs("/proc/stat");
+        if (times == null || times.isEmpty()) {
+            times = KernelProrp.INSTANCE.getProp("/proc/stat", "^cpu");
+        }
         if (!times.equals("error") && times.startsWith("cpu")) {
             try {
                 if (lastCpuState.isEmpty()) {

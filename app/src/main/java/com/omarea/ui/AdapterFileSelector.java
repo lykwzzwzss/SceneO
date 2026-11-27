@@ -180,7 +180,7 @@ public class AdapterFileSelector extends BaseAdapter {
                     @Override
                     public void onClick(View v) {
                         if (!file.exists()) {
-                            Toast.makeText(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                            com.omarea.common.ui.AppToast.show(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT);
                             return;
                         }
                         File[] files = file.listFiles();
@@ -202,7 +202,7 @@ public class AdapterFileSelector extends BaseAdapter {
                                         @Override
                                         public void run() {
                                             if (!file.exists()) {
-                                                Toast.makeText(view.getContext(), "所选的目录已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                                                com.omarea.common.ui.AppToast.show(view.getContext(), "所选的目录已被删除，请重新选择！", Toast.LENGTH_SHORT);
                                                 return;
                                             }
                                             selectedFile = file;
@@ -243,7 +243,7 @@ public class AdapterFileSelector extends BaseAdapter {
                                     @Override
                                     public void run() {
                                         if (!file.exists()) {
-                                            Toast.makeText(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT).show();
+                                            com.omarea.common.ui.AppToast.show(view.getContext(), "所选的文件已被删除，请重新选择！", Toast.LENGTH_SHORT);
                                             return;
                                         }
                                         selectedFile = file;

@@ -19,6 +19,14 @@ import java.util.*
 
 class AdapterSessions(private val context: Context, private val list: ArrayList<FpsWatchSession>) : RecyclerView.Adapter<AdapterSessions.ViewHolder>() {
     private var keywords: String = ""
+    private var selectedSessionId: Long = -1L
+
+    fun setSelectedSessionId(sessionId: Long) {
+        if (this.selectedSessionId != sessionId) {
+            this.selectedSessionId = sessionId
+            notifyDataSetChanged()
+        }
+    }
 
     fun getItem(position: Int): FpsWatchSession {
         return list[position]
@@ -51,16 +59,36 @@ class AdapterSessions(private val context: Context, private val list: ArrayList<
         }
     }
 
-    // private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS")
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+    private val dateFormat = SimpleDateFormat("MM-dd HH:mm")
+    private fun formatDuration(seconds: Int): String {
+        if (seconds <= 0) return ""
+        val min = seconds / 60
+        val sec = seconds % 60
+        return if (min > 0) "${min}m${sec}s" else "${sec}s"
+    }
+
     fun updateRow(position: Int, viewHolder: ViewHolder) {
         val item = getItem(position)
 
-        viewHolder.itemTitle?.text = keywordHighLight(item.appName)
+        viewHolder.itemView.setBackgroundResource(
+            if (item.sessionId == selectedSessionId) R.drawable.in_card_item_selected else R.drawable.in_card_item
+        )
+
+        viewHolder.itemTitle?.text = keywordHighLight(item.appName ?: item.packageName ?: "")
         viewHolder.itemIcon?.setImageDrawable(item.appIcon)
 
-        if (viewHolder.itemDesc != null)
-            viewHolder.itemDesc?.text = dateFormat.format(Date(item.beginTime))
+        if (viewHolder.itemDesc != null) {
+            val timeStr = dateFormat.format(Date(item.beginTime))
+            val durationSec = if (item.endTime != null && item.endTime > item.beginTime) {
+                ((item.endTime - item.beginTime) / 1000L).toInt()
+            } else {
+                item.sampleCount
+            }
+            val durStr = formatDuration(durationSec)
+            val fpsStr = if (item.avgFps > 0f) String.format("%.1f FPS", item.avgFps) else ""
+            val parts = listOf(timeStr, durStr, fpsStr).filter { it.isNotEmpty() }
+            viewHolder.itemDesc?.text = parts.joinToString(" · ")
+        }
     }
 
     inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {

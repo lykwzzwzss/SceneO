@@ -43,11 +43,11 @@ class HiddenTaskThread(private var process: Process) : Thread() {
         override fun onExit(msg: Any?) {
             isFinished = true
             if (errorRows.size > 0) {
-                Toast.makeText(
+                com.omarea.common.ui.AppToast.show(
                         context,
                         context.getString(R.string.kr_script_task_has_error) + "\n\n" +
                                 errorRows.joinToString("\n"),
-                        Toast.LENGTH_LONG).show()
+                        Toast.LENGTH_LONG)
             }
         }
 

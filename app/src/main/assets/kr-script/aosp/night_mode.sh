@@ -1,11 +1,18 @@
-settings put secure ui_night_mode $state
-echo '这得看人品，不一定能切换成功'
+case "$state" in
+  0) mode=auto ;;
+  1) mode=no ;;
+  2) mode=yes ;;
+  *) echo '无效的夜间模式' >&2; return 1 ;;
+esac
+if ! cmd uimode night "$mode" >/dev/null ||
+   [ "$(cmd uimode night)" != "Night mode: $mode" ]; then
+  echo '没有确认夜间模式切换成功' >&2
+  return 1
+fi
+echo '已切换夜间模式'
 if [[ $hotreboot = "1" ]]; then
   echo '3秒后自动重启'
   sync
   sleep 3
-  # busybox killall system_server
   reboot
-else
-  echo '部分系统可能需要重启手机才会生效'
 fi

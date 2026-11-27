@@ -12,10 +12,28 @@ import java.io.File
  */
 
 class SwapUtils(private val context: Context) {
+    enum class VmParameter(val node: String) {
+        SWAPPINESS("swappiness"),
+        EXTRA_FREE("extra_free_kbytes"),
+        WATERMARK_SCALE("watermark_scale_factor")
+    }
+
     private var swapfilePath: String = "/data/swapfile"
     private var swapControlScript = FileWrite.writePrivateShellFile("addin/swap_control.sh", "addin/swap_control.sh", context)
     private var swapForceKswapdScript:String? = null
-    // private var zramControlScript = FileWrite.writePrivateShellFile("addin/zram_control.sh", "addin/zram_control.sh", context)
+    private val zramControlScript by lazy {
+        FileWrite.writePrivateShellFile("addin/zram_control.sh", "addin/zram_control.sh", context)
+    }
+
+    companion object {
+        private val swapLock = Any()
+
+        fun setVmParameter(parameter: VmParameter, value: Int, keepShell: KeepShell? = null): Boolean {
+            val node = "/proc/sys/vm/${parameter.node}"
+            val command = "(printf '%s\\n' '$value' > '$node' && [ \"\$(cat '$node')\" = '$value' ]) 2>/dev/null && echo OK"
+            return (keepShell?.doCmdSync(command) ?: KeepShellPublic.doCmdSync(command)) == "OK"
+        }
+    }
 
     // 是否已创建swapfile文件
     val swapExists: Boolean
@@ -61,95 +79,41 @@ class SwapUtils(private val context: Context) {
             return 0
         }
 
-    // 创建swap
-    fun mkswap(size: Int) {
-        val sb = StringBuilder()
-        sb.append("swapoff $swapfilePath >/dev/null 2>&1;\n")
-        sb.append("dd if=/dev/zero of=$swapfilePath bs=1048576 count=$size;\n")
-        val keepShell = KeepShell()
-        keepShell.doCmdSync(sb.toString())
-        keepShell.tryExit()
-    }
+    fun mkswap(size: Int): String? = runFileSwap("create $size")
 
-    // 启动swap
-    fun swapOn(priority: Int, useLoop: Boolean = false, keepShell: KeepShell): String {
-        val sb = StringBuilder()
+    fun swapOn(priority: Int, useLoop: Boolean = false, keepShell: KeepShell? = null): String? =
+        runFileSwap("enable_swap ${if (useLoop) 1 else 0} $priority", keepShell)
 
-        sb.append("sh ")
-        sb.append(swapControlScript)
-        sb.append(" enable_swap ")
-        if (useLoop) {
-            sb.append("1")
-        } else {
-            sb.append("0")
+    fun swapOff(): String? = runFileSwap("disable_swap")
+
+    fun swapDelete(): String? = runFileSwap("delete")
+
+    private fun runFileSwap(arguments: String, keepShell: KeepShell? = null): String? =
+        synchronized(swapLock) {
+            val script = swapControlScript ?: return@synchronized "无法加载 Swap 控制脚本"
+            val cmd = "sh \"$script\" $arguments"
+            when (keepShell?.doCmdSync(cmd) ?: KeepShellPublic.doCmdSync(cmd)) {
+                "OK" -> null
+                "ACTIVE" -> "请先关闭当前 Swapfile，再重新设置"
+                "MISSING" -> "Swapfile 不存在，请先创建"
+                "LOOP" -> "无法确认或配置 Swapfile 的 loop 设备"
+                "PRIORITY" -> "无法按所选优先级启用 Swapfile，系统 ZRAM 设置未改动"
+                "INVALID" -> "Swap 参数无效"
+                else -> "Swap 操作未通过校验，请检查内核支持、剩余空间和当前状态"
+            }
         }
-        if (priority > -2) {
-            sb.append(" ")
-            sb.append(priority)
-        }
-
-        return ShellTranslation(context).resolveRow(
-            keepShell.doCmdSync(sb.toString())
-        )
-    }
-
-    // 启动swap
-    fun swapOn(priority: Int, useLoop: Boolean = false): String {
-        val keepShell = KeepShell()
-
-        val result = swapOn(priority, useLoop, keepShell)
-
-        keepShell.tryExit()
-        return result
-    }
-
-    // 关闭swap
-    fun swapOff() {
-        val sb = StringBuilder("sync\necho 3 > /proc/sys/vm/drop_caches\n")
-
-        sb.append("sh ")
-        sb.append(swapControlScript)
-        sb.append(" disable_swap ")
-        if (sceneSwaps.contains("loop")) {
-            sb.append("1")
-        } else {
-            sb.append("0")
-        }
-
-        val keepShell = KeepShell()
-        keepShell.doCmdSync(sb.toString())
-        keepShell.tryExit()
-    }
-
-    // 删除swap文件
-    fun swapDelete() {
-        val sb = StringBuilder("sync\necho 3 > /proc/sys/vm/drop_caches\n")
-
-        sb.append("sh ")
-        sb.append(swapControlScript)
-        sb.append(" disable_swap ")
-        if (sceneSwaps.contains("loop")) {
-            sb.append("1")
-        } else {
-            sb.append("0")
-        }
-
-        sb.append("\nrm -f $swapfilePath")
-
-        val keepShell = KeepShell()
-        keepShell.doCmdSync(sb.toString())
-        keepShell.tryExit()
-    }
 
     // 是否支持zram
     val zramSupport: Boolean
         get() {
             return KeepShellPublic.doCmdSync(
-                    "if [[ ! -e /dev/block/zram0 ]] && [[ -e /sys/class/zram-control ]]; then\n" +
-                    "  cat /sys/class/zram-control/hot_add\n" +
-                    "fi\n" +
-                    "if [[ -e /dev/block/zram0 ]]; then echo 1; else echo 0; fi;") == "1"
+                    "if [ -b /dev/block/zram0 ] || [ -b /dev/zram0 ]; then echo 1; fi") == "1"
         }
+
+    val systemManagesZram: Boolean
+        get() = KeepShellPublic.doCmdSync(
+            "case \"\$(getprop mmd.zram.enabled):\$(getprop init.svc.mmd)\" in true:*|1:*|*:running) echo 1;; esac"
+        ) == "1"
 
     // 是否支持zram WriteBack
     val zramWriteBackSupport: Boolean
@@ -159,59 +123,28 @@ class SwapUtils(private val context: Context) {
 
     // 是否已启用zram
     val zramEnabled: Boolean
-        get() {
-            return KeepShellPublic.doCmdSync("cat /proc/swaps | grep /block/zram0").contains("/block/zram0")
-        }
-
-    // 关闭zram
-    fun zramOff() {
-        val sb = StringBuilder("sync\necho 3 > /proc/sys/vm/drop_caches\n")
-
-        sb.append("swapoff /dev/block/zram0\n")
-        val keepShell = KeepShell()
-        keepShell.doCmdSync(sb.toString())
-        keepShell.tryExit()
-    }
+        get() = zramPriority != null
 
     // 调整zram大小
-    fun resizeZram(sizeVal: Int, algorithm: String = "") {
-        val keepShell = KeepShell()
-        val currentSize = zramCurrentSizeMB
-        if (currentSize != sizeVal || (algorithm.isNotEmpty() && algorithm != compAlgorithm) || !zramEnabled) {
-            val sb = StringBuilder()
-            sb.append("echo 4 > /sys/block/zram0/max_comp_streams\n")
-            sb.append("sync\n")
-
-            sb.append("if [[ -f /sys/block/zram0/backing_dev ]]; then\n")
-            sb.append("  backing_dev=$(cat /sys/block/zram0/backing_dev)\n")
-            sb.append("fi\n")
-
-            sb.append("echo 3 > /proc/sys/vm/drop_caches\n")
-            sb.append("swapoff /dev/block/zram0 >/dev/null 2>&1\n")
-            sb.append("echo 1 > /sys/block/zram0/reset\n")
-
-            if (algorithm.isNotEmpty()) {
-                sb.append("echo \"$algorithm\" > /sys/block/zram0/comp_algorithm\n")
+    fun resizeZram(sizeMb: Int, algorithm: String, keepShell: KeepShell? = null): String? =
+        synchronized(swapLock) {
+            if (sizeMb < 0 || !algorithm.matches(Regex("[A-Za-z0-9_-]*"))) {
+                return@synchronized "ZRAM 参数无效"
             }
-
-            sb.append("if [[ -f /sys/block/zram0/backing_dev ]]; then\n")
-            sb.append("  echo \"\$backing_dev\" > /sys/block/zram0/backing_dev\n")
-            sb.append("fi\n")
-
-            if (sizeVal > 2047) {
-                sb.append("echo " + sizeVal + "M > /sys/block/zram0/disksize\n")
-            } else {
-                sb.append("echo " + (sizeVal * 1024 * 1024L) + " > /sys/block/zram0/disksize\n")
+            val script = zramControlScript ?: return@synchronized "无法加载 ZRAM 控制脚本"
+            val cmd = "sh \"$script\" ${sizeMb * 1024 * 1024L} '$algorithm'"
+            val result = keepShell?.doCmdSync(cmd) ?: KeepShellPublic.doCmdSync(cmd)
+            when (result) {
+                "OK" -> null
+                "MMD" -> "ZRAM 由系统内存管理服务接管"
+                "BACKING" -> "ZRAM 已配置写回设备，无法安全重建"
+                "UNSUPPORTED" -> "内核未提供所需的 ZRAM 接口"
+                "INVALID" -> "ZRAM 大小或压缩算法不受支持"
+                "FAILED_RESTORED" -> "ZRAM 调整失败，已恢复原有配置"
+                "FAILED_RECOVERY" -> "ZRAM 调整失败且恢复未成功，请检查当前状态"
+                else -> "无法调整 ZRAM，请检查 Root 权限或可用内存"
             }
-
-            sb.append("echo 4 > /sys/block/zram0/max_comp_streams\n")
-            sb.append("mkswap /dev/block/zram0 >/dev/null 2>&1\n")
-            sb.append("swapon /dev/block/zram0 -p 0 >/dev/null 2>&1\n")
-            keepShell.doCmdSync(sb.toString())
         }
-
-        keepShell.tryExit()
-    }
 
     // ZRAM WritBack 状态
     val writeBackStat: ZramWriteBackStat
@@ -313,7 +246,7 @@ class SwapUtils(private val context: Context) {
     val zramUsedSize: Int
         get() {
             for (row in procSwaps) {
-                if (row.startsWith("/block/zram0 ") || row.startsWith("/dev/block/zram0 ")) {
+            if (row.substringBefore(' ').endsWith("/zram0")) {
                     val cols = row.split(" ").toMutableList()
                     val sizeStr = cols[2]
                     val usedStr = cols[3]
@@ -331,7 +264,7 @@ class SwapUtils(private val context: Context) {
     val zramPriority: Int?
         get() {
             for (row in procSwaps) {
-                if (row.startsWith("/block/zram0 ") || row.startsWith("/dev/block/zram0 ")) {
+                if (row.substringBefore(' ').endsWith("/zram0")) {
                     val cols = row.split(" ").toMutableList()
 
                     try {

@@ -10,9 +10,6 @@ else
     *"miui"*)
       echo 'miui'
     ;;
-    *"v2ex"*)
-      echo 'v2ex'
-    ;;
     "null"|"")
       echo 'default'
     ;;

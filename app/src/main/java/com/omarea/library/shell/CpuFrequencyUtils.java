@@ -8,8 +8,9 @@ import com.omarea.vtools.SceneJNI;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Objects;
 
 public class CpuFrequencyUtils {
@@ -21,8 +22,10 @@ public class CpuFrequencyUtils {
     // private  final  String scaling_cur_freq = cpufreq_sys_dir + "cpuinfo_cur_freq";
     private final String scaling_max_freq = cpufreq_sys_dir + "scaling_max_freq";
     private final String scaling_governor = cpufreq_sys_dir + "scaling_governor";
-    private final Object cpuClusterInfoLoading = true;
-    private ArrayList<String[]> cpuClusterInfo;
+    private volatile ArrayList<String[]> cpuClusterInfo;
+    private final ArrayList<String> clusterPaths = new ArrayList<>();
+    private static final String PPM_MIN = "/proc/ppm/policy/hard_userlimit_min_cpu_freq";
+    private static final String PPM_MAX = "/proc/ppm/policy/hard_userlimit_max_cpu_freq";
     private SceneJNI JNI = new SceneJNI();
     private int coreCount = -1;
 
@@ -45,16 +48,15 @@ public class CpuFrequencyUtils {
         if (cluster >= getClusterInfo().size()) {
             return new String[]{};
         }
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
         String[] frequencies;
-        String scaling_available_freq = cpufreq_sys_dir + "scaling_available_frequencies";
-        if (new File(scaling_available_freq.replace("cpu0", cpu)).exists()) {
-            frequencies = KernelProrp.INSTANCE.getProp(scaling_available_freq.replace("cpu0", cpu)).split("[ ]+");
-            return frequencies;
+        String available = clusterPaths.get(cluster) + "/scaling_available_frequencies";
+        if (new File(available).exists()) {
+            frequencies = KernelProrp.INSTANCE.getProp(available).trim().split("\\s+");
+            return Arrays.stream(frequencies).filter(CpuFrequencyUtils::validFrequency).toArray(String[]::new);
         } else if (new File("/sys/devices/system/cpu/cpufreq/mp-cpufreq/cluster" + cluster + "_freq_table").exists()) {
             frequencies = KernelProrp.INSTANCE.getProp("/sys/devices/system/cpu/cpufreq/mp-cpufreq/cluster" + cluster + "_freq_table")
                     .split("[ ]+");
-            return frequencies;
+            return Arrays.stream(frequencies).filter(CpuFrequencyUtils::validFrequency).toArray(String[]::new);
         } else {
             return new String[]{};
         }
@@ -64,8 +66,7 @@ public class CpuFrequencyUtils {
         if (cluster >= getClusterInfo().size()) {
             return "";
         }
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
-        return KernelProrp.INSTANCE.getProp(scaling_max_freq.replace("cpu0", cpu));
+        return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_max_freq");
     }
 
     public String getCurrentMaxFrequency(String core) {
@@ -77,8 +78,7 @@ public class CpuFrequencyUtils {
             return "";
         }
 
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
-        return getCpuFreqValue(scaling_cur_freq.replace("cpu0", cpu));
+        return getCpuFreqValue(clusterPaths.get(cluster) + "/scaling_cur_freq");
     }
 
     public String getCurrentFrequency(String cpu) {
@@ -89,8 +89,7 @@ public class CpuFrequencyUtils {
         if (cluster >= getClusterInfo().size()) {
             return "";
         }
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
-        return KernelProrp.INSTANCE.getProp(scaling_min_freq.replace("cpu0", cpu));
+        return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_min_freq");
     }
 
     public String getCurrentMinFrequency(String core) {
@@ -101,17 +100,14 @@ public class CpuFrequencyUtils {
         if (cluster >= getClusterInfo().size()) {
             return new String[]{};
         }
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
-        String scaling_available_governors = cpufreq_sys_dir + "scaling_available_governors";
-        return KernelProrp.INSTANCE.getProp(scaling_available_governors.replace("cpu0", cpu)).split("[ ]+");
+        return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_available_governors").trim().split("\\s+");
     }
 
     public String getCurrentScalingGovernor(Integer cluster) {
         if (cluster >= getClusterInfo().size()) {
             return "";
         }
-        String cpu = "cpu" + getClusterInfo().get(cluster)[0];
-        return KernelProrp.INSTANCE.getProp(scaling_governor.replace("cpu0", cpu));
+        return KernelProrp.INSTANCE.getProp(clusterPaths.get(cluster) + "/scaling_governor");
     }
 
     private String getCurrentScalingGovernor(String core) {
@@ -133,28 +129,8 @@ public class CpuFrequencyUtils {
         return new FileValueMap().mapFileValue(cpu_dir.replace("cpu0", cpu) + "cpufreq/" + governor);
     }
 
-    public void setMinFrequency(String minFrequency, Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
-            return;
-        }
-
-        if (isMTK()) {
-            String stringBuilder = "echo " + cluster +
-                    " " +
-                    minFrequency +
-                    " > /proc/ppm/policy/hard_userlimit_min_cpu_freq";
-            KeepShellPublic.INSTANCE.doCmdSync(stringBuilder);
-        } else {
-            String[] cores = getClusterInfo().get(cluster);
-            ArrayList<String> commands = new ArrayList<>();
-            if (minFrequency != null) {
-                for (String core : cores) {
-                    commands.add("chmod 0664 " + scaling_min_freq.replace("cpu0", "cpu" + core));
-                    commands.add("echo " + minFrequency + " > " + scaling_min_freq.replace("cpu0", "cpu" + core));
-                }
-                KeepShellPublic.INSTANCE.doCmdSync(commands);
-            }
-        }
+    public boolean setMinFrequency(String minFrequency, Integer cluster) {
+        return writeFrequency(cluster, minFrequency, "scaling_min_freq", PPM_MIN);
     }
 
     /*
@@ -183,51 +159,44 @@ public class CpuFrequencyUtils {
     }
     */
 
-    public void setMaxFrequency(String maxFrequency, Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
-            return;
-        }
-
-        if (isMTK()) {
-            String stringBuilder = "echo " + cluster +
-                    " " +
-                    maxFrequency +
-                    " > /proc/ppm/policy/hard_userlimit_max_cpu_freq";
-            KeepShellPublic.INSTANCE.doCmdSync(stringBuilder);
-        } else {
-            String[] cores = getClusterInfo().get(cluster);
-            ArrayList<String> commands = new ArrayList<>();
-            if (maxFrequency != null) {
-                commands.add("chmod 0664 /sys/module/msm_performance/parameters/cpu_max_freq");
-                StringBuilder stringBuilder = new StringBuilder();
-                for (String core : cores) {
-                    commands.add("chmod 0664 " + scaling_max_freq.replace("cpu0", "cpu" + core));
-                    commands.add("echo " + maxFrequency + " > " + scaling_max_freq.replace("cpu0", "cpu" + core));
-                    stringBuilder.append(core);
-                    stringBuilder.append(":");
-                    stringBuilder.append(maxFrequency);
-                    stringBuilder.append(" ");
-                }
-                commands.add("echo " + stringBuilder.toString() + "> /sys/module/msm_performance/parameters/cpu_max_freq");
-                KeepShellPublic.INSTANCE.doCmdSync(commands);
-            }
-        }
+    public boolean setMaxFrequency(String maxFrequency, Integer cluster) {
+        return writeFrequency(cluster, maxFrequency, "scaling_max_freq", PPM_MAX);
     }
 
-    public void setGovernor(String governor, Integer cluster) {
-        if (cluster >= getClusterInfo().size()) {
-            return;
-        }
+    public boolean setGovernor(String governor, Integer cluster) {
+        if (cluster < 0 || cluster >= getClusterInfo().size() ||
+                governor == null || !governor.matches("[A-Za-z0-9_-]+") ||
+                !Arrays.asList(getAvailableGovernors(cluster)).contains(governor)) return false;
+        String node = clusterPaths.get(cluster) + "/scaling_governor";
+        return writeAndVerify(governor, node, node);
+    }
 
-        String[] cores = getClusterInfo().get(cluster);
-        ArrayList<String> commands = new ArrayList<>();
-        if (governor != null) {
-            for (String core : cores) {
-                commands.add("chmod 0755 " + scaling_governor.replace("cpu0", "cpu" + core));
-                commands.add("echo " + governor + " > " + scaling_governor.replace("cpu0", "cpu" + core));
-            }
-            KeepShellPublic.INSTANCE.doCmdSync(commands);
-        }
+    private boolean writeFrequency(int cluster, String value, String attribute, String vendorNode) {
+        if (cluster < 0 || cluster >= getClusterInfo().size() || !validFrequency(value)) return false;
+        String node = clusterPaths.get(cluster) + "/" + attribute;
+        return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(
+                "(" + frequencyWriteCommand(cluster, value, node, vendorNode) + ") 2>/dev/null && echo OK"));
+    }
+
+    private boolean writeAndVerify(String value, String destination, String readback) {
+        return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(
+                "(" + verifiedWrite(value, destination, readback, value) + ") 2>/dev/null && echo OK"));
+    }
+
+    private String frequencyWriteCommand(int cluster, String value, String node, String vendorNode) {
+        String generic = verifiedWrite(value, node, node, value);
+        if (!isMTK()) return generic;
+        return "(" + generic + ") || ([ -f '" + vendorNode + "' ] && " +
+                verifiedWrite(cluster + " " + value, vendorNode, node, value) + ")";
+    }
+
+    private String verifiedWrite(String value, String destination, String readback, String expected) {
+        return "printf '%s\\n' '" + value + "' > '" + destination +
+                "' && [ \"$(cat '" + readback + "')\" = '" + expected + "' ]";
+    }
+
+    private static boolean validFrequency(String value) {
+        return value != null && value.matches("[1-9][0-9]{0,8}");
     }
 
     /*
@@ -331,30 +300,35 @@ public class CpuFrequencyUtils {
     }
 
     public ArrayList<String[]> getClusterInfo() {
-        if (cpuClusterInfo != null) {
-            return cpuClusterInfo;
-        }
+        if (cpuClusterInfo != null) return cpuClusterInfo;
         synchronized (this) {
-            int cores = 0;
-            cpuClusterInfo = new ArrayList<>();
-            ArrayList<String> clusters = new ArrayList<>();
-            while (true) {
-                File file = new File("/sys/devices/system/cpu/cpu0/cpufreq/related_cpus".replace("cpu0", "cpu" + cores));
-                if (file.exists()) {
-                    String relatedCpus = KernelProrp.INSTANCE.getProp("/sys/devices/system/cpu/cpu0/cpufreq/related_cpus".replace("cpu0", "cpu" + cores)).trim();
-                    if (!clusters.contains(relatedCpus) && !relatedCpus.isEmpty()) {
-                        clusters.add(relatedCpus);
-                    }
-                } else {
-                    break;
+            if (cpuClusterInfo != null) return cpuClusterInfo;
+            ArrayList<String[]> clusters = new ArrayList<>();
+            File[] policies = new File("/sys/devices/system/cpu/cpufreq")
+                    .listFiles((dir, name) -> name.matches("policy[0-9]+"));
+            if (policies != null) {
+                Arrays.sort(policies, Comparator.comparingInt(file -> Integer.parseInt(file.getName().substring(6))));
+                for (File policy : policies) addCluster(policy.getPath(), clusters);
+            }
+            if (clusters.isEmpty()) {
+                for (int core = 0; core < getCoreCount(); core++) {
+                    addCluster(cpufreq_sys_dir.replace("cpu0", "cpu" + core), clusters);
                 }
-                cores++;
             }
-            for (int i = 0; i < clusters.size(); i++) {
-                cpuClusterInfo.add(clusters.get(i).split("[ ]+"));
-            }
+            cpuClusterInfo = clusters;
+            return clusters;
         }
-        return cpuClusterInfo;
+    }
+
+    private void addCluster(String path, ArrayList<String[]> clusters) {
+        String related = KernelProrp.INSTANCE.getProp(path + "/related_cpus").trim();
+        if (!related.matches("[0-9]+(\\s+[0-9]+)*")) return;
+        String[] cores = related.split("\\s+");
+        for (String[] known : clusters) {
+            if (Arrays.equals(known, cores)) return;
+        }
+        clusters.add(cores);
+        clusterPaths.add(path);
     }
 
     /*
@@ -395,8 +369,7 @@ public class CpuFrequencyUtils {
     }
 
     public boolean matchesConfiguredCpuLimits(CpuStatus status) {
-        // MTK's vendor limits are written through ppm, so cpufreq is not a readback for them.
-        if (isMTK() || status.cpuClusterStatuses == null) return true;
+        if (status.cpuClusterStatuses == null) return true;
         for (int index = 0; index < status.cpuClusterStatuses.size(); index++) {
             CpuClusterStatus config = status.cpuClusterStatuses.get(index);
             if (config == null) return false;
@@ -431,42 +404,26 @@ public class CpuFrequencyUtils {
             if (cpuStatus.cpuClusterStatuses != null && cpuStatus.cpuClusterStatuses.size() > 0) {
                 ArrayList<CpuClusterStatus> params = cpuStatus.cpuClusterStatuses;
                 if (params.size() <= getClusterInfo().size()) {
-                    if (isMTK()) {
-                        for (int cluster = 0; cluster < params.size(); cluster++) {
-                            CpuClusterStatus config = params.get(cluster);
-                            commands.add(String.format(Locale.getDefault(), "echo %d %s > /proc/ppm/policy/hard_userlimit_min_cpu_freq", cluster, config.min_freq));
-                            commands.add(String.format(Locale.getDefault(), "echo %d %s > /proc/ppm/policy/hard_userlimit_max_cpu_freq", cluster, config.max_freq));
+                    for (int cluster = 0; cluster < params.size(); cluster++) {
+                        CpuClusterStatus config = params.get(cluster);
+                        if (config == null) continue;
+                        String dir = clusterPaths.get(cluster);
+                        String governor = config.governor;
+                        if (governor != null && governor.matches("[A-Za-z0-9_-]+")) {
+                            String node = dir + "/scaling_governor";
+                            commands.add(verifiedWrite(governor, node, node, governor));
                         }
-                    } else {
-                        for (int cluster = 0; cluster < params.size(); cluster++) {
-                            CpuClusterStatus config = params.get(cluster);
-
-                            String[] cores = getClusterInfo().get(cluster);
-                            if (cores.length < 1) {
-                                continue;
-                            }
-                            String core = cores[0];
-                            // for (String core : cores) {
-                            if (config.governor != null && !config.governor.isEmpty()) {
-                                commands.add("chmod 0755 " + scaling_governor.replace("cpu0", "cpu" + core));
-                                commands.add("echo " + config.governor + " > " + scaling_governor.replace("cpu0", "cpu" + core));
-                            }
-                            commands.add("chmod 0664 /sys/module/msm_performance/parameters/cpu_max_freq");
-                            StringBuilder stringBuilder = new StringBuilder();
-                            if (config.max_freq != null && !config.max_freq.isEmpty()) {
-                                commands.add("chmod 0664 " + scaling_max_freq.replace("cpu0", "cpu" + core));
-                                commands.add("echo " + config.max_freq + " > " + scaling_max_freq.replace("cpu0", "cpu" + core));
-                                stringBuilder.append(core);
-                                stringBuilder.append(":");
-                                stringBuilder.append(config.max_freq);
-                                stringBuilder.append(" ");
-                            }
-                            commands.add("echo " + stringBuilder.toString() + "> /sys/module/msm_performance/parameters/cpu_max_freq");
-                            if (config.min_freq != null && !config.min_freq.isEmpty()) {
-                                commands.add("chmod 0664 " + scaling_min_freq.replace("cpu0", "cpu" + core));
-                                commands.add("echo " + config.min_freq + " > " + scaling_min_freq.replace("cpu0", "cpu" + core));
-                            }
-                            // }
+                        String minNode = dir + "/scaling_min_freq";
+                        String maxNode = dir + "/scaling_max_freq";
+                        String min = validFrequency(config.min_freq) ?
+                                "(" + frequencyWriteCommand(cluster, config.min_freq, minNode, PPM_MIN) + ")" : null;
+                        String max = validFrequency(config.max_freq) ?
+                                "(" + frequencyWriteCommand(cluster, config.max_freq, maxNode, PPM_MAX) + ")" : null;
+                        if (min != null && max != null) {
+                            commands.add("if [ \"$(cat '" + minNode + "')\" -gt " + config.max_freq +
+                                    " ]; then " + min + " && " + max + "; else " + max + " && " + min + "; fi");
+                        } else if (min != null || max != null) {
+                            commands.add(min != null ? min : max);
                         }
                     }
                 }

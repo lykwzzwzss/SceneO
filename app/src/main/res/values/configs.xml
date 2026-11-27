@@ -195,13 +195,13 @@
     </string-array>
 
     <string-array name="start_dir_options">
-        <!--<item>/data/adb/modules/scene_systemless/vendor/etc</item>
-        <item>/data/thermal/config</item>
-        <item>/data/vendor/thermal/config</item>
-        <item>/data/adb/modules</item>-->
-        <item>/sdcard</item>
-        <item>/system/etc</item>
         <item>/vendor/etc</item>
+        <item>/data/vendor/thermal/config</item>
+        <item>/system/etc</item>
+        <item>/odm/etc</item>
+        <item>/product/etc</item>
+        <item>/my_product/etc</item>
+        <item>/sdcard</item>
     </string-array>
     <string-array name="cgroup_mem_values">
         <item></item>

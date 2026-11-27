@@ -32,30 +32,35 @@
             android:id="@+id/ItemTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:lines="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text=""
             android:textColor="?android:attr/textColorPrimary"
-            android:textSize="14dp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ItemDesc"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="fill_horizontal"
-            android:lines="1"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text=""
-            android:textColor="#8888"
-            android:textSize="11dp" />
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="11.5sp" />
     </LinearLayout>
 
     <ImageButton
-        android:src="@drawable/delete"
-        android:padding="4dp"
-        android:scaleType="centerInside"
-        android:tint="@android:color/white"
-        style="@style/SceneButton"
         android:id="@+id/download"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_gravity="center_vertical"
-        android:text="@string/download" />
+        android:layout_marginEnd="4dp"
+        android:background="@drawable/bg_delete_btn"
+        android:contentDescription="删除"
+        android:padding="8dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/delete"
+        android:tint="#E53935" />
 </LinearLayout>

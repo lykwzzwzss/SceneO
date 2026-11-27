@@ -84,7 +84,7 @@ class ActionPage : ActivityBase() {
                     }
                     currentPageConfig = page
                 } else {
-                    Toast.makeText(this, "页面信息无效", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(this, "页面信息无效", Toast.LENGTH_SHORT)
                     finish()
                 }
             }
@@ -147,7 +147,7 @@ class ActionPage : ActivityBase() {
             intent.putExtra("mode", ActivityFileSelector.MODE_FILE)
             startActivityForResult(intent, ACTION_FILE_PATH_CHOOSER_INNER)
         } catch (ex: Exception) {
-            Toast.makeText(this, "启动内置文件选择器失败！", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this, "启动内置文件选择器失败！", Toast.LENGTH_SHORT)
         }
     }
 
@@ -157,7 +157,7 @@ class ActionPage : ActivityBase() {
             intent.putExtra("mode", ActivityFileSelector.MODE_FOLDER)
             startActivityForResult(intent, ACTION_FILE_PATH_CHOOSER_INNER)
         } catch (ex: Exception) {
-            Toast.makeText(this, "启动内置文件选择器失败！", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this, "启动内置文件选择器失败！", Toast.LENGTH_SHORT)
         }
     }
 
@@ -296,7 +296,7 @@ class ActionPage : ActivityBase() {
     private fun chooseFilePath(fileSelectedInterface: ParamsFileChooserRender.FileSelectedInterface): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 2)
-            Toast.makeText(this, getString(R.string.kr_write_external_storage), Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(this, getString(R.string.kr_write_external_storage), Toast.LENGTH_LONG)
             return false
         } else {
             return try {
@@ -411,7 +411,7 @@ class ActionPage : ActivityBase() {
                             override val key = autoRunItemId
                             override fun onCompleted(result: Boolean?) {
                                 if (result != true) {
-                                    Toast.makeText(this@ActionPage, getString(R.string.kr_auto_run_item_losted), Toast.LENGTH_SHORT).show()
+                                    com.omarea.common.ui.AppToast.show(this@ActionPage, getString(R.string.kr_auto_run_item_losted), Toast.LENGTH_SHORT)
                                 }
                             }
                         }
@@ -429,7 +429,7 @@ class ActionPage : ActivityBase() {
                     }
 
                     handler.post {
-                        Toast.makeText(this@ActionPage, getString(R.string.kr_page_load_fail), Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(this@ActionPage, getString(R.string.kr_page_load_fail), Toast.LENGTH_SHORT)
                     }
                     hideDialog()
                     finish()

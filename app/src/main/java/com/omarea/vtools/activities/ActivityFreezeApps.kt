@@ -311,12 +311,12 @@ class ActivityFreezeApps : ActivityBase() {
     private fun toggleEnable(appInfo: AppInfo) {
         if (!appInfo.enabled || appInfo.suspended) {
             enableApp(appInfo)
-            Toast.makeText(context, getString(R.string.freeze_enable_completed), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_enable_completed), Toast.LENGTH_SHORT)
             appInfo.enabled = true
             appInfo.suspended = false
         } else {
             disableApp(appInfo)
-            Toast.makeText(context, getString(R.string.freeze_disable_completed), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_disable_completed), Toast.LENGTH_SHORT)
             appInfo.enabled = false
             appInfo.suspended = true
         }
@@ -365,9 +365,9 @@ class ActivityFreezeApps : ActivityBase() {
             enableApp(appInfo)
         }
         if (FreezeAppShortcutHelper().createShortcut(context, appInfo.packageName)) {
-            Toast.makeText(context, getString(R.string.freeze_shortcut_add_success), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_shortcut_add_success), Toast.LENGTH_SHORT)
         } else {
-            Toast.makeText(context, getString(R.string.freeze_shortcut_add_fail), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_shortcut_add_fail), Toast.LENGTH_SHORT)
         }
     }
 
@@ -549,7 +549,7 @@ class ActivityFreezeApps : ActivityBase() {
                 } else {
                     p.setComponentEnabledSetting(startActivity, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
                 }
-                Toast.makeText(context, getString(R.string.freeze_entrance_changed), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_entrance_changed), Toast.LENGTH_SHORT)
             } catch (ex: java.lang.Exception) {
             }
             (it as CompoundButton).isChecked = p.getComponentEnabledSetting(startActivity) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -576,7 +576,7 @@ class ActivityFreezeApps : ActivityBase() {
                 handler.post {
                     loadData()
                     processBarDialog.hideDialog()
-                    Toast.makeText(context, getString(R.string.freeze_shortcut_delete_desc), Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, getString(R.string.freeze_shortcut_delete_desc), Toast.LENGTH_LONG)
                 }
             }.start()
         }

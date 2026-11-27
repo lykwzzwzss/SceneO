@@ -1,45 +1,42 @@
 #!/system/bin/sh
 
-echo '关闭网络'
-settings put global airplane_mode_on 1 > /dev/null 2>&1
-am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true > /dev/null 2>&1
+set_portal_setting() {
+    settings put global "$1" "$2" &&
+        [ "$(settings get global "$1")" = "$2" ]
+}
 
-if [[ "$state" == "" ]] || [[ "$state" == "default" ]]; then
-    settings delete global captive_portal_server
-    settings reset global captive_portal_server
-    settings delete global captive_portal_http_url
-    settings reset global captive_portal_http_url
-    settings delete global captive_portal_https_url
-    settings reset global captive_portal_https_url
-    settings delete global captive_portal_use_https
-    settings reset global captive_portal_use_https
-    settings delete global captive_portal_mode
-    settings reset global captive_portal_mode
-    settings delete global captive_portal_detection_enabled
-    settings reset global captive_portal_detection_enabled
-    echo '已重置网络校验参数'
-elif [[ "$state" == "disable" ]]; then
-    settings put global captive_portal_mode 0
-    echo '已禁用网络状态监测'
-    echo '注意：这将导致你在连接到公共WIFI时，不会自动弹出登录验证！' 1>&2
-else
-    server_url=""
-    if [[ "$state" == "miui" ]]; then
-      server_url="//connect.rom.miui.com/generate_204"
-    elif [[ "$state" == "google" ]]; then
-      server_url="//www.google.cn/generate_204"
-    elif [[ "$state" == "v2ex" ]]; then
-      server_url="//captive.v2ex.co/generate_204"
-    fi
-    settings put global captive_portal_server https:$server_url
-    settings put global captive_portal_http_url http:$server_url
-    settings put global captive_portal_https_url https:$server_url
-    settings put global captive_portal_use_https 1
-    settings put global captive_portal_mode 1
-    settings put global captive_portal_detection_enabled 1
-    echo "已将网络检测服务器更改为 https:$server_url"
-fi
-
-echo '重启网络'
-settings put global airplane_mode_on 0 > /dev/null 2>&1
-am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false > /dev/null 2>&1
+case "$state" in
+    default)
+        for key in captive_portal_server captive_portal_http_url captive_portal_https_url \
+                   captive_portal_use_https captive_portal_mode captive_portal_detection_enabled; do
+            if ! settings delete global "$key" >/dev/null ||
+               [ "$(settings get global "$key")" != null ]; then
+                echo "网络验证配置未完全还原：$key" >&2
+                return 1
+            fi
+        done
+        ;;
+    disable)
+        if ! set_portal_setting captive_portal_mode 0; then
+            echo '未能关闭网络验证' >&2
+            return 1
+        fi
+        ;;
+    miui|google)
+        case "$state" in
+            miui) host=connect.rom.miui.com ;;
+            google) host=www.google.cn ;;
+        esac
+        if ! { set_portal_setting captive_portal_https_url "https://$host/generate_204" &&
+               set_portal_setting captive_portal_http_url "http://$host/generate_204" &&
+               set_portal_setting captive_portal_server "$host" &&
+               set_portal_setting captive_portal_use_https 1 &&
+               set_portal_setting captive_portal_detection_enabled 1 &&
+               set_portal_setting captive_portal_mode 1; }; then
+            echo '网络验证配置未完整保存' >&2
+            return 1
+        fi
+        ;;
+    *) echo '不支持的网络验证选项' >&2; return 1 ;;
+esac
+echo '已保存网络验证设置，系统会在下次验证网络时应用'

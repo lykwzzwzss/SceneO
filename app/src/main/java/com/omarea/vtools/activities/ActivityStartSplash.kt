@@ -77,22 +77,23 @@ class ActivityStartSplash : Activity() {
      * 界面主题样式调整
      */
     private fun updateThemeStyle(themeMode: ThemeMode) {
+        val decorView = window.decorView
+        var option = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         if (themeMode.isDarkMode) {
-            splash_root.setBackgroundColor(Color.argb(255, 0, 0, 0))
-            getWindow().setNavigationBarColor(Color.argb(255, 0, 0, 0))
+            splash_root.setBackgroundColor(Color.parseColor("#121316"))
+            window.navigationBarColor = Color.parseColor("#121316")
         } else {
-            // getWindow().setNavigationBarColor(getColorAccent())
-            splash_root.setBackgroundColor(Color.argb(255, 255, 255, 255))
-            getWindow().setNavigationBarColor(Color.argb(255, 255, 255, 255))
+            splash_root.setBackgroundColor(Color.WHITE)
+            window.navigationBarColor = Color.WHITE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                option = option or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                option = option or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
         }
-
-        //  得到当前界面的装饰视图
-        val decorView = window.decorView;
-        //让应用主题内容占用系统状态栏的空间,注意:下面两个参数必须一起使用 stable 牢固的
-        val option = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         decorView.systemUiVisibility = option
-        //设置状态栏颜色为透明
-        getWindow().setStatusBarColor(Color.TRANSPARENT)
+        window.statusBarColor = Color.TRANSPARENT
     }
 
     private fun getColorAccent(): Int {
@@ -110,7 +111,7 @@ class ActivityStartSplash : Activity() {
 
     private class CheckFileWrite(private val context: ActivityStartSplash) : Runnable {
         override fun run() {
-            context.start_state_text.text = "检查并获取必需权限……"
+            context.start_state_text.text = "正在初始化权限与配置..."
             context.hasRoot = true
 
             context.checkFileWrite(InstallBusybox(context))
@@ -119,7 +120,7 @@ class ActivityStartSplash : Activity() {
 
     private class InstallBusybox(private val context: ActivityStartSplash) : Runnable {
         override fun run() {
-            context.start_state_text.text = "检查Busybox是否安装..."
+            context.start_state_text.text = "正在准备工具组件..."
             Busybox(context).forceInstall {
                 context.startToFinish()
             }
@@ -187,7 +188,7 @@ class ActivityStartSplash : Activity() {
      * 启动完成
      */
     private fun startToFinish() {
-        start_state_text.text = "Completed!"
+        start_state_text.text = "准备就绪"
 
         val intent = Intent(this.applicationContext, ActivityMain::class.java)
         startActivity(intent)

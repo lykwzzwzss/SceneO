@@ -63,7 +63,7 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
         try {
             if (context != null)
                 handler.post {
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, msg, Toast.LENGTH_SHORT)
                 }
         } catch (ex: Exception) {
         }

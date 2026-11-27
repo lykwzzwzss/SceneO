@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 右下精密齿轮（轻盈柔和蓝剪影） -->
+    <path
+        android:fillColor="#241A4FA8"
+        android:pathData="M67,56.5 L71,56.5 L71.8,59.4 C72.7,59.7 73.5,60.1 74.2,60.6 L76.9,59.3 L79.7,62.1 L78.4,64.8 C78.9,65.5 79.3,66.3 79.6,67.2 L82.5,68 L82.5,72 L79.6,72.8 C79.3,73.7 78.9,74.5 78.4,75.2 L79.7,77.9 L76.9,80.7 L74.2,79.4 C73.5,79.9 72.7,80.3 71.8,80.6 L71,83.5 L67,83.5 L66.2,80.6 C65.3,80.3 64.5,79.9 63.8,79.4 L61.1,80.7 L58.3,77.9 L59.6,75.2 C59.1,74.5 58.7,73.7 58.4,72.8 L55.5,72 L55.5,68 L58.4,67.2 C58.7,66.3 59.1,65.5 59.6,64.8 L58.3,62.1 L61.1,59.3 L63.8,60.6 C64.5,60.1 65.3,59.7 66.2,59.4 Z M69,64.5 A5.5,5.5 0 1,0 69,75.5 A5.5,5.5 0 1,0 69,64.5 Z" />
+
+    <!-- 中央工具箱圆形卡扣外环 -->
+    <path
+        android:fillColor="#341A4FA8"
+        android:pathData="M54,37 A11.5,11.5 0 1,0 54,60 A11.5,11.5 0 1,0 54,37 Z" />
+
+    <!-- 中央卡扣清亮天蓝圆钮 -->
+    <path android:pathData="M54,41 A7.5,7.5 0 1,0 54,56 A7.5,7.5 0 1,0 54,41 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="56"
+                android:startX="54"
+                android:startY="41"
+                android:type="linear">
+                <item android:color="#FFC2F1FF" android:offset="0.0" />
+                <item android:color="#FF82D6FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 底部探头的现代 Android 机器人（左天线） -->
+    <path
+        android:strokeColor="#FF3BF28B"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6"
+        android:pathData="M43.5,69.5 L37.8,62.5" />
+
+    <!-- 底部探头的现代 Android 机器人（右天线） -->
+    <path
+        android:strokeColor="#FF3BF28B"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6"
+        android:pathData="M64.5,69.5 L70.2,62.5" />
+
+    <!-- Android 机器人头部半圆（明亮清新绿渐变） -->
+    <path android:pathData="M33,87 C33,74.8 42.4,66 54,66 C65.6,66 75,74.8 75,87 L75,90 L33,90 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="90"
+                android:startX="54"
+                android:startY="66"
+                android:type="linear">
+                <item android:color="#FF47F594" android:offset="0.0" />
+                <item android:color="#FF22DC74" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 左眼 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M45.5,75.5 A2.8,2.8 0 1,0 45.5,81.1 A2.8,2.8 0 1,0 45.5,75.5 Z" />
+
+    <!-- 右眼 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M62.5,75.5 A2.8,2.8 0 1,0 62.5,81.1 A2.8,2.8 0 1,0 62.5,75.5 Z" />
+</vector>

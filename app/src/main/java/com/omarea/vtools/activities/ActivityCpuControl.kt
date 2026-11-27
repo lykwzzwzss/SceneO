@@ -407,11 +407,8 @@ class ActivityCpuControl : ActivityBase() {
     }
 
     private fun getClusterGovernors(cluster: Int): Array<String> {
-        val freqs = cluterGovernors[cluster]
-        if (freqs == null || freqs.size < 2) {
-            cluterFreqs[cluster] = CpuFrequencyUtil.getAvailableGovernors(cluster)
-        }
-        return cluterGovernors[cluster]!!
+        return cluterGovernors[cluster]?.filter { it.isNotBlank() && it != "error" }
+            ?.toTypedArray() ?: emptyArray()
     }
 
     private fun bindClusterConfig(cluster: Int) {
@@ -427,15 +424,21 @@ class ActivityCpuControl : ActivityBase() {
 
         cluster_min_freq.setOnClickListener {
             val freqs = getClusterFreqs(cluster)
+            if (freqs.isEmpty()) {
+                com.omarea.common.ui.AppToast.show(context, "内核未提供可选频率", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             openMultiplePicker("选择最小频率",
                     parseFreqList(freqs),
                     freqs.indexOf(getApproximation(freqs, status.cpuClusterStatuses[cluster].min_freq)),
                     object: PickerCallback {
                         override fun onSelected(result: String) {
-                            if (CpuFrequencyUtil.getCurrentMinFrequency(cluster) != result) {
-                                CpuFrequencyUtil.setMinFrequency(result, cluster)
+                            if (CpuFrequencyUtil.getCurrentMinFrequency(cluster) == result ||
+                                CpuFrequencyUtil.setMinFrequency(result, cluster)) {
                                 status.cpuClusterStatuses[cluster].min_freq = result
                                 setText(it as TextView?, subFreqStr(result))
+                            } else {
+                                com.omarea.common.ui.AppToast.show(context, "最小频率未生效，请检查当前上限和内核权限", Toast.LENGTH_SHORT)
                             }
                         }
                     })
@@ -443,15 +446,21 @@ class ActivityCpuControl : ActivityBase() {
 
         cluster_max_freq.setOnClickListener {
             val freqs = getClusterFreqs(cluster)
+            if (freqs.isEmpty()) {
+                com.omarea.common.ui.AppToast.show(context, "内核未提供可选频率", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             openMultiplePicker("选择最大频率",
                     parseFreqList(freqs),
                     freqs.indexOf(getApproximation(freqs, status.cpuClusterStatuses[cluster].max_freq)),
                     object: PickerCallback {
                         override fun onSelected(result: String) {
-                            if (CpuFrequencyUtil.getCurrentMinFrequency(cluster) != result) {
-                                CpuFrequencyUtil.setMaxFrequency(result, cluster)
+                            if (CpuFrequencyUtil.getCurrentMaxFrequency(cluster) == result ||
+                                CpuFrequencyUtil.setMaxFrequency(result, cluster)) {
                                 status.cpuClusterStatuses[cluster].max_freq = result
                                 setText(it as TextView?, subFreqStr(result))
+                            } else {
+                                com.omarea.common.ui.AppToast.show(context, "最大频率未生效，请检查当前下限和内核权限", Toast.LENGTH_SHORT)
                             }
                         }
                     })
@@ -460,15 +469,21 @@ class ActivityCpuControl : ActivityBase() {
         // cluster_little_governor.onItemSelectedListener = ItemSelected(R.id.cluster_little_governor, next)
         cluster_governor.setOnClickListener {
             val governors = getClusterGovernors(cluster)
+            if (governors.isEmpty()) {
+                com.omarea.common.ui.AppToast.show(context, "内核未提供可选调度模式", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             openMultiplePicker("选择调度模式",
                     string2SelectItem(governors),
                     governors.indexOf(status.cpuClusterStatuses[cluster].governor),
                     object: PickerCallback {
                         override fun onSelected(result: String) {
-                            if (CpuFrequencyUtil.getCurrentScalingGovernor(cluster) != result) {
-                                CpuFrequencyUtil.setGovernor(result, cluster)
+                            if (CpuFrequencyUtil.getCurrentScalingGovernor(cluster) == result ||
+                                CpuFrequencyUtil.setGovernor(result, cluster)) {
                                 status.cpuClusterStatuses[cluster].governor = result
                                 setText(it as TextView?, result)
+                            } else {
+                                com.omarea.common.ui.AppToast.show(context, "调度模式未生效", Toast.LENGTH_SHORT)
                             }
                         }
                     })
@@ -783,11 +798,11 @@ class ActivityCpuControl : ActivityBase() {
     private fun saveBootConfig() {
         if (cpuModeName != null) {
             if (!CpuConfigStorage(context).saveCpuConfig(status, cpuModeName)) {
-                Toast.makeText(context, "保存配置文件失败！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "保存配置文件失败！", Toast.LENGTH_SHORT)
             }
         } else {
             if (!CpuConfigStorage(context).saveCpuConfig(if (cpu_apply_onboot.isChecked) status else null)) {
-                Toast.makeText(context, "保存配置文件失败！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "保存配置文件失败！", Toast.LENGTH_SHORT)
                 cpu_apply_onboot.isChecked = false
             }
         }

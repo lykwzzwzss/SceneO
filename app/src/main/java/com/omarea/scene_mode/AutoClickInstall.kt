@@ -1,108 +1,68 @@
 package com.omarea.scene_mode
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.omarea.store.SpfConfig
-import java.util.*
 
-/**
- * Created by Hello on 2017/4/8.
- */
-class AutoClickInstall : AutoClickBase() {
-    internal var autoClickKeyWords: ArrayList<String> = object : ArrayList<String>() {
-        init {
-            add("继续安装")
-            add("继续安装")
-            add("下一步")
-            add("下一步")
-            add("Next")
-            add("Next")
-        }
-    }
-    internal var autoClickKeyWords2: ArrayList<String> = object : ArrayList<String>() {
-        init {
-            add("安装")
-            add("Install")
-            add("安裝")
-            add("完成")
-            add("Done")
-        }
+internal class AutoClickInstall : AutoClickBase() {
+    private var windowId = -1
+    private var installerPackage: String? = null
+    private var clickedText: String? = null
+    private val installerPackages = setOf(
+        "com.android.packageinstaller", "com.google.android.packageinstaller",
+        "com.miui.packageinstaller"
+    )
+    private val installerActivities = setOf(
+        "com.android.packageinstaller.PackageInstallerActivity",
+        "com.android.packageinstaller.InstallStart",
+        "com.google.android.packageinstaller.PackageInstallerActivity",
+        "com.miui.packageinstaller.PackageInstallerActivity"
+    )
+
+    fun reset() {
+        windowId = -1
+        installerPackage = null
+        clickedText = null
     }
 
-    fun packageinstallerAutoClick(service: AccessibilityService, event: AccessibilityEvent) {
-        val source = event.source
-        if (!service.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-                        .getBoolean(SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false) || source == null)
+    fun handle(service: AccessibilityService, event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            val activity = event.className?.toString()
+            val sameWindow = pkg == installerPackage && windowId == event.windowId
+            if (!sameWindow) reset()
+            if (pkg == null || pkg !in installerPackages ||
+                activity == null || activity !in installerActivities) return
+            val flags = try {
+                service.packageManager.getApplicationInfo(pkg, 0).flags
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                return
+            }
+            if (flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) return
+            windowId = event.windowId
+            installerPackage = pkg
+        } else if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && event.windowId == windowId &&
+                event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) reset()
             return
-
-        try {
-            for (ki in autoClickKeyWords.indices) {
-                val nextNodes = source.findAccessibilityNodeInfosByText(autoClickKeyWords[ki])
-                if (nextNodes != null && !nextNodes.isEmpty()) {
-                    var node: AccessibilityNodeInfo
-                    for (i in nextNodes.indices) {
-                        node = nextNodes[i]
-                        if (node.className.toString().toLowerCase(Locale.getDefault()).contains("button") && node.isEnabled) {
-                            if (node.text.trim().toString() != autoClickKeyWords[ki])
-                                continue
-                            super.clickNode(node) || super.tryTouchNodeRect(node, service)
-                            try {
-                                Thread.sleep(300)
-                            } catch (ex: Exception) {
-                            }
-
-                        }
-                    }
-                }
-            }
-
-
-            for (ki in autoClickKeyWords.indices) {
-
-                val nodes = source.findAccessibilityNodeInfosByText(autoClickKeyWords2[ki])
-                if (nodes != null && !nodes.isEmpty()) {
-                    var node: AccessibilityNodeInfo
-                    for (i in nodes.indices) {
-                        node = nodes[i]
-                        if (node.className.toString().toLowerCase(Locale.getDefault()).contains("button")) {
-                            if (!node.isEnabled) {
-                                node.isEnabled = true
-                            }
-                            if (node.text.trim().toString() != autoClickKeyWords2[ki])
-                                continue
-                            super.clickNode(node) || super.tryTouchNodeRect(node, service)
-                        }
-                    }
-                }
-            }
-        } catch (ex: java.lang.Exception) {
-
         }
+
+        val pkg = installerPackage ?: return
+        if (event.packageName?.toString() != pkg || event.windowId != windowId) return
+        val root = service.rootInActiveWindow ?: return
+        if (root.windowId != windowId || root.packageName?.toString() != pkg) return
+
+        // The service cannot verify who initiated an external install. Leave confirmation to the user.
+        val next = root.findAccessibilityNodeInfosByViewId("$pkg:id/ok_button")
+            ?.firstOrNull { node ->
+                node.isVisibleToUser && node.isEnabled &&
+                    node.className?.toString() == "android.widget.Button" &&
+                    node.text?.toString()?.trim()?.let(nextLabels::contains) == true
+            } ?: return
+        val label = next.text?.toString()?.trim() ?: return
+        if (label != clickedText && clickNode(next)) clickedText = label
     }
 
-    fun miuiUsbInstallAutoClick(service: AccessibilityService, event: AccessibilityEvent) {
-        val source = event.source
-        if (!service.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-                        .getBoolean(SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false) || source == null)
-            return
-
-        try {
-            val next2Nodes = source.findAccessibilityNodeInfosByText("继续安装")
-            if (next2Nodes != null && !next2Nodes.isEmpty()) {
-                var node: AccessibilityNodeInfo
-                for (i in next2Nodes.indices) {
-                    node = next2Nodes[i]
-                    if (node.className.toString().toLowerCase(Locale.getDefault()).contains("button")) {
-                        if (!node.isEnabled) {
-                            node.isEnabled = true
-                        }
-                        super.clickNode(node) || super.tryTouchNodeRect(node, service)
-                    }
-                }
-            }
-        } catch (ex: java.lang.Exception) {
-        }
-    }
+    private val nextLabels = setOf("下一步", "Next")
 }

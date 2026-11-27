@@ -38,8 +38,8 @@ class ActivityImg : ActivityBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_img)
-
         setBackArrow()
+        com.omarea.common.ui.UiHelper.applyBottomRoundedCornerPadding(img_action_listview)
 
         onViewCreated()
     }
@@ -173,7 +173,7 @@ class ActivityImg : ActivityBase() {
             if (Build.VERSION.SDK_INT >= 30) {
                 val uri = data.data
                 if (uri == null) {
-                    Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(this, "所选的文件没找到！", Toast.LENGTH_SHORT)
                     return
                 }
                 val absPath = FilePathResolver().getPath(this, uri)
@@ -181,13 +181,13 @@ class ActivityImg : ActivityBase() {
                     if (absPath.endsWith(".img", ignoreCase = true)) {
                         flash(absPath, requestCode)
                     } else {
-                        Toast.makeText(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT)
                     }
                     return
                 }
                 val displayName = getDisplayName(uri)
                 if (displayName != null && !displayName.endsWith(".img", ignoreCase = true)) {
-                    Toast.makeText(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT)
                     return
                 }
                 val tempFile = File(cacheDir, "flash_tmp.img")
@@ -200,17 +200,17 @@ class ActivityImg : ActivityBase() {
                     if (tempFile.exists() && tempFile.length() > 0) {
                         flash(tempFile.absolutePath, requestCode)
                     } else {
-                        Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(this, "所选的文件没找到！", Toast.LENGTH_SHORT)
                     }
                 } catch (_: Exception) {
-                    Toast.makeText(this, "读取所选文件失败！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(this, "读取所选文件失败！", Toast.LENGTH_SHORT)
                 }
             } else {
                 if (data.extras?.containsKey("file") == true) {
                     val path = data.extras!!.getString("file")!!
                     flash(path, requestCode)
                 } else {
-                    Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(this, "所选的文件没找到！", Toast.LENGTH_SHORT)
                 }
             }
         }

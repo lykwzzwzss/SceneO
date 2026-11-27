@@ -195,7 +195,7 @@ class ActivityAppDetails : ActivityBase() {
         app_details_hidenav.setOnClickListener {
             if (!WriteSettings().checkPermission(this)) {
                 WriteSettings().requestPermission(this)
-                Toast.makeText(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT)
                 (it as Switch).isChecked = !(it as Switch).isChecked
                 return@setOnClickListener
             }
@@ -211,7 +211,7 @@ class ActivityAppDetails : ActivityBase() {
         app_details_hidestatus.setOnClickListener {
             if (!WriteSettings().checkPermission(this)) {
                 WriteSettings().requestPermission(this)
-                Toast.makeText(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT)
                 (it as Switch).isChecked = !it.isChecked
                 return@setOnClickListener
             }
@@ -230,7 +230,7 @@ class ActivityAppDetails : ActivityBase() {
                 saveConfig()
                 startActivity(getPackageManager().getLaunchIntentForPackage(app))
             } catch (ex: Exception) {
-                Toast.makeText(applicationContext, getString(R.string.start_app_fail), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.start_app_fail), Toast.LENGTH_SHORT)
             }
         }
 
@@ -239,7 +239,7 @@ class ActivityAppDetails : ActivityBase() {
         app_details_hidenotice.setOnClickListener {
             if (!NotificationListener().getPermission(this)) {
                 NotificationListener().setPermission(this)
-                Toast.makeText(applicationContext, getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
                 (it as Switch).isChecked = !it.isChecked
                 return@setOnClickListener
             }
@@ -256,7 +256,7 @@ class ActivityAppDetails : ActivityBase() {
         app_details_aloowlight.setOnClickListener {
             if (!WriteSettings().checkPermission(this)) {
                 WriteSettings().requestPermission(this)
-                Toast.makeText(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.scene_need_write_sys_settings), Toast.LENGTH_SHORT)
                 (it as Switch).isChecked = false
                 return@setOnClickListener
             }
@@ -314,7 +314,7 @@ class ActivityAppDetails : ActivityBase() {
         try {
             packageInfo = packageManager.getPackageInfo(app, 0)
         } catch (ex: Exception) {
-            Toast.makeText(applicationContext, "所选的应用已被卸载！", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(applicationContext, "所选的应用已被卸载！", Toast.LENGTH_SHORT)
         }
         if (packageInfo == null) {
             finish()
@@ -388,7 +388,7 @@ class ActivityAppDetails : ActivityBase() {
             setResult(_result, this.intent)
         }
         if (!SceneConfigStore(this).setAppConfig(sceneConfigInfo)) {
-            Toast.makeText(applicationContext, getString(R.string.config_save_fail), Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.config_save_fail), Toast.LENGTH_LONG)
         } else {
             if (sceneConfigInfo.fgCGroupMem != originConfig.fgCGroupMem ||
                     sceneConfigInfo.bgCGroupMem != originConfig.bgCGroupMem ||

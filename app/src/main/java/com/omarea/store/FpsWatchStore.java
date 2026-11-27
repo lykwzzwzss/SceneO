@@ -10,7 +10,7 @@ import com.omarea.model.FpsWatchSession;
 import java.util.ArrayList;
 
 public class FpsWatchStore extends SQLiteOpenHelper {
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 3;
 
     public FpsWatchStore(Context context) {
         super(context, "fps_watch_log2", null, DB_VERSION);
@@ -23,7 +23,9 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                     "id INTEGER primary key, " +
                     "package_name text," +
                     "time_begin INTEGER default(-1)," +
-                    "time_end INTEGER default(-1)" +
+                    "time_end INTEGER default(-1)," +
+                    "uperf_status text default('')," +
+                    "asopt_status text default('')" +
                     ")");
             db.execSQL("create table fps_history(" +
                     "id INTEGER primary key AUTOINCREMENT," +
@@ -34,7 +36,12 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                     "gpu_load REAL," +
                     "capacity INTEGER," +
                     "temperature REAL," +
-                    "power_mode text" +
+                    "power_mode text," +
+                    "power_mw REAL default(-1)," +
+                    "cpu_freq INTEGER default(-1)," +
+                    "gpu_freq INTEGER default(-1)," +
+                    "is_idle INTEGER default(-1)," +
+                    "jank_count INTEGER default(0)" +
                     ")");
         } catch (Exception ignored) {
         }
@@ -42,6 +49,33 @@ public class FpsWatchStore extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            String[] alterSqls = new String[]{
+                    "alter table session add column uperf_status text default('')",
+                    "alter table session add column asopt_status text default('')",
+                    "alter table fps_history add column power_mw REAL default(-1)",
+                    "alter table fps_history add column cpu_freq INTEGER default(-1)",
+                    "alter table fps_history add column gpu_freq INTEGER default(-1)"
+            };
+            for (String sql : alterSqls) {
+                try {
+                    db.execSQL(sql);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (oldVersion < 3) {
+            String[] alterSqlsV3 = new String[]{
+                    "alter table fps_history add column is_idle INTEGER default(-1)",
+                    "alter table fps_history add column jank_count INTEGER default(0)"
+            };
+            for (String sql : alterSqlsV3) {
+                try {
+                    db.execSQL(sql);
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     // 获取总充入电量
@@ -56,13 +90,39 @@ public class FpsWatchStore extends SQLiteOpenHelper {
         Cursor cursor = null;
         try {
             sqLiteDatabase = this.getReadableDatabase();
-            cursor = sqLiteDatabase.rawQuery("select * from session", new String[]{});
+            cursor = sqLiteDatabase.rawQuery(
+                    "select s.*, count(h.id) as sample_count, " +
+                            "coalesce(avg(case when (h.is_idle is null or h.is_idle != 1) and h.fps >= 5 then h.fps end), avg(h.fps)) as avg_fps " +
+                            "from session s left join fps_history h on s.id = h.session " +
+                            "group by s.id",
+                    new String[]{}
+            );
             while (cursor.moveToNext()) {
                 final Cursor c = cursor;
                 histories.add(new FpsWatchSession() {{
                     sessionId = c.getLong(c.getColumnIndex("id"));
                     packageName = c.getString(c.getColumnIndex("package_name"));
                     beginTime = c.getLong(c.getColumnIndex("time_begin"));
+                    int endIdx = c.getColumnIndex("time_end");
+                    if (endIdx >= 0 && !c.isNull(endIdx)) {
+                        endTime = c.getLong(endIdx);
+                    }
+                    int uperfIdx = c.getColumnIndex("uperf_status");
+                    if (uperfIdx >= 0 && !c.isNull(uperfIdx)) {
+                        uperfStatus = c.getString(uperfIdx);
+                    }
+                    int asoptIdx = c.getColumnIndex("asopt_status");
+                    if (asoptIdx >= 0 && !c.isNull(asoptIdx)) {
+                        asoptStatus = c.getString(asoptIdx);
+                    }
+                    int countIdx = c.getColumnIndex("sample_count");
+                    if (countIdx >= 0 && !c.isNull(countIdx)) {
+                        sampleCount = c.getInt(countIdx);
+                    }
+                    int avgIdx = c.getColumnIndex("avg_fps");
+                    if (avgIdx >= 0 && !c.isNull(avgIdx)) {
+                        avgFps = c.getFloat(avgIdx);
+                    }
                 }});
             }
         } catch (Exception ignored) {
@@ -249,12 +309,93 @@ public class FpsWatchStore extends SQLiteOpenHelper {
         }
     }
 
-    // 添加记录
+    // 获取会话的详情（功率 mW）
+    public ArrayList<Float> sessionPowerData(long sessionId) {
+        return queryFloatColumn("select power_mw from fps_history where session = ?", sessionId);
+    }
+
+    // 获取会话的详情（CPU 大核频率 MHz）
+    public ArrayList<Float> sessionCpuFreqData(long sessionId) {
+        return queryFloatColumn("select cpu_freq from fps_history where session = ?", sessionId);
+    }
+
+    // 获取会话的详情（GPU 频率 MHz）
+    public ArrayList<Float> sessionGpuFreqData(long sessionId) {
+        return queryFloatColumn("select gpu_freq from fps_history where session = ?", sessionId);
+    }
+
+    // 获取会话的详情（图层静止标记：-1未知 / 0活跃 / 1静止）
+    public ArrayList<Integer> sessionIdleFlags(long sessionId) {
+        return queryIntColumn("select is_idle from fps_history where session = ?", sessionId, -1);
+    }
+
+    // 获取会话的详情（每秒 Jank 次数）
+    public ArrayList<Integer> sessionJankData(long sessionId) {
+        return queryIntColumn("select jank_count from fps_history where session = ?", sessionId, 0);
+    }
+
+    private ArrayList<Integer> queryIntColumn(String sql, long sessionId, int defaultVal) {
+        ArrayList<Integer> histories = new ArrayList<>();
+        try {
+            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+            final Cursor cursor = sqLiteDatabase.rawQuery(sql, new String[]{"" + sessionId});
+            while (cursor.moveToNext()) {
+                histories.add(cursor.isNull(0) ? defaultVal : cursor.getInt(0));
+            }
+            cursor.close();
+            sqLiteDatabase.close();
+        } catch (Exception ignored) {
+        }
+        return histories;
+    }
+
+    private ArrayList<Float> queryFloatColumn(String sql, long sessionId) {
+        ArrayList<Float> histories = new ArrayList<>();
+        try {
+            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+            final Cursor cursor = sqLiteDatabase.rawQuery(sql, new String[]{"" + sessionId});
+            while (cursor.moveToNext()) {
+                histories.add(cursor.isNull(0) ? -1f : cursor.getFloat(0));
+            }
+            cursor.close();
+            sqLiteDatabase.close();
+        } catch (Exception ignored) {
+        }
+        return histories;
+    }
+
+    // 更新会话结束时间与调度诊断
+    public synchronized void updateSessionSummary(long sessionId, long endTime, String uperfStatus, String asoptStatus) {
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            database.execSQL(
+                    "update session set time_end = ?, uperf_status = ?, asopt_status = ? where id = ?",
+                    new Object[]{endTime, uperfStatus != null ? uperfStatus : "", asoptStatus != null ? asoptStatus : "", sessionId}
+            );
+            database.setTransactionSuccessful();
+        } catch (Exception ignored) {
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    // 添加记录（兼容旧签名）
     public boolean addHistory(long session, float fps, double cpuLoad, double gpuLoad, int capacity, double temperature, String powerMode) {
+        return addHistory(session, fps, cpuLoad, gpuLoad, capacity, temperature, powerMode, -1.0, -1, -1);
+    }
+
+    // 添加记录（含功耗与频率，兼容旧签名）
+    public boolean addHistory(long session, float fps, double cpuLoad, double gpuLoad, int capacity, double temperature, String powerMode, double powerMw, int cpuFreqMhz, int gpuFreqMhz) {
+        return addHistory(session, fps, cpuLoad, gpuLoad, capacity, temperature, powerMode, powerMw, cpuFreqMhz, gpuFreqMhz, -1, 0);
+    }
+
+    // 添加记录（含功耗、频率、静止标记与 Jank）
+    public boolean addHistory(long session, float fps, double cpuLoad, double gpuLoad, int capacity, double temperature, String powerMode, double powerMw, int cpuFreqMhz, int gpuFreqMhz, int isIdle, int jankCount) {
         SQLiteDatabase database = getWritableDatabase();
         getWritableDatabase().beginTransaction();
         try {
-            database.execSQL("insert into fps_history(time, session, fps, cpu_load, gpu_load, capacity, temperature, power_mode) values (?, ?, ?, ?, ?, ?, ?, ?)", new Object[]{
+            database.execSQL("insert into fps_history(time, session, fps, cpu_load, gpu_load, capacity, temperature, power_mode, power_mw, cpu_freq, gpu_freq, is_idle, jank_count) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", new Object[]{
                 System.currentTimeMillis(),
                 session,
                 fps,
@@ -262,7 +403,12 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 gpuLoad,
                 capacity,
                 temperature,
-                powerMode
+                powerMode,
+                powerMw,
+                cpuFreqMhz,
+                gpuFreqMhz,
+                isIdle,
+                jankCount
             });
             database.setTransactionSuccessful();
             return true;

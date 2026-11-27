@@ -9,10 +9,12 @@ public class AppErrorLogcatUtils {
     private String logPath = Environment.getExternalStorageDirectory().getAbsolutePath() + "/Android/vtools-error.log";
 
     public String catLogInfo() {
-        if (!RootFile.INSTANCE.fileExists(logPath)) {
-            return KeepShellPublic.INSTANCE.doCmdSync("logcat -d *:E > \"" + logPath + "\"");
+        if (RootFile.INSTANCE.fileExists(logPath)) {
+            String saved = KeepShellPublic.INSTANCE.doCmdSync("tail -n 400 \"" + logPath + "\"");
+            if (!saved.isEmpty() && !saved.equals("error")) return saved;
         }
-        return KeepShellPublic.INSTANCE.doCmdSync("cat \"" + logPath + "\"");
+        return KeepShellPublic.INSTANCE.doCmdSync("logcat -d -t 400 --pid " +
+                android.os.Process.myPid() + " '*:E'");
     }
 
     public void catLogInfo2File(int pid) {

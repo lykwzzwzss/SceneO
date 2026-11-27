@@ -2,45 +2,62 @@
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:paddingVertical="@dimen/activity_vertical_margin"
-    android:paddingEnd="@dimen/activity_horizontal_margin">
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
 
-    <ImageView
-        android:layout_marginStart="@dimen/activity_horizontal_margin"
-        android:id="@+id/ProcessIcon"
+    <FrameLayout
+        android:id="@+id/ProcessIconWrap"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:layout_gravity="center"
-        android:layout_marginEnd="8dp"
         android:layout_centerVertical="true"
-        android:src="@drawable/process_linux" />
+        android:layout_marginEnd="10dp">
+
+        <View
+            android:id="@+id/ProcessIconBg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.12"
+            android:background="@drawable/bg_icon_badge_accent"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/ProcessIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerInside"
+            android:src="@drawable/process_linux" />
+    </FrameLayout>
 
     <LinearLayout
-        android:layout_toEndOf="@id/ProcessIcon"
-        android:orientation="vertical"
-        android:layout_centerVertical="true"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
+        android:layout_toEndOf="@id/ProcessIconWrap"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/ProcessFriendlyName"
             style="@style/textSmallTitle"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true" />
 
         <TextView
             android:id="@+id/ProcessName"
             style="@style/textSmall"
-            android:alpha="0.6"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:alpha="0.6"
+            android:ellipsize="end"
             android:lines="1" />
 
         <LinearLayout
-            android:layout_marginTop="4dp"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp">
 
             <TextView
                 android:id="@+id/ProcessPID"
@@ -59,8 +76,9 @@
             <TextView
                 android:id="@+id/ProcessCPU"
                 style="@style/textSmall"
-                android:layout_width="45dp"
-                android:layout_height="wrap_content" />
+                android:layout_width="48dp"
+                android:layout_height="wrap_content"
+                android:textAlignment="textEnd" />
         </LinearLayout>
     </LinearLayout>
 </RelativeLayout>

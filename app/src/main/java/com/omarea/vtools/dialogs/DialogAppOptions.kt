@@ -514,7 +514,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         if (um != null) {
             uid = um.getSerialNumberForUser(userHandle)
         } else {
-            Toast.makeText(context, "获取用户ID失败！", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, "获取用户ID失败！", Toast.LENGTH_SHORT)
             return
         }
 
@@ -596,7 +596,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
                 val uid = um.getSerialNumberForUser(userHandle)
                 _uninstallAllOnlyUser(uid, keepData)
             } else {
-                Toast.makeText(context, "获取用户ID失败！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "获取用户ID失败！", Toast.LENGTH_SHORT)
             }
         } else {
             val sb = StringBuilder()

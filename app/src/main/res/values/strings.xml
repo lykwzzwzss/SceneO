@@ -102,6 +102,7 @@
     <string name="menu_battery">充电控制</string>
     <string name="menu_charge">充电统计</string>
     <string name="menu_power_utilization">耗电统计</string>
+    <string name="power_history_empty">暂无耗电记录</string>
     <string name="menu_custom_command">自定义命令</string>
     <string name="menu_processes">进程管理</string>
     <string name="menu_fps_chart">帧率记录</string>
@@ -112,7 +113,7 @@
     <string name="menu_qq">吹牛扯淡</string>
     <string name="menu_menu_title">反馈交流</string>
     <string name="menu_share">分享应用</string>
-    <string name="menu_miui_thermal">MIUI温控</string>
+    <string name="menu_miui_thermal">温控编辑</string>
 
     <string name="system">系统</string>
 
@@ -405,7 +406,7 @@
     <string name="scene_addin_miss_desc">请从Scene官网下载安装“Scene-高级设定”，并将其设为允许后台自启动！</string>
     <string name="scene_addin_sync_fail">从“Scene-高级设定”组件同步Xposed设定失败！</string>
     <string name="scene_install_autoclick">安装点击</string>
-    <string name="scene_install_autoclick_desc">安装第三方应用时，自动帮你点“下一步”和“安装”</string>
+    <string name="scene_install_autoclick_desc">在受支持的系统安装器中自动点击“下一步”，安装确认由你手动完成</string>
     <string name="scene_install_skip_ad">跳过广告</string>
     <string name="scene_install_skip_ad_desc">自动点击“跳过”按钮，可帮你自动跳过一些开屏广告，但会降低系统性能且存在误点现象\n* 只在简体中文下使用才有较好的效果</string>
     <string name="scene_install_skip_ad_precise">跳过广告+</string>
@@ -513,14 +514,14 @@
     </string-array>
 
     <!--配置源-->
-    <string name="source_outside">外部来源</string>
-    <string name="source_classics">Scene-经典</string>
-    <string name="source_perf">Scene-性能</string>
-    <string name="source_undefined">未定义</string>
+    <string name="source_outside">外部模块 / 脚本</string>
+    <string name="source_classics">Uperf (yc9559)</string>
+    <string name="source_perf">Uperf Game Turbo (吟惋兮)</string>
+    <string name="source_undefined">未配置</string>
     <string name="source_unknown">未知</string>
-    <string name="source_author">配置源/作者：</string>
+    <string name="source_author">配置源：</string>
     <string name="notification_filter">通知过滤服务</string>
 
-    <string name="miui_thermal_desc">点击右上角的菜单，选择并编辑温控文件，编辑完成后点击保存~\n\n注意：随着安卓系统不断更新，要修改系统分区变得越来越困难，可能修改无法成功保存，或重启后即被自动还原，建议使用magisk模块来完成温控修改！\n\n温控文件一般是在/system/etc或/vendor/etc目录下，名称以“thermal”开头，后缀为“.conf”</string>
+    <string name="miui_thermal_desc">点击上方「打开」或右上角菜单选择温控文件；也可使用「导出 .txt」交由 AI 按内置规则修改后，再通过「导入 .txt」校验写回。\n\n重要风险提示与免责声明：\n修改温控配置属于高风险系统操作，可能导致设备过热、充电异常、性能异常甚至无法开机（卡米/变砖）。即使已安装救砖模块，亦不能保证在所有系统、内核或硬件环境下 100% 恢复。请务必先做好完整数据备份并自行承担修改风险，作者及本软件不对因修改温控造成的任何数据丢失或硬件损坏负责。</string>
     <string name="monitor_process_unsupported">进程管理器暂未兼容你的手机！</string>
 </resources>

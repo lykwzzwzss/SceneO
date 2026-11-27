@@ -1,221 +1,280 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.omarea.common.ui.OverScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="wrap_content"
+    android:scrollbars="none">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:alpha="0.92"
         android:orientation="vertical"
-        android:padding="@dimen/activity_horizontal_margin">
+        android:paddingStart="10dp"
+        android:paddingTop="@dimen/activity_vertical_margin"
+        android:paddingEnd="10dp"
+        android:paddingBottom="@dimen/activity_vertical_margin">
+
+        <TextView
+            style="@style/textDefault"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:text="应用偏见操作" />
 
         <LinearLayout
             android:id="@+id/menu_freeze"
-            android:layout_width="match_parent"
+            style="@style/ListCardItemSmall"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:minHeight="64dp"
             android:background="@drawable/krscript_item_ripple"
-            android:gravity="center_vertical"
-            android:minHeight="70dp"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-            <ImageView
-                android:layout_width="35dp"
-                android:layout_height="35dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:background="@drawable/dialog_icon_bg"
-                android:backgroundTint="#33b5e5"
-                android:src="@drawable/app_options_freeze"
-                app:tint="@android:color/white" />
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.12"
+                    android:background="@drawable/bg_icon_badge_accent" />
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_app_freeze"
+                    app:tint="?android:colorAccent" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/textTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="4dp"
                     android:text="冻结全部" />
 
                 <TextView
-                    style="@style/textSecondary"
+                    style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="将偏见列表中的所有应用设为冻结状态" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_unfreeze"
-            android:layout_width="match_parent"
+            style="@style/ListCardItemSmall"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:minHeight="64dp"
             android:background="@drawable/krscript_item_ripple"
-            android:gravity="center_vertical"
-            android:minHeight="70dp"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-            <ImageView
-                android:layout_width="35dp"
-                android:layout_height="35dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:background="@drawable/dialog_icon_bg"
-                android:backgroundTint="#7CB342"
-                android:src="@drawable/app_options_freeze"
-                app:tint="@android:color/white" />
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.12"
+                    android:background="@drawable/bg_icon_badge_accent" />
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_app_unfreeze"
+                    app:tint="?android:colorAccent" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/textTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="4dp"
                     android:text="解冻全部" />
 
                 <TextView
-                    style="@style/textSecondary"
+                    style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="将偏见列表中的所有应用解冻，置于可启动状态" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_shortcut"
-            android:layout_width="match_parent"
+            style="@style/ListCardItemSmall"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:minHeight="64dp"
             android:background="@drawable/krscript_item_ripple"
-            android:gravity="center_vertical"
-            android:minHeight="70dp"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-            <ImageView
-                android:layout_width="35dp"
-                android:layout_height="35dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:background="@drawable/dialog_icon_bg"
-                android:backgroundTint="#B3CA6E"
-                android:padding="8dp"
-                android:src="@drawable/app_options_shortcut"
-                app:tint="@android:color/white" />
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.12"
+                    android:background="@drawable/bg_icon_badge_accent" />
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_shortcut"
+                    app:tint="?android:colorAccent" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/textTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="4dp"
                     android:text="添加快捷方式" />
 
                 <TextView
-                    style="@style/textSecondary"
+                    style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="向桌面批量添加快捷方式" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_remove"
-            android:layout_width="match_parent"
+            style="@style/ListCardItemSmall"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:minHeight="64dp"
             android:background="@drawable/krscript_item_ripple"
-            android:gravity="center_vertical"
-            android:minHeight="70dp"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-            <ImageView
-                android:layout_width="35dp"
-                android:layout_height="35dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:background="@drawable/dialog_icon_bg"
-                android:backgroundTint="#FB8C00"
-                android:src="@drawable/app_options_clear2"
-                app:tint="@android:color/white" />
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.12"
+                    android:background="@drawable/bg_icon_badge_accent" />
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_clear2"
+                    app:tint="?android:colorAccent" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/textTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="4dp"
                     android:text="清空列表" />
 
                 <TextView
-                    style="@style/textSecondary"
+                    style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="解冻所有应用，并清空应用偏见列表" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_auto_add"
-            android:layout_width="match_parent"
+            style="@style/ListCardItemSmall"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:minHeight="64dp"
             android:background="@drawable/krscript_item_ripple"
-            android:gravity="center_vertical"
-            android:minHeight="70dp"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-            <ImageView
-                android:layout_width="35dp"
-                android:layout_height="35dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:background="@drawable/dialog_icon_bg"
-                android:backgroundTint="#00ACC1"
-                android:src="@drawable/app_options_restore"
-                app:tint="@android:color/white" />
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.12"
+                    android:background="@drawable/bg_icon_badge_accent" />
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_restore"
+                    app:tint="?android:colorAccent" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/textTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="4dp"
                     android:text="自动添加" />
 
                 <TextView
-                    style="@style/textSecondary"
+                    style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:text="添加已冻结的普通应用，到应用偏见列表" />
             </LinearLayout>
         </LinearLayout>
@@ -224,22 +283,25 @@
             android:id="@+id/freeze_options"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
+
             <LinearLayout
-                android:layout_marginHorizontal="0dp"
                 style="@style/ListCardItem"
-                android:orientation="vertical"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="0dp"
+                android:orientation="vertical">
+
                 <LinearLayout
                     android:id="@+id/freeze_suspend"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
                     <com.omarea.ui.HelpIcon
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        app:text="冻结应用时不隐藏桌面图标，而仅仅将其置灰（与应用管理中的[暂停使用]效果相同），从而避免冻结应用时破坏桌面布局，此功能需要Android P+" />
+                        app:text="冻结应用时不隐藏桌面图标，而仅仅将其置灰（与系统[暂停使用]效果相同），避免破坏桌面布局（Android 9+）" />
 
                     <Switch
                         android:id="@+id/freeze_suspend_mode"
@@ -247,13 +309,12 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="保留应用图标" />
-
                 </LinearLayout>
 
                 <LinearLayout
-                    android:layout_marginTop="@dimen/activity_vertical_margin"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/activity_vertical_margin"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -261,6 +322,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         app:text="离开应用界面超过此时间后冻结，0表示不限制。锁屏1分钟后自动冻结所有偏见应用，不受此设置影响！" />
+
                     <TextView
                         style="@style/textTitle"
                         android:layout_width="0dp"
@@ -270,9 +332,9 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:layout_marginTop="6dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -296,12 +358,12 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/activity_vertical_margin"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
                     <com.omarea.ui.HelpIcon
                         android:layout_width="wrap_content"
@@ -317,9 +379,9 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:layout_marginTop="@dimen/activity_vertical_margin"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/activity_vertical_margin"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -337,15 +399,16 @@
                 </LinearLayout>
             </LinearLayout>
         </com.omarea.ui.UMExpandLayout>
+
         <ImageView
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="@dimen/activity_vertical_margin"
             android:id="@+id/freeze_options_switch"
-            android:src="@drawable/arrow_down"
-            android:padding="4dp"
+            android:layout_width="72dp"
+            android:layout_height="30dp"
             android:layout_gravity="center_horizontal"
-            android:layout_width="60dp"
-            android:background="@drawable/in_card_item"
-            android:layout_height="24dp" />
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_magisk_btn_secondary"
+            android:padding="6dp"
+            android:src="@drawable/arrow_down"
+            app:tint="?android:attr/textColorSecondary" />
     </LinearLayout>
-</ScrollView>
+</com.omarea.common.ui.OverScrollView>

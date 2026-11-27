@@ -61,15 +61,14 @@ class AdapterBatteryStats(
     */
     private val samplingInterval = (SAMPLING_INTERVAL / 1000) // 采样间隔（秒）
 
-    private fun minutes2Str(minutes: Long): String {
-        if (minutes >= 1140) {
-            return "" + (minutes / 1140) + "d" + ((minutes % 1140) / 60) + "h"
-        } else if (minutes > 60) {
-            return "" + (minutes / 60) + "h" + (minutes % 60) + "m"
-        } else if (minutes == 0L) {
-            return "0"
+    private fun duration2Str(seconds: Long): String {
+        val minutes = seconds / 60
+        return when {
+            minutes >= 1440 -> "${minutes / 1440}d${(minutes % 1440) / 60}h"
+            minutes >= 60 -> "${minutes / 60}h${minutes % 60}m"
+            minutes > 0 -> "${minutes}m"
+            else -> "${seconds}s"
         }
-        return "" + minutes + "m"
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -95,9 +94,22 @@ class AdapterBatteryStats(
                 else -> "#00B78A"
             }))
 
-            itemAvg.text = String.format ("%dmA, %d°C", abs(batteryStats.io), batteryStats.avgTemperature)
-            itemMax.text = String.format ("%d°C", batteryStats.maxTemperature)
-            itemTimes.text = minutes2Str(samplingInterval * batteryStats.count / 60)
+            val voltage = com.omarea.data.GlobalStatus.batteryVoltage.toFloat().let { if (it > 0f) it else 3.85f }
+            val avgMa = abs(batteryStats.io)
+            val hasFullPower = batteryStats.powerCount == batteryStats.count && batteryStats.avgPowerMw >= 0
+            val watts = if (hasFullPower) {
+                batteryStats.avgPowerMw / 1000f
+            } else {
+                avgMa * voltage / 1000f
+            }
+            val wattStr = if (hasFullPower) {
+                String.format("%.2fW", watts)
+            } else {
+                String.format("~%.2fW", watts)
+            }
+            itemAvg.text = String.format("%s (%dmA), %d°C", wattStr, avgMa, batteryStats.avgTemperature)
+            itemMax.text = String.format("%d°C", batteryStats.maxTemperature)
+            itemTimes.text = duration2Str(samplingInterval * batteryStats.count)
 
             val app = batteryStats.packageName
             packageName = app

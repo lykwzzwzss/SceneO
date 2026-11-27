@@ -32,8 +32,8 @@ class ActivityAddin : ActivityBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_addin)
-
         setBackArrow()
+        com.omarea.common.ui.UiHelper.applyBottomRoundedCornerPadding(addin_system_listview)
 
         initAddin(this.addin_system_listview)
     }

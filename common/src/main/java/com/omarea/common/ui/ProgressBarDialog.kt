@@ -36,16 +36,16 @@ open class ProgressBarDialog(private var context: Activity, private var uniqueId
                     alertDialog!!.dismiss()
                     alertDialog!!.hide()
                     if (msg.obj == true) {
-                        Toast.makeText(alertDialog!!.context, R.string.execute_success, Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(alertDialog!!.context, R.string.execute_success, Toast.LENGTH_SHORT)
                     } else {
-                        Toast.makeText(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG).show()
+                        com.omarea.common.ui.AppToast.show(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG)
                     }
                 } else if (msg.what == -1) {
-                    Toast.makeText(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG)
                 } else if (msg.what == 0 && msg.obj == false) {
                     alertDialog!!.dismiss()
                     alertDialog!!.hide()
-                    Toast.makeText(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(alertDialog!!.context, R.string.execute_fail, Toast.LENGTH_LONG)
                 }
             } catch (ex: Exception) {
             }

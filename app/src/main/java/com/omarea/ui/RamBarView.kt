@@ -4,13 +4,20 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import com.omarea.vtools.R
 
 
 class RamBarView : View {
-    private var ratio = 0
+    private var ratio = 0f
+    private var secondaryRatio = 0f
+    private var customPrimaryColor: Int? = null
+    private var secondaryColor = 0xFF00BFA5.toInt()
+    private val clipPath = Path()
+    private val pillRect = RectF()
 
     //圆的直径
     private var mRadius = 300f
@@ -49,8 +56,8 @@ class RamBarView : View {
         @SuppressLint("CustomViewStyleable") val array = context.obtainStyledAttributes(attrs, R.styleable.RamInfo)
         val total = array.getInteger(R.styleable.RamInfo_total, 1)
         val fee = array.getInteger(R.styleable.RamInfo_free, 1)
-        val feeRatio = (fee * 100.0 / total).toInt()
-        ratio = 100 - feeRatio
+        val feeRatio = (fee * 100f / total)
+        ratio = 100f - feeRatio
         //strPercent = new int[]{100 - feeRatio, feeRatio};
         array.recycle()
         getColorAccent()
@@ -60,7 +67,7 @@ class RamBarView : View {
         @SuppressLint("CustomViewStyleable") val array = context.obtainStyledAttributes(attrs, R.styleable.RamInfo)
         val total = array.getInteger(R.styleable.RamInfo_total, 1)
         val fee = array.getInteger(R.styleable.RamInfo_free, 1)
-        val feeRatio = (fee * 100.0 / total).toInt()
+        val feeRatio = (fee * 100f / total)
         ratio = feeRatio
         //strPercent = new int[]{100 - feeRatio, feeRatio};
         array.recycle()
@@ -99,12 +106,25 @@ class RamBarView : View {
         drawLine(canvas)
     }
 
-    fun setData(total: Float, fee: Float) {
-        if (fee == total && total == 0F) {
-            ratio = 0
+    fun setBarColor(color: Int) {
+        customPrimaryColor = color
+        invalidate()
+    }
+
+    fun setData(total: Float, fee: Float, secondaryUsed: Float = 0f, zramColor: Int = 0xFF00BFA5.toInt()) {
+        secondaryColor = zramColor
+        if (total <= 0f) {
+            ratio = 0f
+            secondaryRatio = 0f
         } else {
-            val feeRatio = (fee * 100.0 / total).toInt()
-            ratio = 100 - feeRatio
+            val used = (total - fee).coerceIn(0f, total)
+            ratio = (used * 100f / total).coerceIn(0f, 100f)
+            val rawSecondaryRatio = (secondaryUsed.coerceIn(0f, used) * 100f / total)
+            secondaryRatio = if (rawSecondaryRatio > 0f) {
+                (rawSecondaryRatio * 1.8f).coerceAtLeast(6f).coerceAtMost(ratio)
+            } else {
+                0f
+            }
         }
         invalidate()
     }
@@ -122,36 +142,40 @@ class RamBarView : View {
     }
 
     private fun drawLine(canvas: Canvas) {
-        cyclePaint?.run {
-            color = 0x44888888 //Color.parseColor("#888888")
-            canvas.drawRoundRect(
-                    0f, 0f, mWidth.toFloat(), mHeight.toFloat(),
-                    mHeight / 2f, mHeight / 2f,
-                    this)
-            if (ratio > 89) {
-                color = resources.getColor(R.color.color_load_veryhight)
-            } else if (ratio > 80) {
-                color = resources.getColor(R.color.color_load_hight)
-            } else {
-                color = accentColor
+        val paint = cyclePaint ?: return
+        val w = mWidth.toFloat()
+        val h = mHeight.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val radius = h / 2f
+        pillRect.set(0f, 0f, w, h)
+        clipPath.reset()
+        clipPath.addRoundRect(pillRect, radius, radius, Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        paint.color = 0x22888888
+        canvas.drawRect(0f, 0f, w, h, paint)
+
+        val totalUsedW = w * (ratio / 100f)
+        if (totalUsedW > 0f) {
+            if (secondaryRatio > 0f) {
+                paint.color = secondaryColor
+                canvas.drawRoundRect(0f, 0f, totalUsedW, h, radius, radius, paint)
             }
-            canvas.drawRoundRect(
-                    0f, 0f, mWidth / 100F * ratio, mHeight.toFloat(),
-                    mHeight / 2f, mHeight / 2f,
-                    this)
-            /*
-            canvas.drawRoundRect(
-                    0f, 0f, mWidth / 100F * ratioState, mHeight.toFloat(),
-                    mHeight / 2f, mHeight / 2f,
-                    this)
-            if (ratioState < ratio) {
-                ratioState += 1
-                invalidate()
-            } else if (ratioState > ratio) {
-                ratioState -= 1
-                invalidate()
+
+            val primaryRatio = (ratio - secondaryRatio).coerceAtLeast(0f)
+            val primaryW = w * (primaryRatio / 100f)
+            if (primaryW > 0f) {
+                paint.color = customPrimaryColor ?: when {
+                    ratio > 89f -> resources.getColor(R.color.color_load_veryhight)
+                    ratio > 80f -> resources.getColor(R.color.color_load_hight)
+                    else -> accentColor
+                }
+                canvas.drawRoundRect(0f, 0f, primaryW, h, radius, radius, paint)
             }
-            */
         }
+        canvas.restore()
     }
 }

@@ -1,134 +1,140 @@
+#!/system/bin/sh
+
 swapfile=/data/swapfile
-action="$1"     # 操作(脚本中的函数名)
-use_loop="$2"       # 是否挂载为loop设备
-priority="$3"   # 优先级
-swapsize="$4"   # SWAP大小MB
+loop_prop=vtools.swap.loop
 
-loop_save="vtools.swap.loop"
-next_loop_path=""
-
-resource () {
-  echo @string/$1
+fail() {
+    printf '%s\n' "$1"
+    exit 1
 }
 
-# 获取下一个可用的loop设备
-get_next_loop() {
-  local current_loop=`getprop $loop_save`
-
-  if [[ "$current_loop" != "" ]]; then
-    next_loop_path="$current_loop"
-    return
-  fi
-
-  loop_str=$(losetup -f >/dev/null 2>&1)
-  if [[ "$loop_str" == "" ]] && [[ $(busybox losetup -f 2>/dev/null) != "" ]]; then
-    alias losetup='busybox losetup'
-  fi
-
-  nl=$(losetup -f 2>/dev/null | egrep -o '[0-9]{1,}')
-  if [[ "$nl" != "" ]]; then
-    next_loop_path="/dev/block/loop$nl"
-    return
-  fi
-
-  local loop_index=0
-  local used=`blkid | grep /dev/block/loop`
-  for loop in /dev/block/loop*
-  do
-    if [[ "$loop_index" -gt "0" ]]; then
-      if [[ `echo $used | grep /dev/block/loop$loop_index` = "" ]]; then
-        next_loop_path="/dev/block/loop$loop_index"
-        return
-      fi
-    fi
-    local loop_index=`expr $loop_index + 1`
-  done
-
-  next_loop_path=""
+loop=$(getprop "$loop_prop")
+loop_row() {
+    [ -n "$1" ] && printf '%s\n' "$2" | awk -v name="${1##*/}" '
+        $1 == "/dev/" name || $1 == "/dev/block/" name {print $1, $5; exit}'
 }
 
-if [[ "$use_loop" == "1" ]]; then
-  get_next_loop
-  if [[ "$next_loop_path" != "" ]]; then
-    swap_mount=$next_loop_path
-  else
-    resource swap_shell_01
-    return
-  fi
-else
-  swap_mount=$swapfile
+owns_loop() {
+    case "$loop" in /dev/block/loop[0-9]*|/dev/loop[0-9]*) ;; *) return 1 ;; esac
+    case "${loop##*/loop}" in ''|*[!0-9]*) return 1 ;; esac
+    losetup "$loop" 2>/dev/null | grep -Eq '[ (]/data/swapfile[ )]*$'
+}
+
+swaps=$(cat /proc/swaps) || fail FAILED
+direct_priority=$(printf '%s\n' "$swaps" | awk '$1 == "/data/swapfile" || $1 == "/swapfile" {print $5; exit}')
+loop_priority=
+active_loop=$(loop_row "$loop" "$swaps")
+if owns_loop; then
+    loop_priority=${active_loop#* }
+elif [ -n "$active_loop" ]; then
+    fail LOOP
 fi
 
-# 关闭swap（如果正在使用，那可不是一般的慢）
-disable_swap() {
-  swapoff $swap_mount >/dev/null 2>&1
-  if [[ $use_loop == "1" ]]; then
-    losetup -d $swap_mount >/dev/null 2>&1
-  fi
-  setprop $loop_save ""
-}
-
-# 开启SWAP
-enable_swap() {
-  if [[ ! -f $swapfile ]]; then
-    if [[ "$swapsize" = "" ]]; then
-      swapsize=256
-    fi
-    dd if=/dev/zero of=$swapfile bs=1048576 count=$swapsize # 创建
-  fi
-
-  if [[ "$use_loop" == "1" ]]; then
-    # losetup $swap_mount $swapfile # 挂载
-    if [[ -e $swap_mount ]]; then
-      losetup -d $swap_mount 2>/dev/null      # 删除loop设备
-    fi
-    losetup $swap_mount $swapfile   # 挂载为loop设备
-    setprop $loop_save $next_loop_path
-  fi
-
-  mkswap $swap_mount | grep -v UUID 2>&1 # 初始化
-  if [[ "$priority" != "" ]]; then
-    # zram_priority=`cat /proc/swaps | grep /zram0 | sed 's/[ \t][ ]*/,/g' | cut -f5 -d ','`
-    zram_info=`cat /proc/swaps | grep /zram0`
-    if [[ $zram_info != "" ]]; then
-      zram_priority=`echo $zram_info | sed 's/[ \t][ ]*/,/g' | cut -f5 -d ','`
-    fi
-
-    if [[ "$zram_priority" != "" ]]; then
-      if [[ "$priority" == '0' ]]; then
-        if [[ "$zram_priority" -lt 0 ]]; then
-          if [[ -f /sys/block/zram0/backing_dev ]]; then
-            backing_dev=$(cat /sys/block/zram0/backing_dev)
-          fi
-          swapoff /dev/block/zram0
-          if [[ -f /sys/block/zram0/backing_dev ]]; then
-            echo $backing_dev > /sys/block/zram0/backing_dev
-          fi
-          swapon /dev/block/zram0 -p $priority 2>&1
-        else
-          priority="$zram_priority"
+case "$1" in
+    create)
+        case "$2" in ''|0|*[!0-9]*) fail INVALID ;; esac
+        [ -z "$direct_priority$loop_priority" ] || fail ACTIVE
+        if owns_loop; then losetup -d "$loop" >/dev/null 2>&1 || fail LOOP; fi
+        umask 077
+        temp=$(mktemp "${swapfile}.XXXXXX") || fail FAILED
+        trap 'rm -f "$temp"' EXIT
+        dd if=/dev/zero of="$temp" bs=1048576 count="$2" >/dev/null 2>&1 &&
+            mv -f "$temp" "$swapfile" || fail FAILED
+        ;;
+    disable_swap|delete)
+        if [ -n "$direct_priority" ]; then
+            active_path=$(printf '%s\n' "$swaps" | awk '$1 == "/data/swapfile" || $1 == "/swapfile" {print $1; exit}')
+            swapoff "$active_path" >/dev/null 2>&1 || fail FAILED
         fi
-      elif [[ "$priority" == '5' ]] && [[ "$zram_priority" -gt 5 ]]; then
-        priority="32767"
-      fi
-    fi
+        if [ -n "$loop_priority" ]; then swapoff "${active_loop%% *}" >/dev/null 2>&1 || fail FAILED; fi
+        swaps=$(cat /proc/swaps) || fail FAILED
+        [ -z "$(loop_row "$loop" "$swaps")" ] || fail FAILED
+        printf '%s\n' "$swaps" | awk '
+            $1 == "/data/swapfile" || $1 == "/swapfile" {active=1}
+            END {exit active}' || fail FAILED
+        if owns_loop; then losetup -d "$loop" >/dev/null 2>&1 || fail LOOP; fi
+        setprop "$loop_prop" "" >/dev/null 2>&1
+        [ "$1" != delete ] || rm -f "$swapfile" || fail FAILED
+        ;;
+    enable_swap)
+        [ -f "$swapfile" ] || fail MISSING
+        case "$2:$3" in 0:-2|0:0|0:5|1:-2|1:0|1:5) ;; *) fail INVALID ;; esac
+        zram_priority=$(printf '%s\n' "$swaps" | awk '$1 ~ /\/zram[0-9]+$/ && (!found || $5 > max) {max=$5; found=1} END { if (found) print max }')
+        priority=$3
+        case "$priority" in
+            0)
+                if [ -n "$zram_priority" ]; then
+                    [ "$zram_priority" -ge 0 ] || fail PRIORITY
+                    priority=$zram_priority
+                fi
+                ;;
+            5)
+                if [ -n "$zram_priority" ] && [ "$zram_priority" -ge 5 ]; then
+                    [ "$zram_priority" -lt 32767 ] || fail PRIORITY
+                    priority=$((zram_priority + 1))
+                fi
+                ;;
+        esac
+        priority_matches() {
+            [ -n "$1" ] || return 1
+            if [ "$priority" -ge 0 ]; then
+                [ "$1" = "$priority" ]
+            else
+                [ -z "$zram_priority" ] || [ "$1" -lt "$zram_priority" ]
+            fi
+        }
+        if [ -n "$direct_priority$loop_priority" ]; then
+            if { [ "$2" = 0 ] && priority_matches "$direct_priority"; } ||
+                { [ "$2" = 1 ] && priority_matches "$loop_priority"; }; then
+                printf '%s\n' OK
+                exit 0
+            fi
+            fail ACTIVE
+        fi
 
-    if [[ "$priority" -lt 0 ]]; then
-      swapon $swap_mount 2>&1
-    else
-      swapon $swap_mount -p "$priority" 2>&1
-    fi
-  else
-    swapon $swap_mount 2>&1
-  fi
+        target=$swapfile
+        attached=0
+        if [ "$2" = 1 ]; then
+            if ! owns_loop; then
+                loop=$(losetup -f 2>/dev/null) || fail LOOP
+                [ -b "$loop" ] || fail LOOP
+                losetup "$loop" "$swapfile" >/dev/null 2>&1 || fail LOOP
+                attached=1
+            fi
+            if ! setprop "$loop_prop" "$loop" >/dev/null 2>&1; then
+                [ "$attached" = 0 ] || losetup -d "$loop" >/dev/null 2>&1
+                fail LOOP
+            fi
+            target=$loop
+        elif owns_loop; then
+            losetup -d "$loop" >/dev/null 2>&1 || fail LOOP
+            setprop "$loop_prop" "" >/dev/null 2>&1
+        fi
 
-  echo 100 > /proc/sys/vm/overcommit_ratio
-  if [[ -f /proc/sys/vm/swap_ratio ]]; then
-    echo 100 > /proc/sys/vm/swap_ratio
-  fi
-  if [[ -f /proc/sys/panic_on_oom ]]; then
-   echo 0 > /proc/sys/panic_on_oom
-  fi
-}
+        if ! { mkswap "$target" && {
+            if [ "$priority" -ge 0 ]; then swapon -p "$priority" "$target"; else swapon "$target"; fi
+        }; } >/dev/null 2>&1; then
+            if [ "$attached" = 1 ] && losetup -d "$loop" >/dev/null 2>&1; then
+                setprop "$loop_prop" "" >/dev/null 2>&1
+            fi
+            fail FAILED
+        fi
+        swaps=$(cat /proc/swaps) || fail FAILED
+        if [ "$2" = 1 ]; then
+            active_loop=$(loop_row "$loop" "$swaps")
+            actual=${active_loop#* }
+        else
+            actual=$(printf '%s\n' "$swaps" | awk '$1 == "/data/swapfile" || $1 == "/swapfile" {print $5; exit}')
+        fi
+        if ! priority_matches "$actual"; then
+            swapoff "$target" >/dev/null 2>&1 || fail FAILED
+            if [ "$attached" = 1 ] && losetup -d "$loop" >/dev/null 2>&1; then
+                setprop "$loop_prop" "" >/dev/null 2>&1
+            fi
+            fail PRIORITY
+        fi
+        ;;
+    *) fail INVALID ;;
+esac
 
-"$action"
+printf '%s\n' OK

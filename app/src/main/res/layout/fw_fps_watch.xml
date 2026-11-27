@@ -1,39 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
 
-    <RelativeLayout
-        android:layout_width="wrap_content"
-        android:layout_height="26dp"
+    <TextView
+        android:id="@+id/fw_fps"
+        android:layout_width="40dp"
+        android:layout_height="24dp"
         android:background="@drawable/fw_fps_watch_bg"
-        android:paddingStart="6dp"
-        android:paddingEnd="8dp">
-
-        <ImageButton
-            android:id="@+id/fw_action"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_centerVertical="true"
-            android:background="@null"
-            android:scaleType="centerInside"
-            android:src="@drawable/play"
-            android:tint="#FFFFFFFF"
-            app:tint="#FFFFFFFF" />
-
-        <TextView
-            android:id="@+id/fw_fps"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="4dp"
-            android:layout_toEndOf="@+id/fw_action"
-            android:fontFamily="sans-serif-condensed-medium"
-            android:minWidth="28dp"
-            android:text="00.0"
-            android:textAlignment="center"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12dp" />
-    </RelativeLayout>
-</RelativeLayout>
+        android:fontFamily="sans-serif-medium"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="0"
+        android:textColor="#FFFFFFFF"
+        android:textSize="12sp" />
+</FrameLayout>

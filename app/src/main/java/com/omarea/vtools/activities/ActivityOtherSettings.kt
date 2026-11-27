@@ -4,11 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.widget.Switch
 import androidx.core.content.PermissionChecker
+import androidx.lifecycle.lifecycleScope
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.ui.DialogHelper
 import com.omarea.data.EventBus
@@ -17,6 +16,9 @@ import com.omarea.shell_utils.AppErrorLogcatUtils
 import com.omarea.store.SpfConfig
 import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ActivityOtherSettings : ActivityBase() {
     private val settings_disable_selinux: android.widget.Switch get() = findViewById(R.id.settings_disable_selinux)
@@ -27,13 +29,39 @@ class ActivityOtherSettings : ActivityBase() {
     private val settings_logcat: android.widget.Button get() = findViewById(R.id.settings_logcat)
     private val settings_log_content: android.widget.EditText get() = findViewById(R.id.settings_log_content)
     private lateinit var spf: SharedPreferences
-    private var myHandler = Handler(Looper.getMainLooper())
+    private var selinuxPending = false
 
     override fun onPostResume() {
         super.onPostResume()
-        delegate.onPostResume()
+        refreshSelinux()
+    }
 
-        settings_disable_selinux.isChecked = spf.getBoolean(SpfConfig.GLOBAL_SPF_DISABLE_ENFORCE, false)
+    private fun refreshSelinux(requestPermissive: Boolean? = null) {
+        if (selinuxPending) return
+        selinuxPending = true
+        settings_disable_selinux.isEnabled = false
+        lifecycleScope.launch {
+            val actual = withContext(Dispatchers.IO) {
+                if (requestPermissive != null) {
+                    val cmd = if (requestPermissive) CommonCmds.DisableSELinux else CommonCmds.ResumeSELinux
+                    KeepShellPublic.doCmdSync(cmd)
+                }
+                val status = KeepShellPublic.doCmdSync("getenforce").trim()
+                if (requestPermissive != null &&
+                    status.equals(if (requestPermissive) "Permissive" else "Enforcing", ignoreCase = true)) {
+                    spf.edit().putBoolean(SpfConfig.GLOBAL_SPF_DISABLE_ENFORCE, requestPermissive).apply()
+                }
+                status
+            }
+            val permissive = actual.equals("Permissive", ignoreCase = true)
+            val known = permissive || actual.equals("Enforcing", ignoreCase = true)
+            settings_disable_selinux.isChecked = permissive
+            settings_disable_selinux.isEnabled = known && com.omarea.permissions.CheckRootStatus.lastCheckResult
+            selinuxPending = false
+            if (requestPermissive != null && (!known || requestPermissive != permissive)) {
+                com.omarea.common.ui.AppToast.show(this@ActivityOtherSettings, "SELinux 状态未切换", android.widget.Toast.LENGTH_SHORT)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,23 +70,20 @@ class ActivityOtherSettings : ActivityBase() {
         setContentView(R.layout.activity_other_settings)
 
         setBackArrow()
+        settings_disable_selinux.isEnabled = false
 
         settings_disable_selinux.setOnClickListener {
-            if (settings_disable_selinux.isChecked) {
-                KeepShellPublic.doCmdSync(CommonCmds.DisableSELinux)
-                myHandler.postDelayed({
-                    spf.edit().putBoolean(SpfConfig.GLOBAL_SPF_DISABLE_ENFORCE, settings_disable_selinux.isChecked).apply()
-                }, 10000)
-            } else {
-                KeepShellPublic.doCmdSync(CommonCmds.ResumeSELinux)
-                spf.edit().putBoolean(SpfConfig.GLOBAL_SPF_DISABLE_ENFORCE, settings_disable_selinux.isChecked).apply()
-            }
+            refreshSelinux(settings_disable_selinux.isChecked)
         }
         settings_logcat.setOnClickListener {
-            val log = AppErrorLogcatUtils().catLogInfo()
-            settings_log_content.visibility = View.VISIBLE
-            settings_log_content.setText(log)
-            settings_log_content.setSelection(0, log.length)
+            settings_logcat.isEnabled = false
+            lifecycleScope.launch {
+                val log = withContext(Dispatchers.IO) { AppErrorLogcatUtils().catLogInfo() }
+                settings_log_content.visibility = View.VISIBLE
+                settings_log_content.setText(log.takeUnless { it.isBlank() || it == "error" } ?: "暂无可读取的错误日志")
+                settings_log_content.setSelection(0)
+                settings_logcat.isEnabled = true
+            }
         }
 
         settings_debug_layer.isChecked = spf.getBoolean(SpfConfig.GLOBAL_SPF_SCENE_LOG, false)
@@ -109,13 +134,4 @@ class ActivityOtherSettings : ActivityBase() {
 
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-
-        spf.edit().putBoolean(SpfConfig.GLOBAL_SPF_DISABLE_ENFORCE, settings_disable_selinux.isChecked).apply()
-    }
-
-    public override fun onPause() {
-        super.onPause()
-    }
 }

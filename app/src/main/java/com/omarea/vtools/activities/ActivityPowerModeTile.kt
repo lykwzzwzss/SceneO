@@ -23,7 +23,7 @@ class ActivityPowerModeTile : AppCompatActivity() {
             }
 
         } else {
-            Toast.makeText(this, "性能配置未完成，无法使用快捷切换！", Toast.LENGTH_SHORT).show();
+            com.omarea.common.ui.AppToast.show(this, "性能配置未完成，无法使用快捷切换！", Toast.LENGTH_SHORT);
         }
         finish()
     }

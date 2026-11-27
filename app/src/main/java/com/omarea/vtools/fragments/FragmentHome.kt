@@ -12,6 +12,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.Toast
 import com.omarea.Scene
 import com.omarea.common.model.SelectItem
@@ -27,6 +28,7 @@ import com.omarea.model.ProcessInfo
 import com.omarea.store.SpfConfig
 import com.omarea.ui.AdapterCpuCores
 import com.omarea.ui.AdapterProcessMini
+import com.omarea.ui.OverviewSpacing
 import com.omarea.vtools.R
 import com.omarea.vtools.activities.*
 import com.omarea.vtools.dialogs.DialogElectricityUnit
@@ -105,6 +107,33 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val resourceCards = view.findViewById<LinearLayout>(R.id.home_resource_cards)
+        val memoryCard = home_memory
+        val gpuCard = view.findViewById<LinearLayout>(R.id.home_gpu_card)
+        view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left == oldRight - oldLeft && bottom - top == oldBottom - oldTop) {
+                return@addOnLayoutChangeListener
+            }
+            val wide = isWideLandscape(view)
+            val orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            if (resourceCards.orientation != orientation) {
+                resourceCards.orientation = orientation
+                for (card in listOf(memoryCard, gpuCard)) {
+                    card.layoutParams = (card.layoutParams as LinearLayout.LayoutParams).apply {
+                        width = if (wide) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+                        weight = if (wide) 1f else 0f
+                    }
+                }
+            }
+            updateCoreGridLayout()
+        }
+        val coreGrid = cpu_core_list
+        OverviewSpacing(home_root)
+        coreGrid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                updateCoreGridLayout()
+            }
+        }
         activityManager = context!!.getSystemService(ACTIVITY_SERVICE) as ActivityManager
         batteryManager = context!!.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
 
@@ -122,7 +151,7 @@ class FragmentHome : androidx.fragment.app.Fragment() {
 
         home_memory_compact.setOnClickListener {
             home_zramsize_text.text = getText(R.string.please_wait)
-            Toast.makeText(context!!, R.string.home_shell_begin, Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context!!, R.string.home_shell_begin, Toast.LENGTH_SHORT)
             GlobalScope.launch(Dispatchers.Main) {
                 val result = forceKSWAPD(1)
                 Scene.toast(result, Toast.LENGTH_SHORT)
@@ -144,7 +173,7 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                     Intent(Intent.ACTION_VIEW, Uri.parse("http://vtools.omarea.com/"))
                 )
             } catch (ex: Exception) {
-                Toast.makeText(context!!, R.string.home_browser_error, Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context!!, R.string.home_browser_error, Toast.LENGTH_SHORT)
             }
         }
 
@@ -181,10 +210,13 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 updateFilterMode(AdapterProcessMini.FILTER_ANDROID)
             }
             setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    home_root.requestDisallowInterceptTouchEvent(false)
-                } else {
-                    home_root.requestDisallowInterceptTouchEvent(true) //屏蔽父控件的拦截事件
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> home_root.requestDisallowInterceptTouchEvent(
+                        canScrollVertically(-1) || canScrollVertically(1)
+                    )
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        home_root.requestDisallowInterceptTouchEvent(false)
+                    }
                 }
                 false
             }
@@ -289,6 +321,16 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 }
             }
 
+            val zramStat = KeepShellPublic.doCmdSync("cat /sys/block/zram0/mm_stat 2>/dev/null").trim()
+            var zramMemUsedMB = 0f
+            if (zramStat.isNotEmpty()) {
+                val cols = zramStat.split(Regex("\\s+"))
+                if (cols.size >= 3) {
+                    val memUsedBytes = cols[2].toLongOrNull() ?: 0L
+                    zramMemUsedMB = memUsedBytes / 1024f / 1024f
+                }
+            }
+
             myHandler.post {
                 if (!canRender(generation)) return@post
                 if (totalMem > 0) {
@@ -296,7 +338,9 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 } else {
                     home_raminfo_text?.text = "--"
                 }
-                home_ramstat?.setData(totalMem.toFloat(), availMem.toFloat())
+                val zramColor = 0x8800BFA5.toInt()
+                home_ramstat?.setData(totalMem.toFloat(), availMem.toFloat(), zramMemUsedMB, zramColor)
+                home_swapstat?.setBarColor(zramColor)
                 home_swapstat?.setData(swapTotal.toFloat(), (swapTotal - swapUsed).toFloat())
                 home_memory_total?.setData(
                         (totalMem + swapTotal).toFloat(), availMem + (swapTotal - swapUsed).toFloat(), totalMem.toFloat()
@@ -321,6 +365,22 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         val scale = context!!.resources.displayMetrics.density
         return (dpValue * scale + 0.5f).toInt()
     }
+
+    private fun updateCoreGridLayout() {
+        val grid = cpu_core_list
+        val count = grid.adapter?.count ?: return
+        if (count == 0 || grid.width == 0) return
+        val columnLimit = if (isWideLandscape(requireView())) 8 else if (count < 6) 2 else 4
+        val columns = (grid.width / dp2px(76f)).coerceIn(1, minOf(columnLimit, count))
+        if (grid.numColumns != columns) grid.numColumns = columns
+        val height = ((count + columns - 1) / columns) * dp2px(85f)
+        if (grid.layoutParams.height != height) {
+            grid.layoutParams = grid.layoutParams.apply { this.height = height }
+        }
+    }
+
+    private fun isWideLandscape(view: View): Boolean =
+        view.width >= dp2px(640f) && view.width > view.height
 
     private fun elapsedRealtimeStr(): String {
         val timer = SystemClock.elapsedRealtime() / 1000
@@ -391,7 +451,16 @@ class FragmentHome : androidx.fragment.app.Fragment() {
 
                 home_running_time.text = elapsedRealtimeStr()
                 if (batteryCurrentNow != Long.MIN_VALUE && batteryCurrentNow != Long.MAX_VALUE) {
-                    home_battery_now.text = (batteryCurrentNow / globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)).toString() + "mA"
+                    val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+                    val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
+                    val currentMa = batteryCurrentNow.toDouble() / safeUnit
+                    val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
+                    val powerW = (currentMa * voltageV) / 1000.0
+                    home_battery_now.text = if (kotlin.math.abs(powerW) < 0.005) {
+                        "0.00W"
+                    } else {
+                        String.format(Locale.US, "%.2fW", powerW)
+                    }
                 } else {
                     home_battery_now.text = "--"
                 }
@@ -407,23 +476,13 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                     cpu_core_total_load.text = getString(R.string.home_utilization) + loads[-1]!!.toInt().toString() + "%"
                     home_cpu_chat.setData(100.toFloat(), (100 - loads[-1]!!.toInt()).toFloat())
                 }
-                if (cpu_core_list.adapter == null) {
-                    val layoutParams = cpu_core_list.layoutParams
-                    if (cores.size < 6) {
-                        layoutParams.height = dp2px(85 * 2F)
-                        cpu_core_list.numColumns = 2
-                    } else if (cores.size > 12) {
-                        layoutParams.height = dp2px(85 * 4F)
-                    } else if (cores.size > 8) {
-                        layoutParams.height = dp2px(85 * 3F)
-                    } else {
-                        layoutParams.height = dp2px(85 * 2F)
-                    }
-                    cpu_core_list.layoutParams = layoutParams
+                val previousCoreCount = cpu_core_list.adapter?.count
+                if (previousCoreCount == null) {
                     cpu_core_list.adapter = AdapterCpuCores(context!!, cores)
                 } else {
                     (cpu_core_list.adapter as AdapterCpuCores).setData(cores)
                 }
+                if (previousCoreCount != cores.size) updateCoreGridLayout()
                 if (!staticInfoBound) {
                     cpu_soc_platform?.text = platform.toUpperCase(Locale.getDefault()) + " (" + coreCount + " Cores)"
                     staticInfoBound = true
@@ -475,7 +534,7 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                             updateInfo()
                         }
                     } else {
-                        Toast.makeText(activity,  getString(R.string.home_core_required), Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(activity,  getString(R.string.home_core_required), Toast.LENGTH_SHORT)
                     }
                 }
             }, true)

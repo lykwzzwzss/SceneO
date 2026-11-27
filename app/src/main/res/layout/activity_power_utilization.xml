@@ -179,6 +179,7 @@
                     android:layout_height="250dp" />
 
                 <LinearLayout
+                    android:id="@+id/battery_status_row"
                     android:layout_marginTop="10dp"
                     android:paddingEnd="@dimen/activity_horizontal_margin"
                     android:gravity="center_vertical"
@@ -242,6 +243,17 @@
                         android:textSize="11dp"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/screen_off_summary"
+                    style="@style/textSmall"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/battery_status_row"
+                    android:layout_marginTop="8dp"
+                    android:paddingEnd="@dimen/activity_horizontal_margin"
+                    android:alpha="0.8"
+                    android:text="最近息屏耗电：暂无记录" />
             </RelativeLayout>
 
             <LinearLayout

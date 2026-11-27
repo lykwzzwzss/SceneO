@@ -158,11 +158,12 @@ class AdapterAppList(private val context: Context, apps: ArrayList<AppInfo>, pri
 
             val id = item.path
             this.appPath = id
+            AppIconHelper.clearForLoad(imgView)
             GlobalScope.launch(Dispatchers.Main) {
                 val icon = appInfoLoader.loadIcon(item).await()
                 val imgView = imgView!!
                 if (icon != null && appPath == id) {
-                    imgView.setImageDrawable(icon)
+                    AppIconHelper.setIconDrawable(imgView, icon)
                 }
             }
 

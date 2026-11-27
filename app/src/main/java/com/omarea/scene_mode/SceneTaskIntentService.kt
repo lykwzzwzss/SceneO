@@ -55,7 +55,7 @@ class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
         } else {
             manager.setTask(task)
         }
-        if (skipMessage != null) Toast.makeText(this, skipMessage, Toast.LENGTH_LONG).show()
+        if (skipMessage != null) com.omarea.common.ui.AppToast.show(this, skipMessage, Toast.LENGTH_LONG)
         else TaskActionsExecutor(task.taskActions, task.customTaskActions, this).run()
     }
 

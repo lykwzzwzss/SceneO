@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 莫奈单色主题图标：卡扣 + 机器人轮廓 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M24,44 L43,44 C44.5,39.8 48.8,37 54,37 C59.2,37 63.5,39.8 65,44 L84,44 L84,50 L65,50 C63.5,54.2 59.2,57 54,57 C48.8,57 44.5,54.2 43,50 L24,50 Z M54,42 A5,5 0 1,0 54,52 A5,5 0 1,0 54,42 Z" />
+
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2"
+        android:pathData="M44,68.5 L38.5,62" />
+
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2"
+        android:pathData="M64,68.5 L69.5,62" />
+
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M34,85 C34,74 43,66 54,66 C65,66 74,74 74,85 Z M46,74.5 A2.6,2.6 0 1,0 46,79.7 A2.6,2.6 0 1,0 46,74.5 Z M62,74.5 A2.6,2.6 0 1,0 62,79.7 A2.6,2.6 0 1,0 62,74.5 Z" />
+</vector>

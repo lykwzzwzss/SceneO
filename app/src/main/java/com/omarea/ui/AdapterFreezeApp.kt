@@ -146,14 +146,15 @@ class AdapterFreezeApp(private val context: Context, private var apps: ArrayList
         viewHolder.imgView!!.alpha = if (item.enabled && !item.suspended) 1f else 0.3f
 
         if (item.packageName == "plus") {
-            viewHolder.imgView!!.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.icon_add_app))
+            AppIconHelper.bindPlusIcon(viewHolder.imgView, ContextCompat.getDrawable(context, R.drawable.icon_add_app))
         } else {
+            AppIconHelper.clearForLoad(viewHolder.imgView)
             viewHolder.run {
                 GlobalScope.launch(Dispatchers.Main) {
                     val icon = appIconLoader.loadIcon(item.packageName).await()
                     val imgView = imgView!!
                     if (icon != null && viewHolder.packageName == packageName) {
-                        imgView.setImageDrawable(icon)
+                        AppIconHelper.setIconDrawable(imgView, icon)
                     }
                 }
             }

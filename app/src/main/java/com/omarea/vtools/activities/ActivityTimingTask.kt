@@ -132,10 +132,10 @@ class ActivityTimingTask : ActivityBase() {
                     }
                 }).setTitle("选择要执行的命令").show(supportFragmentManager, "custom-action-picker")
             } else {
-                Toast.makeText(this, "你还没创建自定义命令", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(this, "你还没创建自定义命令", Toast.LENGTH_SHORT)
             }
         } else {
-            Toast.makeText(this, "你还没创建自定义命令", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this, "你还没创建自定义命令", Toast.LENGTH_SHORT)
         }
     }
 

@@ -26,9 +26,9 @@
     </group>
 
     <group>
-        <switch visible="run common/android_n.sh" shell="hidden">
+        <switch shell="hidden">
             <title>强制分屏</title>
-            <desc>适用于Android 7.0+，同开发者设置中的“强制将Activity设为可调整大小”选项。开启此项，从而对声明支持分屏的应用进行分屏操作！</desc>
+            <desc>同开发者设置中的“强制将Activity设为可调整大小”选项。开启此项，从而对声明支持分屏的应用进行分屏操作！</desc>
             <get>run general/force_resize_get.sh</get>
             <set>run general/force_resize_set.sh</set>
         </switch>
@@ -77,10 +77,6 @@
             id="page-battery"
             config="battery/battery.xml"
             desc="耗电记录、低电量" title="电池、充电" />
-        <page
-            id="page-apps"
-            config="apps/apps.xml"
-            desc="第三方应用程序相关选项" title="应用程序" />
         <page
             id="page-developer"
             config="developer/developer.xml"

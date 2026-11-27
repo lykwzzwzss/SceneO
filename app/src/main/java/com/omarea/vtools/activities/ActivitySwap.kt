@@ -179,7 +179,7 @@ class ActivitySwap : ActivityBase() {
             val run = Runnable {
                 val timer = swapOffAwait()
 
-                if (delete) {
+                val error = if (delete) {
                     swapUtils.swapDelete()
                 } else {
                     swapUtils.swapOff()
@@ -187,7 +187,11 @@ class ActivitySwap : ActivityBase() {
 
                 timer.cancel()
                 myHandler.post {
-                    swapConfig.edit().putBoolean(SpfConfig.SWAP_SPF_SWAP, false).apply()
+                    if (error == null) {
+                        swapConfig.edit().putBoolean(SpfConfig.SWAP_SPF_SWAP, false).apply()
+                    } else {
+                        Scene.toast(error, Toast.LENGTH_LONG)
+                    }
                     processBarDialog.hideDialog()
                     getSwaps()
                 }
@@ -224,20 +228,24 @@ class ActivitySwap : ActivityBase() {
         val watermarkScaleText = view.findViewById<TextView>(R.id.text_watermark_scale_factor)
 
 
-        swappinessSeekBar.progress = swapConfig.getInt(SpfConfig.SWAP_SPF_SWAPPINESS, 65)
+        val currentSwappiness = KernelProrp.getProp("/proc/sys/vm/swappiness").toIntOrNull()
+        swappinessSeekBar.isEnabled = currentSwappiness != null
+        swappinessSeekBar.max = maxOf(swappinessSeekBar.max, currentSwappiness ?: 0)
+        swappinessSeekBar.progress = currentSwappiness ?: 65
+        val initialSwappiness = swappinessSeekBar.progress
         swappinessText.text = swappinessSeekBar.progress.toString()
 
-        val extraFreeKbytes = KernelProrp.getProp("/proc/sys/vm/extra_free_kbytes")
-        try {
-            val bytes = extraFreeKbytes.toInt()
-            extraFreeSeekBar.progress = swapConfig.getInt(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, bytes)
-        } catch (ex: Exception) {
-            extraFreeSeekBar.progress = swapConfig.getInt(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, 29615)
-        }
+        val extraFreeKbytes = KernelProrp.getProp("/proc/sys/vm/extra_free_kbytes").toIntOrNull()
+        extraFreeSeekBar.isEnabled = extraFreeKbytes != null
+        extraFreeSeekBar.progress = extraFreeKbytes ?: 29615
+        val initialExtraFree = extraFreeSeekBar.progress
 
         extraFreeText.text = extraFreeSeekBar.progress.toString() + "(" + (extraFreeSeekBar.progress / 1024) + "MB)"
 
-        watermarkScaleSeekBar.progress = swapConfig.getInt(SpfConfig.SWAP_SPF_WATERMARK_SCALE, 100)
+        val currentWatermark = KernelProrp.getProp("/proc/sys/vm/watermark_scale_factor").toIntOrNull()
+        watermarkScaleSeekBar.isEnabled = currentWatermark != null
+        watermarkScaleSeekBar.progress = currentWatermark ?: 100
+        val initialWatermark = watermarkScaleSeekBar.progress
         watermarkScaleText.text = watermarkScaleSeekBar.progress.run {
             "$this(${this / 100F}%)"
         }
@@ -267,7 +275,6 @@ class ActivitySwap : ActivityBase() {
             }
         })
 
-        watermarkScaleSeekBar.isEnabled = RootFile.fileExists("/proc/sys/vm/watermark_scale_factor")
         watermarkScaleSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(p0: SeekBar?, p1: Int, p2: Boolean) {
                 watermarkScaleText.text = p1.run {
@@ -289,31 +296,37 @@ class ActivitySwap : ActivityBase() {
         view.findViewById<View>(R.id.btn_confirm).setOnClickListener {
             dialog.dismiss()
 
-            val swappiness = swappinessSeekBar.progress
-            val extraFree = extraFreeSeekBar.progress
-            val watermarkScale = watermarkScaleSeekBar.progress
-
-
-            val config = swapConfig.edit()
-                    .putInt(SpfConfig.SWAP_SPF_SWAPPINESS, swappiness)
-                    .putInt(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, extraFree)
-
-            KeepShellPublic.doCmdSync("echo $swappiness > /proc/sys/vm/swappiness")
-            KeepShellPublic.doCmdSync("echo $extraFree > /proc/sys/vm/extra_free_kbytes")
-            if (watermarkScaleSeekBar.isEnabled) {
-                KeepShellPublic.doCmdSync("echo $watermarkScale > /proc/sys/vm/watermark_scale_factor")
-
-                config.putInt(SpfConfig.SWAP_SPF_WATERMARK_SCALE, watermarkScale)
-            }
-            config.apply()
-
-            myHandler.post {
+            val settings = listOfNotNull(
+                swappinessSeekBar.progress.takeIf { swappinessSeekBar.isEnabled && it != initialSwappiness }
+                    ?.let { Triple(SwapUtils.VmParameter.SWAPPINESS, SpfConfig.SWAP_SPF_SWAPPINESS, it) },
+                extraFreeSeekBar.progress.takeIf { extraFreeSeekBar.isEnabled && it != initialExtraFree }
+                    ?.let { Triple(SwapUtils.VmParameter.EXTRA_FREE, SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, it) },
+                watermarkScaleSeekBar.progress.takeIf { watermarkScaleSeekBar.isEnabled && it != initialWatermark }
+                    ?.let { Triple(SwapUtils.VmParameter.WATERMARK_SCALE, SpfConfig.SWAP_SPF_WATERMARK_SCALE, it) }
+            )
+            if (settings.isEmpty()) return@setOnClickListener
+            Thread {
+                val config = swapConfig.edit()
+                val failed = settings.filterNot { (parameter, key, value) ->
+                    SwapUtils.setVmParameter(parameter, value).also { applied ->
+                        if (applied) config.putInt(key, value)
+                    }
+                }
+                config.apply()
                 getSwaps()
-            }
+                if (failed.isNotEmpty()) {
+                    val names = failed.joinToString { it.first.node }
+                    myHandler.post { Scene.toast("这些内存参数未生效：$names", Toast.LENGTH_LONG) }
+                }
+            }.start()
         }
     }
 
     private fun zramResizeDialog() {
+        if (swapUtils.systemManagesZram) {
+            Scene.toast("ZRAM 由系统内存管理服务接管")
+            return
+        }
         val view = layoutInflater.inflate(R.layout.dialog_zram_resize, null)
         val zramSizeBar = view.findViewById<SeekBar>(R.id.zram_size)
         val zramAutoStart = view.findViewById<CompoundButton>(R.id.zram_auto_start)
@@ -355,11 +368,9 @@ class ActivitySwap : ActivityBase() {
             }
         })
 
-        zramSizeBar.max = totalMem / 128
-        var zramSize = swapConfig.getInt(SpfConfig.SWAP_SPF_ZRAM_SIZE, 0)
-        if (zramSize > totalMem)
-            zramSize = totalMem
-        zramSizeBar.progress = zramSize / 128
+        val currentZramSize = swapUtils.zramCurrentSizeMB
+        zramSizeBar.max = maxOf(totalMem, currentZramSize) / 128
+        zramSizeBar.progress = currentZramSize / 128
 
         val dialog = DialogHelper.customDialog(this, view)
         view.findViewById<View>(R.id.btn_cancel).setOnClickListener {
@@ -368,34 +379,35 @@ class ActivitySwap : ActivityBase() {
         view.findViewById<View>(R.id.btn_confirm).setOnClickListener {
             dialog.dismiss()
 
-            val sizeVal = zramSizeBar.progress * 128
+            val sizeVal = if (zramSizeBar.progress == currentZramSize / 128) {
+                currentZramSize
+            } else {
+                zramSizeBar.progress * 128
+            }
             val autoStart = zramAutoStart.isChecked
             val algorithm = "" + compactAlgorithm.text
 
             processBarDialog.showDialog(getString(R.string.zram_resizing))
-            swapConfig.edit()
-                    .putInt(SpfConfig.SWAP_SPF_ZRAM_SIZE, sizeVal)
-                    .putBoolean(SpfConfig.SWAP_SPF_ZRAM, autoStart)
-                    .putString(SpfConfig.SWAP_SPF_ALGORITHM, algorithm)
-                    .apply()
-
-            val run = Thread {
-                if (swapUtils.zramEnabled && algorithm != swapUtils.compAlgorithm || sizeVal != swapUtils.zramCurrentSizeMB) {
-                    val timer = zramOffAwait()
-                    swapUtils.zramOff()
+            Thread {
+                val timer = zramOffAwait()
+                val error = try {
+                    swapUtils.resizeZram(sizeVal, algorithm)
+                } finally {
                     timer.cancel()
                 }
-                myHandler.post {
-                    processBarDialog.showDialog(getString(R.string.zram_resizing))
+                if (error == null) {
+                    swapConfig.edit()
+                        .putInt(SpfConfig.SWAP_SPF_ZRAM_SIZE, sizeVal)
+                        .putBoolean(SpfConfig.SWAP_SPF_ZRAM, autoStart)
+                        .putString(SpfConfig.SWAP_SPF_ALGORITHM, algorithm)
+                        .apply()
                 }
-                swapUtils.resizeZram(sizeVal, algorithm)
-
                 getSwaps()
                 myHandler.post {
                     processBarDialog.hideDialog()
+                    if (error != null) Scene.toast(error, Toast.LENGTH_LONG)
                 }
-            }
-            Thread(run).start()
+            }.start()
         }
     }
 
@@ -451,21 +463,25 @@ class ActivitySwap : ActivityBase() {
                     myHandler.post {
                         processBarDialog.showDialog(getString(R.string.file_creating))
                     }
-                    swapUtils.mkswap(size)
-
-                    // 保存设置
-                    swapConfig.edit().putInt(SpfConfig.SWAP_SPF_SWAP_SWAPSIZE, size).apply()
+                    val error = swapUtils.mkswap(size)
+                    if (error == null) {
+                        swapConfig.edit().putInt(SpfConfig.SWAP_SPF_SWAP_SWAPSIZE, size).apply()
+                    }
 
                     getSwaps()
                     val time = System.currentTimeMillis() - startTime
                     myHandler.post {
                         processBarDialog.hideDialog()
+                        if (error != null) {
+                            Scene.toast(error, Toast.LENGTH_LONG)
+                            return@post
+                        }
                         val speed = (size * 1000.0 / time).toInt()
-                        Toast.makeText(
+                        com.omarea.common.ui.AppToast.show(
                                 context,
                                 "Swapfile创建完毕，耗时${time / 1000}s，平均写入速度：${speed}MB/s",
                                 Toast.LENGTH_LONG
-                        ).show()
+                        )
                         swapActiveDialog()
                     }
                 }
@@ -515,36 +531,24 @@ class ActivitySwap : ActivityBase() {
                     return@setOnClickListener
                 }
             }
-            // 保存配置
-            swapConfig.edit()
-                    .putBoolean(SpfConfig.SWAP_SPF_SWAP_USE_LOOP, mountLoop.isChecked)
-                    .putInt(SpfConfig.SWAP_SPF_SWAP_PRIORITY, priority)
-                    .putBoolean(SpfConfig.SWAP_SPF_SWAP, autoStart.isChecked)
-                    .apply()
-
+            val useLoop = mountLoop.isChecked
+            val startOnBoot = autoStart.isChecked
             processBarDialog.showDialog("稍等...")
             Thread {
-                val swapPriority = swapConfig.getInt(SpfConfig.SWAP_SPF_SWAP_PRIORITY, -2)
-                if (swapPriority == 0) {
-                    val zramPriority = swapUtils.zramPriority
-                    if (zramPriority != null && zramPriority < 0) {
-                        val timer = zramOffAwait()
-                        swapUtils.zramOff()
-                        timer.cancel()
-                    }
+                val error = swapUtils.swapOn(priority, useLoop)
+                if (error == null) {
+                    swapConfig.edit()
+                        .putBoolean(SpfConfig.SWAP_SPF_SWAP_USE_LOOP, useLoop)
+                        .putInt(SpfConfig.SWAP_SPF_SWAP_PRIORITY, priority)
+                        .putBoolean(SpfConfig.SWAP_SPF_SWAP, startOnBoot)
+                        .apply()
                 }
-                val result = swapUtils.swapOn(
-                        swapPriority,
-                        swapConfig.getBoolean(SpfConfig.SWAP_SPF_SWAP_USE_LOOP, false)
-                )
-                if (result.isNotEmpty()) {
-                    Scene.toast(result, Toast.LENGTH_LONG)
-                }
-
                 getSwaps()
-
-                myHandler.post(showSwapOpened)
-                processBarDialog.hideDialog()
+                myHandler.post {
+                    processBarDialog.hideDialog()
+                    if (error == null) Scene.toast(getString(R.string.executed), Toast.LENGTH_LONG)
+                    else Scene.toast(error, Toast.LENGTH_LONG)
+                }
             }.start()
         }
     }
@@ -616,7 +620,7 @@ class ActivitySwap : ActivityBase() {
                     swapFree = size.toFloat() - used.toFloat()
                 } catch (ex: java.lang.Exception) {
                 }
-            } else if (path.startsWith("/block/zram0") || path.startsWith("/dev/block/zram0")) {
+            } else if (path.endsWith("/zram0")) {
                 try {
                     // zramSize = size.toFloat()
                     zramFree = size.toFloat() - used.toFloat()
@@ -817,11 +821,6 @@ class ActivitySwap : ActivityBase() {
         super.onResume()
         title = getString(R.string.menu_swap)
         startTimer()
-    }
-
-    private var showSwapOpened = {
-        Toast.makeText(context, getString(R.string.executed), Toast.LENGTH_LONG).show()
-        processBarDialog.hideDialog()
     }
 
     class OnSeekBarChangeListener(

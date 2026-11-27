@@ -90,7 +90,7 @@ class BackupRestoreUtils(var context: Activity) {
     //显示文本消息
     fun showMsg(msg: String, longMsg: Boolean) {
         myHandler.post {
-            Toast.makeText(context, msg, if (longMsg) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(context, msg, if (longMsg) Toast.LENGTH_LONG else Toast.LENGTH_SHORT)
         }
     }
 

@@ -2,17 +2,18 @@ package com.omarea.data.customer
 
 import android.content.Context
 import android.os.BatteryManager
-import android.os.Build
-import android.os.SystemClock
 import com.omarea.data.EventType
 import com.omarea.data.GlobalStatus
 import com.omarea.data.IEventReceiver
 import com.omarea.library.basic.ScreenState
+import com.omarea.library.shell.UnixDaemonClient
 import com.omarea.model.BatteryStatus
 import com.omarea.scene_mode.ModeSwitcher
 import com.omarea.store.BatteryHistoryStore
 import com.omarea.store.SpfConfig
 import java.util.*
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
 class PowerUtilizationCurve(context: Context) : IEventReceiver {
     private val storage = BatteryHistoryStore(context)
@@ -20,9 +21,25 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
     private var timer: Timer? = null
     private var batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     private var globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+    private val pendingBatch = ArrayList<BatteryStatus>(16)
+
     companion object {
         // 采样间隔（毫秒）
         public val SAMPLING_INTERVAL: Long = 3000
+        private const val BATCH_FLUSH_SIZE = 15
+        private const val MAX_PENDING_SIZE = 200
+        private val dbExecutor = Executors.newSingleThreadExecutor()
+
+        @Volatile
+        private var activeInstance: PowerUtilizationCurve? = null
+
+        fun clearHistory(storage: BatteryHistoryStore, onCleared: (Boolean) -> Unit) {
+            dbExecutor.execute {
+                val cleared = storage.clearData()
+                if (cleared) activeInstance?.pendingBatch?.clear()
+                onCleared(cleared)
+            }
+        }
     }
 
     override fun eventFilter(eventType: EventType): Boolean {
@@ -31,9 +48,7 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
             EventType.SCREEN_OFF,
             EventType.POWER_CONNECTED,
             EventType.POWER_DISCONNECTED,
-            EventType.BATTERY_CHANGED -> {
-                true
-            }
+            EventType.BATTERY_CHANGED -> true
             else -> false
         }
     }
@@ -42,22 +57,28 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
     private var capacityBeforeRecharge = -1
     override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
         when (eventType) {
-            EventType.SCREEN_ON -> {
-                startUpdate()
-            }
+            EventType.SCREEN_ON -> startUpdate()
             EventType.SCREEN_OFF -> {
                 cancelUpdate()
-                saveLog()
+                dbExecutor.execute {
+                    recordSampleLocked()
+                    flushBatchLocked()
+                }
             }
             EventType.POWER_CONNECTED -> {
                 capacityBeforeRecharge = GlobalStatus.batteryCapacity
-                // cancelUpdate()
+                dbExecutor.execute { flushBatchLocked() }
             }
             EventType.POWER_DISCONNECTED -> {
-                // 如果电量已经接近充满，或者本次充入电量超过40，清空记录重新开始统计
-                if ((GlobalStatus.batteryCapacity > 85 && GlobalStatus.batteryCapacity - capacityBeforeRecharge > 1) ||
-                    GlobalStatus.batteryCapacity - capacityBeforeRecharge > 40) {
-                    storage.clearData()
+                val shouldClear = (GlobalStatus.batteryCapacity > 85 && GlobalStatus.batteryCapacity - capacityBeforeRecharge > 1) ||
+                    GlobalStatus.batteryCapacity - capacityBeforeRecharge > 40
+                dbExecutor.execute {
+                    if (shouldClear) {
+                        pendingBatch.clear()
+                        storage.clearData()
+                    } else {
+                        flushBatchLocked()
+                    }
                 }
                 startUpdate()
             }
@@ -76,11 +97,15 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
         get() = true
 
     override fun onSubscribe() {
+        activeInstance = this
         startUpdate()
     }
 
     override fun onUnsubscribe() {
-
+        dbExecutor.execute { flushBatchLocked() }
+        if (activeInstance === this) {
+            activeInstance = null
+        }
     }
 
     private fun startUpdate() {
@@ -89,7 +114,7 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
                 timer = Timer().apply {
                     scheduleAtFixedRate(object : TimerTask() {
                         override fun run() {
-                            saveLog()
+                            dbExecutor.execute { saveLogLocked() }
                         }
                     }, 0, SAMPLING_INTERVAL)
                 }
@@ -97,54 +122,85 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
         }
     }
 
-
     private fun updateBatteryStatus() {
-        // 电流
         GlobalStatus.batteryCurrentNow = (
-                batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) /
-                        globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
-                )
-
-        // 电量
+            batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) /
+                globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+        )
         GlobalStatus.batteryCapacity = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // 状态
-            val batteryStatus = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
-            if (batteryStatus != BatteryManager.BATTERY_STATUS_UNKNOWN) {
-                GlobalStatus.batteryStatus = batteryStatus;
-            }
+        val batteryStatus = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+        if (batteryStatus != BatteryManager.BATTERY_STATUS_UNKNOWN) {
+            GlobalStatus.batteryStatus = batteryStatus
         }
 
-        GlobalStatus.updateBatteryTemperature() // 触发温度数据更新
+        GlobalStatus.updateBatteryTemperature()
     }
 
-    private fun saveLog() {
-        if(GlobalStatus.batteryCapacity < 1 || GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_UNKNOWN) {
+    private fun parseMeasuredVoltage(rawStr: String?): Double? {
+        if (rawStr == null || rawStr == "NA") return null
+        val raw = rawStr.toDoubleOrNull() ?: return null
+        val volts = when {
+            raw > 100_000.0 -> raw / 1_000_000.0
+            raw > 100.0 -> raw / 1_000.0
+            else -> raw
+        }
+        return if (volts in 2.5..6.0) volts else null
+    }
+
+    private fun parseMeasuredTemp(rawStr: String?): Double? {
+        if (rawStr == null || rawStr == "NA") return null
+        val raw = rawStr.toDoubleOrNull() ?: return null
+        return if (raw in -400.0..1200.0) raw / 10.0 else null
+    }
+
+    private fun recordSampleLocked() {
+        if (GlobalStatus.batteryCapacity < 1 || GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_UNKNOWN) {
             updateBatteryStatus()
         } else {
-            // 电流
             GlobalStatus.batteryCurrentNow = (
                 batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) /
-                globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+                    globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
             )
-            // batteryManager.getIntProperty(BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE)
         }
 
-        // 开机5分钟之内不统计耗电记录，避免刚开机时系统服务繁忙导致数据不准确
-        // if (SystemClock.elapsedRealtime() > 300000L) {
-            val status = BatteryStatus().apply {
-                time = System.currentTimeMillis()
-                temperature = GlobalStatus.temperatureCurrent
-                status = GlobalStatus.batteryStatus
-                io = GlobalStatus.batteryCurrentNow.toInt()
-                screenOn = screenState.isScreenOn()
-                capacity = GlobalStatus.batteryCapacity
-            }
-            status.packageName = ModeSwitcher.getCurrentPowermodeApp()
-            status.mode = ModeSwitcher.getCurrentPowerMode()
-            storage.insertHistory(status)
-        // }
+        val bat = UnixDaemonClient.sampleBattery()
+        val measuredVoltage = parseMeasuredVoltage(bat?.get("volt"))
+        val measuredTemp = parseMeasuredTemp(bat?.get("temp"))
+            ?: GlobalStatus.temperatureCurrent.toDouble()
+
+        val status = BatteryStatus().apply {
+            time = System.currentTimeMillis()
+            this.temperature = measuredTemp
+            status = GlobalStatus.batteryStatus
+            io = GlobalStatus.batteryCurrentNow.toInt()
+            powerMw = if (measuredVoltage != null) abs(io * measuredVoltage).toInt() else -1
+            screenOn = screenState.isScreenOn()
+            capacity = GlobalStatus.batteryCapacity
+            packageName = ModeSwitcher.getCurrentPowermodeApp()
+            mode = ModeSwitcher.getCurrentPowerMode()
+        }
+
+        pendingBatch.add(status)
+        if (pendingBatch.size > MAX_PENDING_SIZE) {
+            pendingBatch.subList(0, pendingBatch.size - MAX_PENDING_SIZE).clear()
+        }
+    }
+
+    private fun saveLogLocked() {
+        recordSampleLocked()
+        if (pendingBatch.size >= BATCH_FLUSH_SIZE) {
+            flushBatchLocked()
+        }
+    }
+
+    private fun flushBatchLocked() {
+        if (pendingBatch.isEmpty()) return
+        val snapshot = ArrayList(pendingBatch)
+        if (storage.insertBatch(snapshot)) {
+            val count = minOf(snapshot.size, pendingBatch.size)
+            pendingBatch.subList(0, count).clear()
+        }
     }
 
     private fun cancelUpdate() {

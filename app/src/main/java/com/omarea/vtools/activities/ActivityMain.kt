@@ -168,6 +168,9 @@ class ActivityMain : ActivityBase() {
         pagerInitialized = true
 
         if (CheckRootStatus.lastCheckResult) {
+            Thread {
+                com.omarea.library.shell.UnixDaemonClient.ensureStarted(applicationContext)
+            }.start()
             try {
                 if (MagiskExtend.magiskSupported() &&
                         !(MagiskExtend.moduleInstalled() || globalSPF.getBoolean("magisk_dot_show", false))
@@ -205,7 +208,7 @@ class ActivityMain : ActivityBase() {
 
     private fun actionGraph() {
         if (!CheckRootStatus.lastCheckResult) {
-            Toast.makeText(this, getString(R.string.not_root_disabled), Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this, getString(R.string.not_root_disabled), Toast.LENGTH_SHORT)
             return
         }
         if (com.omarea.library.permissions.GeneralPermissions(this).ensureOverlayPermission()) {

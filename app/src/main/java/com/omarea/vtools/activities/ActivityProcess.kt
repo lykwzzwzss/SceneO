@@ -70,9 +70,24 @@ class ActivityProcess : ActivityBase() {
             }
         }
 
-        // 搜索关键字
+        // 搜索关键字（实时防抖搜索 + 回车立即搜索）
+        var searchRunnable: Runnable? = null
+        process_search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                searchRunnable?.let { process_search.removeCallbacks(it) }
+                val keyword = s?.toString() ?: ""
+                val r = Runnable {
+                    (process_list.adapter as AdapterProcess?)?.updateKeywords(keyword)
+                }
+                searchRunnable = r
+                process_search.postDelayed(r, 150)
+            }
+        })
         process_search.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                searchRunnable?.let { process_search.removeCallbacks(it) }
                 (process_list.adapter as AdapterProcess?)?.updateKeywords(v.text.toString())
                 return@setOnEditorActionListener true
             }
@@ -273,7 +288,7 @@ class ActivityProcess : ActivityBase() {
                         if (app != null) {
                             DialogSingleAppOptions(this@ActivityProcess, app, handle).showSingleAppOptions()
                         } else {
-                            Toast.makeText(context, "未找到此应用", Toast.LENGTH_SHORT).show()
+                            com.omarea.common.ui.AppToast.show(context, "未找到此应用", Toast.LENGTH_SHORT)
                         }
                         dialog.dismiss()
                     }
@@ -286,7 +301,7 @@ class ActivityProcess : ActivityBase() {
                 }
             }
         } else {
-            Toast.makeText(this, "无法获取详情，该进程可能已经退出!", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(this, "无法获取详情，该进程可能已经退出!", Toast.LENGTH_SHORT)
         }
     }
 }

@@ -14,7 +14,7 @@ import java.util.ArrayList;
 
 public class BatteryHistoryStore extends SQLiteOpenHelper {
     public BatteryHistoryStore(Context context) {
-        super(context, "battery-history3", null, 1);
+        super(context, "battery-history3", null, 2);
     }
 
     @Override
@@ -29,32 +29,61 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
                     "io int default(-1)," +
                     "package text," +
                     "screen_on INTEGER," +
-                    "capacity INTEGER" +
+                    "capacity INTEGER," +
+                    "power_mw INTEGER default(-1)" +
                 ")");
+            db.execSQL("create index if not exists idx_battery_io_status_pkg on battery_io(status, package, mode)");
         } catch (Exception ignored) {
         }
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            boolean hasPowerMw = false;
+            try (Cursor c = db.rawQuery("PRAGMA table_info(battery_io)", null)) {
+                while (c.moveToNext()) {
+                    if ("power_mw".equals(c.getString(1))) {
+                        hasPowerMw = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasPowerMw) {
+                db.execSQL("alter table battery_io add column power_mw INTEGER default(-1)");
+            }
+            db.execSQL("create index if not exists idx_battery_io_status_pkg on battery_io(status, package, mode)");
+        }
     }
 
     public boolean insertHistory(BatteryStatus batteryStatus) {
+        ArrayList<BatteryStatus> single = new ArrayList<>(1);
+        single.add(batteryStatus);
+        return insertBatch(single);
+    }
+
+    public boolean insertBatch(java.util.List<BatteryStatus> items) {
+        if (items == null || items.isEmpty()) {
+            return true;
+        }
         SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        database.beginTransaction();
         try {
-            database.execSQL(
-                "insert into battery_io(time, temperature, status, mode, io, package, screen_on, capacity) " +
-                    "values (?, ?, ?, ?, ?, ?, ?, ?)", new Object[]{
-                    "" + batteryStatus.time,
-                    batteryStatus.temperature,
-                    batteryStatus.status,
-                    batteryStatus.mode,
-                    batteryStatus.io,
-                    batteryStatus.packageName,
-                    batteryStatus.screenOn ? 1 : 0,
-                    batteryStatus.capacity
-            });
+            for (BatteryStatus batteryStatus : items) {
+                database.execSQL(
+                    "insert or ignore into battery_io(time, temperature, status, mode, io, package, screen_on, capacity, power_mw) " +
+                        "values (?, ?, ?, ?, ?, ?, ?, ?, ?)", new Object[]{
+                        "" + batteryStatus.time,
+                        batteryStatus.temperature,
+                        batteryStatus.status,
+                        batteryStatus.mode,
+                        batteryStatus.io,
+                        batteryStatus.packageName,
+                        batteryStatus.screenOn ? 1 : 0,
+                        batteryStatus.capacity,
+                        batteryStatus.powerMw
+                    });
+            }
             database.setTransactionSuccessful();
             return true;
         } catch (Exception ignored) {
@@ -149,7 +178,7 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
     public ArrayList<BatteryAvgStatus> getAvgData() {
         try (SQLiteDatabase sqLiteDatabase = getReadableDatabase();
              Cursor cursor = sqLiteDatabase.rawQuery(
-                 "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io) from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
+                 "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io), avg(case when power_mw >= 0 then power_mw else null end) as avg_mw, count(case when power_mw >= 0 then 1 else null end) as power_cnt from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
                  new String[]{
                      "" + BatteryManager.BATTERY_STATUS_DISCHARGING,
                      "" + BatteryManager.BATTERY_STATUS_NOT_CHARGING,
@@ -165,6 +194,8 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
                 batteryAvgStatus.packageName = cursor.getString(4);
                 batteryAvgStatus.mode = cursor.getString(5);
                 batteryAvgStatus.count = cursor.getInt(6);
+                batteryAvgStatus.avgPowerMw = cursor.isNull(7) ? -1 : cursor.getInt(7);
+                batteryAvgStatus.powerCount = cursor.getInt(8);
                 data.add(batteryAvgStatus);
             }
             return data;
@@ -177,7 +208,7 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
         ArrayList<PowerHistory> histories = new ArrayList<>();
         try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
              Cursor cursor = sqLiteDatabase.rawQuery(
-                 "select time, capacity, screen_on, status from battery_io",
+                 "select time, capacity, screen_on, status from battery_io order by cast(time as integer) asc",
                  new String[]{}
              )) {
             PowerHistory prev = null;
@@ -191,7 +222,7 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
                 }};
                 if (prev == null) {
                     prev = row;
-                } else if (!(row.capacity == prev.capacity && row.screenOn == prev.screenOn && row.startTime - prev.endTime < 10000)) {
+                } else if (!(row.capacity == prev.capacity && row.screenOn == prev.screenOn && row.charging == prev.charging && row.startTime - prev.endTime < 10000)) {
                     histories.add(prev);
                     prev = row;
                 } else {

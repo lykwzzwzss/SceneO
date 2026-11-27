@@ -42,21 +42,34 @@
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:gravity="center_horizontal"
+                    android:paddingHorizontal="4dp"
                     android:layout_height="wrap_content">
                     <TextView
-                        android:text="Platform"
+                        android:text="处理器"
                         style="@style/textXSmall"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="8dp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
-                    <ImageView
-                        android:src="@drawable/icon_chart_cpu"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp" />
+                    <FrameLayout
+                        android:layout_width="42dp"
+                        android:layout_height="42dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/icon_chart_cpu" />
+                    </FrameLayout>
                     <TextView
                         android:id="@+id/chart_platform"
                         android:text="SOC"
                         android:layout_marginTop="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         style="@style/textDefault"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
@@ -66,21 +79,35 @@
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:gravity="center_horizontal"
+                    android:paddingHorizontal="4dp"
                     android:layout_height="wrap_content">
                     <TextView
-                        android:text="Model"
+                        android:text="设备型号"
                         style="@style/textXSmall"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="8dp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
-                    <ImageView
-                        android:src="@drawable/icon_chart_phone"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp" />
+                    <FrameLayout
+                        android:layout_width="42dp"
+                        android:layout_height="42dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:id="@+id/chart_device_icon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/icon_chart_phone" />
+                    </FrameLayout>
                     <TextView
                         android:id="@+id/chart_phone"
-                        android:text="MobilePhone"
+                        android:text="Device"
                         android:layout_marginTop="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         style="@style/textDefault"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
@@ -90,71 +117,167 @@
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:gravity="center_horizontal"
+                    android:paddingHorizontal="4dp"
                     android:layout_height="wrap_content">
                     <TextView
-                        android:text="OS"
+                        android:text="系统版本"
                         style="@style/textXSmall"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="8dp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
-                    <ImageView
-                        android:src="@drawable/icon_chart_android"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp" />
+                    <FrameLayout
+                        android:layout_width="42dp"
+                        android:layout_height="42dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/icon_chart_android" />
+                    </FrameLayout>
                     <TextView
                         android:id="@+id/chart_os"
-                        android:text="Android X"
+                        android:text="Android"
                         android:layout_marginTop="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         style="@style/textDefault"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
             </LinearLayout>
 
-            <RelativeLayout
+            <LinearLayout
                 style="@style/ListCardItem"
+                android:orientation="vertical"
                 android:paddingBottom="8dp"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="录制历史"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/chart_filter_app"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_thermal_card"
+                        android:paddingStart="10dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="4dp"
+                        android:text="全部应用 ▾"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/chart_sessions"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="wrap_content" />
                 <TextView
                     android:visibility="gone"
-                    android:layout_marginBottom="8dp"
-                    android:text="无帧率记录"
+                    android:paddingVertical="12dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.3"
+                    android:text="暂无帧率记录\n点击右下角「+」开启帧率胶囊后，进入目标应用轻点胶囊即可录制"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp"
                     android:id="@+id/chart_sessions_empty"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-            </RelativeLayout>
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
 
             <RelativeLayout
                 android:id="@+id/chart_session_detail"
-                android:paddingBottom="6dp"
+                android:paddingBottom="10dp"
                 style="@style/ListCardItem">
 
                 <TextView
                     android:id="@+id/chart_session_name"
-                    style="@style/textDefault"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="未选择记录" />
+                    android:layout_toStartOf="@id/chart_session_time"
+                    android:layout_marginEnd="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="未选择记录"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/chart_session_time"
                     android:layout_alignParentEnd="true"
-                    android:layout_alignParentTop="true"
+                    android:layout_alignBaseline="@id/chart_session_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     style="@style/textXSmall"
-                    android:fontFamily="sans-serif-condensed-light" />
+                    android:fontFeatureSettings="tnum" />
+
+                <LinearLayout
+                    android:id="@+id/chart_diagnosis_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/chart_session_name"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_thermal_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:id="@+id/chart_diag_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingMultiplier="1.25"
+                        android:text="性能表现分析中..."
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="#18808080" />
+
+                    <TextView
+                        android:id="@+id/chart_diag_uperf"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Uperf 调度：--"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chart_diag_asopt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="ASOPT 绑核：--"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/chart_fps_overview"
-                    android:layout_marginTop="@dimen/activity_vertical_margin"
-                    android:layout_marginBottom="@dimen/activity_vertical_margin"
-                    android:layout_below="@id/chart_session_name"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="6dp"
+                    android:layout_below="@id/chart_diagnosis_card"
                     android:orientation="horizontal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
@@ -166,60 +289,15 @@
                         android:layout_height="wrap_content">
                         <TextView
                             style="@style/textXSmall"
-                            android:text="MAX"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                        <TextView
-                            android:id="@+id/chart_fps_max"
-                            android:textSize="20dp"
-                            android:text="0.0"
-                            android:textColor="?colorAccent"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                        <TextView
-                            style="@style/textXSmall"
-                            android:text="FPS"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
-                        android:layout_height="wrap_content">
-                        <TextView
-                            style="@style/textXSmall"
-                            android:text="MIN"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                        <TextView
-                            android:id="@+id/chart_fps_min"
-                            android:textSize="20dp"
-                            android:text="0.0"
-                            android:textColor="?colorAccent"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                        <TextView
-                            style="@style/textXSmall"
-                            android:text="FPS"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
-                        android:layout_height="wrap_content">
-                        <TextView
-                            style="@style/textXSmall"
-                            android:text="AVG"
+                            android:text="平均帧率"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
                             android:id="@+id/chart_fps_avg"
-                            android:textSize="20dp"
+                            android:layout_marginTop="2dp"
+                            android:textSize="19sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
                             android:text="0.0"
                             android:textColor="?colorAccent"
                             android:layout_width="wrap_content"
@@ -227,6 +305,61 @@
                         <TextView
                             style="@style/textXSmall"
                             android:text="FPS"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="1% 低帧"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_fps_low1"
+                            android:layout_marginTop="2dp"
+                            android:textSize="19sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="--"
+                            android:textColor="?colorAccent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="FPS"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="流畅率"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_smooth_ratio"
+                            android:layout_marginTop="2dp"
+                            android:textSize="19sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0.0%"
+                            android:textColor="?colorAccent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_smooth_label"
+                            style="@style/textXSmall"
+                            android:text="≥45 FPS"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
@@ -234,8 +367,8 @@
 
                 <LinearLayout
                     android:id="@+id/chart_other_overview"
-                    android:layout_marginTop="@dimen/activity_vertical_margin"
-                    android:layout_marginBottom="@dimen/activity_vertical_margin"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="6dp"
                     android:layout_below="@id/chart_fps_overview"
                     android:orientation="horizontal"
                     android:layout_width="match_parent"
@@ -248,19 +381,22 @@
                         android:layout_height="wrap_content">
                         <TextView
                             style="@style/textXSmall"
-                            android:text="≥45FPS"
+                            android:text="最高帧率"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
-                            android:textSize="20dp"
-                            android:id="@+id/chart_smooth_ratio"
-                            android:text="0.0%"
-                            android:textColor="?colorAccent"
+                            android:id="@+id/chart_fps_max"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0.0"
+                            android:textColor="?android:attr/textColorPrimary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
                             style="@style/textXSmall"
-                            android:text="Smooth"
+                            android:text="FPS"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
@@ -272,19 +408,22 @@
                         android:layout_height="wrap_content">
                         <TextView
                             style="@style/textXSmall"
-                            android:text="＞46°C"
+                            android:text="最低帧率"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
-                            android:textSize="20dp"
-                            android:id="@+id/chart_fever_ratio"
-                            android:text="0.0%"
-                            android:textColor="?colorAccent"
+                            android:id="@+id/chart_fps_min"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0.0"
+                            android:textColor="?android:attr/textColorPrimary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
                             style="@style/textXSmall"
-                            android:text="Temperature"
+                            android:text="FPS"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
@@ -296,28 +435,122 @@
                         android:layout_height="wrap_content">
                         <TextView
                             style="@style/textXSmall"
-                            android:text="AVG"
+                            android:text="录制时长"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
-                            android:textSize="20dp"
-                            android:id="@+id/chart_temp_max"
-                            android:text="0.0°C"
-                            android:textColor="?colorAccent"
+                            android:id="@+id/chart_duration"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0s"
+                            android:textColor="?android:attr/textColorPrimary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                         <TextView
                             style="@style/textXSmall"
-                            android:text="Temperature"
+                            android:text="总时长"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
-                    android:layout_marginTop="@dimen/activity_vertical_margin"
-                    android:id="@+id/chart_dimension"
+                    android:id="@+id/chart_power_overview"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
                     android:layout_below="@id/chart_other_overview"
+                    android:orientation="horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="平均功耗"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_power_avg"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="--"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="整机功耗"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="能效比"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_efficiency"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="--"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="FPS / W"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="最高温度"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/chart_temp_max"
+                            android:layout_marginTop="2dp"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0.0°C"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            style="@style/textXSmall"
+                            android:text="电池温度"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_marginTop="6dp"
+                    android:id="@+id/chart_dimension"
+                    android:layout_below="@id/chart_power_overview"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:layout_width="match_parent"
@@ -326,28 +559,31 @@
                     <TextView
                         android:layout_marginStart="2dp"
                         android:layout_width="0dp"
-                        android:layout_weight="5"
-                        android:text="FPS"
-                        android:textSize="11dp"
+                        android:layout_weight="1"
+                        android:text="帧率曲线（蓝实线渲染 / 灰虚线静止）"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="11sp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:layout_height="wrap_content" />
 
                     <TextView
                         style="?actionButtonStyle"
-                        android:paddingStart="0dp"
-                        android:paddingEnd="0dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="2dp"
                         android:layout_marginTop="0dp"
                         android:id="@+id/chart_right"
                         android:layout_marginEnd="2dp"
                         android:layout_width="wrap_content"
-                        android:text="Temperature"
-                        android:textSize="11dp"
-                        android:layout_height="30dp" />
+                        android:text="温度 (°C)"
+                        android:textSize="11sp"
+                        android:layout_height="28dp" />
                     <ImageView
                         android:id="@+id/chart_right_icon"
                         android:src="@drawable/source_switch"
-                        android:layout_width="15dp"
-                        android:layout_height="15dp"
-                        app:tint="#87d3ff" />
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        app:tint="?colorAccent" />
                 </LinearLayout>
 
                 <com.omarea.ui.fps.FpsDataView
@@ -356,6 +592,45 @@
                     android:id="@+id/chart_session"
                     android:layout_width="match_parent"
                     android:layout_height="250dp" />
+
+                <LinearLayout
+                    android:id="@+id/chart_actions_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/chart_session"
+                    android:layout_marginTop="10dp"
+                    android:gravity="end"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chart_btn_compare"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_thermal_card"
+                        android:paddingStart="12dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="6dp"
+                        android:text="对比记录"
+                        android:textColor="?colorAccent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/chart_btn_export"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_thermal_card"
+                        android:paddingStart="12dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="6dp"
+                        android:text="导出成绩图"
+                        android:textColor="?colorAccent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
             </RelativeLayout>
         </LinearLayout>

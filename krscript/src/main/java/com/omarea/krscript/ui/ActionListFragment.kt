@@ -122,11 +122,11 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
             !clickableNode.locked
         })
         if (!unlocked) {
-            Toast.makeText(context, if (message.isNotEmpty()) {
+            com.omarea.common.ui.AppToast.show(context, if (message.isNotEmpty()) {
                 message
             } else {
                 getString(R.string.kr_lock_message)
-            }, Toast.LENGTH_LONG).show()
+            }, Toast.LENGTH_LONG)
         }
         return unlocked
     }
@@ -173,7 +173,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context?.startActivity(intent)
                 } catch (ex: Exception) {
-                    Toast.makeText(context, context?.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, context?.getString(R.string.kr_slice_activity_fail), Toast.LENGTH_SHORT)
                 }
             } else if (context != null && item.activity.isNotEmpty()) {
                 TryOpenActivity(context!!, item.activity).tryOpen()
@@ -202,9 +202,9 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                     val result = ActionShortcutManager(context!!)
                                             .addShortcut(intent, IconPathAnalysis().loadLogo(context!!, clickableNode), clickableNode)
                                     if (!result) {
-                                        Toast.makeText(context, R.string.kr_shortcut_create_fail, Toast.LENGTH_SHORT).show()
+                                        com.omarea.common.ui.AppToast.show(context, R.string.kr_shortcut_create_fail, Toast.LENGTH_SHORT)
                                     } else {
-                                        Toast.makeText(context, getString(R.string.kr_shortcut_create_success), Toast.LENGTH_SHORT).show()
+                                        com.omarea.common.ui.AppToast.show(context, getString(R.string.kr_shortcut_create_success), Toast.LENGTH_SHORT)
                                     }
                                 })
                     }
@@ -274,13 +274,13 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                                 ""
                                             }), onCompleted)
                                 } else {
-                                    Toast.makeText(context, getString(R.string.picker_select_none), Toast.LENGTH_SHORT).show()
+                                    com.omarea.common.ui.AppToast.show(context, getString(R.string.picker_select_none), Toast.LENGTH_SHORT)
                                 }
                             }
                         }
                     }).show(activity!!.supportFragmentManager, "picker-item-chooser")
                 } else {
-                    Toast.makeText(context, getString(R.string.picker_not_item), Toast.LENGTH_SHORT).show()
+                    com.omarea.common.ui.AppToast.show(context, getString(R.string.picker_not_item), Toast.LENGTH_SHORT)
                 }
             }
         }.start()
@@ -369,7 +369,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                         val params = render.readParamsValue(actionParamInfos)
                                         actionExecute(action, script, onExit, params)
                                     } catch (ex: Exception) {
-                                        Toast.makeText(this.context!!, "" + ex.message, Toast.LENGTH_LONG).show()
+                                        com.omarea.common.ui.AppToast.show(this.context!!, "" + ex.message, Toast.LENGTH_LONG)
                                     }
                                 })
 
@@ -422,7 +422,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                     actionExecute(action, script, onExit, params)
                                     dialog!!.dismiss()
                                 } catch (ex: Exception) {
-                                    Toast.makeText(this.context!!, "" + ex.message, Toast.LENGTH_LONG).show()
+                                    com.omarea.common.ui.AppToast.show(this.context!!, "" + ex.message, Toast.LENGTH_LONG)
                                 }
                             }
                         }
@@ -492,7 +492,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
             BgTaskThread.startTask(context, script, params, nodeInfo, onExit, onDismiss)
         } else if (nodeInfo.shell == RunnableNode.shellModeHidden) {
             if (hiddenTaskRunning) {
-                Toast.makeText(context, getString(R.string.kr_hidden_task_running), Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, getString(R.string.kr_hidden_task_running), Toast.LENGTH_SHORT)
             } else {
                 hiddenTaskRunning = true
                 val onDismiss = Runnable {

@@ -4,11 +4,14 @@ import android.content.Context
 import android.os.SystemClock
 import com.omarea.Scene
 import com.omarea.common.shared.FileWrite
+import com.omarea.common.shell.KeepShellPublic
+import com.omarea.common.shell.RootFile
 import com.omarea.common.shell.ShellExecutor
 import com.omarea.library.shell.PropsUtils
 import com.omarea.store.CpuConfigStorage
 import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
+import org.json.JSONObject
 
 /**
  * Created by Hello on 2018/06/03.
@@ -36,8 +39,16 @@ open class ModeSwitcher {
         // 配置提供文件
         private var configProvider: String = ""
 
+        fun uperfModuleExists(): Boolean {
+            val active = RootFile.fileExists("/data/adb/modules/uperf/module.prop") &&
+                    !RootFile.fileExists("/data/adb/modules/uperf/remove")
+            val pending = RootFile.fileExists("/data/adb/modules_update/uperf/module.prop") &&
+                    !RootFile.fileExists("/data/adb/modules_update/uperf/remove")
+            return active || pending
+        }
+
         fun getCurrentSource(): String {
-            if (CpuConfigInstaller().outsideConfigInstalled()) {
+            if (CpuConfigInstaller().outsideConfigInstalled() || uperfModuleExists()) {
                 return SOURCE_OUTSIDE
             }
             val config = Scene.context
@@ -49,16 +60,58 @@ open class ModeSwitcher {
             return SOURCE_NONE
         }
 
+        fun detectOutsideSourceName(): String {
+            val jsonText = KeepShellPublic.doCmdSync("cat /data/powercfg.json 2>/dev/null").trim()
+            val moduleProp = KeepShellPublic.doCmdSync(
+                    "cat /data/adb/modules/uperf/module.prop /data/adb/modules_update/uperf/module.prop 2>/dev/null"
+            ).trim()
+            val hasAsopt = RootFile.fileExists("/data/adb/modules/asoul_affinity_opt/module.prop") ||
+                    RootFile.fileExists("/data/adb/modules_update/asoul_affinity_opt/module.prop")
+            val hasBridge = CpuConfigInstaller().outsideConfigInstalled()
+            val isDisabled = RootFile.fileExists("/data/adb/modules/uperf/disable") ||
+                    RootFile.fileExists("/data/adb/modules_update/uperf/disable")
+            val combined = "$jsonText\n$moduleProp"
+
+            if (combined.contains("Game Turbo", ignoreCase = true) ||
+                combined.contains("吟惋兮") ||
+                combined.contains("yinwanxi", ignoreCase = true) ||
+                combined.contains("ASOPT_VERSIONCODE")
+            ) {
+                val tags = mutableListOf<String>()
+                if (hasAsopt) tags.add("含ASOPT")
+                if (isDisabled) tags.add("已禁用") else if (!hasBridge) tags.add("待重启")
+                val suffix = if (tags.isEmpty()) "" else " · " + tags.joinToString(" · ")
+                return "Uperf Game Turbo (吟惋兮$suffix)"
+            }
+            if (combined.contains("yc9559", ignoreCase = true) ||
+                combined.contains("Matt Yang", ignoreCase = true) ||
+                moduleProp.contains("id=uperf")
+            ) {
+                val status = if (isDisabled) " · 已禁用" else if (!hasBridge) " · 待重启" else ""
+                return "Uperf (yc9559$status)"
+            }
+            if (jsonText.startsWith("{")) {
+                try {
+                    val name = JSONObject(jsonText).optString("name", "").trim()
+                    if (name.isNotEmpty()) {
+                        return name
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            return "外部模块 / 脚本"
+        }
+
         fun getCurrentSourceName(source: String = getCurrentSource()): String {
             return (when (source) {
                 "SOURCE_OUTSIDE" -> {
-                    "外部来源"
+                    detectOutsideSourceName()
                 }
                 "SOURCE_SCENE_CONSERVATIVE" -> {
-                    "Scene-经典"
+                    "Uperf (yc9559)"
                 }
                 "SOURCE_SCENE_ACTIVE" -> {
-                    "Scene-性能"
+                    "Uperf Game Turbo (吟惋兮)"
                 }
                 "SOURCE_SCENE_CUSTOM" -> {
                     "自定义"
@@ -70,7 +123,7 @@ open class ModeSwitcher {
                     "在线下载"
                 }
                 "SOURCE_NONE" -> {
-                    "未定义"
+                    "未配置"
                 }
                 else -> {
                     "未知"
@@ -187,7 +240,9 @@ open class ModeSwitcher {
             configProvider = FileWrite.getPrivateFilePath(Scene.context, "powercfg.sh")
         }
         inited = configProvider.isNotEmpty()
-        if (inited) keepShellExec("sh \"$configProvider\" $INIT > /dev/null 2>&1")
+        if (inited && lastInitProvider != PROVIDER_OUTSIDE) {
+            keepShellExec("sh \"$configProvider\" $INIT > /dev/null 2>&1")
+        }
     }
 
     private fun executeMode(mode: String, packageName: String): Boolean {

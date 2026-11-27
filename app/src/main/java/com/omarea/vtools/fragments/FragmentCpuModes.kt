@@ -7,7 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.graphics.drawable.TransitionDrawable
+import android.animation.ArgbEvaluator
+import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -77,10 +80,13 @@ class FragmentCpuModes : Fragment() {
     private var pendingMode: String? = null
     private var modeJob: Job? = null
     private var refreshJob: Job? = null
+    private var lastAppliedState: TunerState? = null
+    private var hasPendingFirstFade = false
     private var pagerReady = false
     private var initialConfigChecked = false
     private val modeDescriptions = mutableMapOf<Int, CharSequence>()
     private val activeCards = mutableMapOf<Int, Boolean>()
+    private val cardAnimators = mutableMapOf<Int, ValueAnimator>()
     private lateinit var modeSwitcher: ModeSwitcher
     private lateinit var globalSPF: SharedPreferences
     private var themeMode: ThemeMode = ThemeMode()
@@ -143,7 +149,17 @@ class FragmentCpuModes : Fragment() {
         bindMode(cpu_config_p1, ModeSwitcher.BALANCE)
         bindMode(cpu_config_p2, ModeSwitcher.PERFORMANCE)
         bindMode(cpu_config_p3, ModeSwitcher.FAST)
-        updateModeCards(animate = false)
+
+        val cached = loadTunerSnapshot()
+        if (cached != null) {
+            applyTunerStateToUi(cached, animate = false)
+            hasPendingFirstFade = false
+        } else {
+            updateModeCards(animate = false)
+            (dynamic_control_opts as? com.omarea.ui.UMExpandLayout)?.initExpand(false)
+            view.alpha = 0f
+            hasPendingFirstFade = true
+        }
 
         dynamic_control.setOnClickListener {
             val value = (it as Switch).isChecked
@@ -160,7 +176,8 @@ class FragmentCpuModes : Fragment() {
         }
         dynamic_control_opts2.initExpand(false)
         dynamic_control.setOnCheckedChangeListener { _, isChecked ->
-            dynamic_control_opts.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) (dynamic_control_opts as? com.omarea.ui.UMExpandLayout)?.expand() else (dynamic_control_opts as? com.omarea.ui.UMExpandLayout)?.collapse()
+            updateModeCards(animate = true)
         }
         dynamic_control_toggle.setOnClickListener {
             dynamic_control_opts2.toggleExpand()
@@ -207,26 +224,7 @@ class FragmentCpuModes : Fragment() {
 
         val sourceClick = object : View.OnClickListener {
             override fun onClick(it: View) {
-                if (configInstaller.outsideConfigInstalled()) {
-                    if (configInstaller.dynamicSupport(context!!)) {
-                        DialogHelper.warning(
-                            activity!!,
-                            getString(R.string.make_choice),
-                            getString(R.string.schedule_remove_outside),
-                            {
-                                configInstaller.removeOutsideConfig()
-                                reStartService()
-                                updateState()
-                                chooseConfigSource()
-                            })
-                    } else {
-                        Scene.toast(getString(R.string.schedule_unofficial), Toast.LENGTH_LONG)
-                    }
-                } else if (configInstaller.dynamicSupport(context!!)) {
-                    chooseConfigSource()
-                } else {
-                    Scene.toast(getString(R.string.schedule_unsupported), Toast.LENGTH_LONG)
-                }
+                chooseConfigSource()
             }
         }
         config_author_icon.setOnClickListener(sourceClick)
@@ -314,53 +312,40 @@ class FragmentCpuModes : Fragment() {
         val conservative = view.findViewById<View>(R.id.source_official_conservative)
         val active = view.findViewById<View>(R.id.source_official_active)
 
-        val cpuConfigInstaller = CpuConfigInstaller()
-        if (cpuConfigInstaller.dynamicSupport(context!!)) {
-            conservative.setOnClickListener {
-                if (configInstaller.outsideConfigInstalled()) {
-                    configInstaller.removeOutsideConfig()
-                }
-                installConfig(false)
-
-                dialog.dismiss()
-            }
-            active.setOnClickListener {
-                if (configInstaller.outsideConfigInstalled()) {
-                    configInstaller.removeOutsideConfig()
-                }
-                installConfig(true)
-
-                dialog.dismiss()
-            }
-        } else {
-            conservative.visibility = View.GONE
-            active.visibility = View.GONE
+        conservative.setOnClickListener {
+            dialog.dismiss()
+            openUrl("https://github.com/yc9559/uperf/releases/latest")
+        }
+        active.setOnClickListener {
+            dialog.dismiss()
+            openUrl("https://github.com/yinwanxi/Uperf-Game-Turbo/releases/latest")
         }
 
         view.findViewById<View>(R.id.source_import).setOnClickListener {
             chooseLocalConfig()
-
             dialog.dismiss()
         }
         view.findViewById<View>(R.id.source_download).setOnClickListener {
-            // TODO:改为清空此前的所有自定义配置，而不仅仅是外部配置
-            if (outsideOverrode()) {
-                configInstaller.removeOutsideConfig()
-            }
-
             getOnlineConfig()
-
             dialog.dismiss()
         }
         view.findViewById<View>(R.id.source_custom).setOnClickListener {
-            // TODO:改为清空此前的所有自定义配置，而不仅仅是外部配置
-            if (outsideOverrode()) {
-                configInstaller.removeOutsideConfig()
-            }
-            globalSPF.edit().putString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, ModeSwitcher.SOURCE_SCENE_CUSTOM).apply()
-            updateState()
-
             dialog.dismiss()
+            if (outsideOverrode()) {
+                DialogHelper.warning(
+                        activity!!,
+                        getString(R.string.make_choice),
+                        getString(R.string.schedule_remove_outside),
+                        {
+                            configInstaller.removeOutsideConfig()
+                            globalSPF.edit().putString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, ModeSwitcher.SOURCE_SCENE_CUSTOM).apply()
+                            reStartService()
+                            updateState()
+                        })
+            } else {
+                globalSPF.edit().putString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, ModeSwitcher.SOURCE_SCENE_CUSTOM).apply()
+                updateState()
+            }
         }
     }
 
@@ -405,16 +390,33 @@ class FragmentCpuModes : Fragment() {
         }
     }
 
+    private fun isDynamicModeActive(): Boolean {
+        return view != null && dynamic_control.isChecked
+    }
+
     private fun bindMode(button: View, mode: String) {
-        button.setOnClickListener { queueMode(mode) }
+        button.setOnClickListener {
+            if (isDynamicModeActive()) return@setOnClickListener
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                it.animate().cancel()
+                it.scaleX = 0.965f
+                it.scaleY = 0.965f
+                it.animate().scaleX(1f).scaleY(1f).setDuration(110L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+            queueMode(mode)
+        }
     }
 
     private fun queueMode(mode: String) {
-        if (!pagerReady || !configFileInstalled || (pendingMode == null && confirmedMode == mode)) return
+        if (!pagerReady || !configFileInstalled || isDynamicModeActive() || (pendingMode == null && confirmedMode == mode)) return
         val owner = viewLifecycleOwner
         val packageName = requireContext().packageName
+        val previousConfirmed = confirmedMode
         pendingMode = mode
-        updateModeCards()
+        confirmedMode = mode
+        updateModeCards(animate = true)
         if (modeJob?.isActive == true) return
 
         modeJob = owner.lifecycleScope.launch {
@@ -428,7 +430,11 @@ class FragmentCpuModes : Fragment() {
                         false
                     }
                 }
-                if (applied) confirmedMode = requestedMode
+                if (!applied) {
+                    confirmedMode = previousConfirmed
+                } else {
+                    confirmedMode = requestedMode
+                }
                 if (pendingMode != requestedMode) continue
 
                 pendingMode = null
@@ -464,6 +470,53 @@ class FragmentCpuModes : Fragment() {
         val thermalDisabled: Boolean
     )
 
+    private fun loadTunerSnapshot(): TunerState? {
+        val ctx = context ?: return null
+        val spf = ctx.getSharedPreferences("tuner_ui_cache", Context.MODE_PRIVATE)
+        if (!spf.getBoolean("has_cache", false)) return null
+        return TunerState(
+            source = spf.getString("source", "") ?: "",
+            sourceName = spf.getString("sourceName", "") ?: "",
+            installed = spf.getBoolean("installed", false),
+            mode = spf.getString("mode", "") ?: "",
+            serviceRunning = spf.getBoolean("serviceRunning", false),
+            dynamic = spf.getBoolean("dynamic", false),
+            disableInvalidDynamic = false,
+            thermalSupported = spf.getBoolean("thermalSupported", false),
+            thermalDisabled = spf.getBoolean("thermalDisabled", false)
+        )
+    }
+
+    private fun saveTunerSnapshot(state: TunerState) {
+        val ctx = context ?: return
+        ctx.getSharedPreferences("tuner_ui_cache", Context.MODE_PRIVATE).edit()
+            .putBoolean("has_cache", true)
+            .putString("source", state.source)
+            .putString("sourceName", state.sourceName)
+            .putBoolean("installed", state.installed)
+            .putString("mode", state.mode)
+            .putBoolean("serviceRunning", state.serviceRunning)
+            .putBoolean("dynamic", state.dynamic)
+            .putBoolean("thermalSupported", state.thermalSupported)
+            .putBoolean("thermalDisabled", state.thermalDisabled)
+            .apply()
+    }
+
+    private fun applyTunerStateToUi(state: TunerState, animate: Boolean) {
+        lastAppliedState = state
+        author = state.source
+        configFileInstalled = state.installed
+        confirmedMode = state.mode
+        config_author.text = state.sourceName
+        val dynamicChecked = state.dynamic && state.serviceRunning
+        dynamic_control.isChecked = dynamicChecked
+        (dynamic_control_opts as? com.omarea.ui.UMExpandLayout)?.initExpand(dynamicChecked)
+        updateModeCards(animate = animate)
+        nav_scene_service_not_active.visibility = if (state.serviceRunning) View.GONE else View.VISIBLE
+        extreme_performance.visibility = if (state.thermalSupported) View.VISIBLE else View.GONE
+        extreme_performance_on.isChecked = state.thermalDisabled
+    }
+
     private fun updateState() {
         if (!pagerReady || view == null || pendingMode != null) return
         refreshJob?.cancel()
@@ -480,17 +533,16 @@ class FragmentCpuModes : Fragment() {
             }
             if (!pagerReady || pendingMode != null) return@launch
             initialConfigChecked = true
-            val authorChanged = author.isNotEmpty() && author != state.source
-            author = state.source
-            configFileInstalled = state.installed
-            confirmedMode = state.mode
-            config_author.text = state.sourceName
-            updateModeCards()
-            dynamic_control.isChecked = state.dynamic && state.serviceRunning
-            dynamic_control_opts.visibility = if (dynamic_control.isChecked) View.VISIBLE else View.GONE
-            nav_scene_service_not_active.visibility = if (state.serviceRunning) View.GONE else View.VISIBLE
-            extreme_performance.visibility = if (state.thermalSupported) View.VISIBLE else View.GONE
-            extreme_performance_on.isChecked = state.thermalDisabled
+            saveTunerSnapshot(state)
+            val prevAuthor = author
+            val authorChanged = prevAuthor.isNotEmpty() && prevAuthor != state.source
+            if (lastAppliedState != state) {
+                applyTunerStateToUi(state, animate = !hasPendingFirstFade)
+            }
+            if (hasPendingFirstFade) {
+                hasPendingFirstFade = false
+                view?.animate()?.alpha(1f)?.setDuration(150)?.start()
+            }
             if (dynamic_control.isChecked && authorChanged && !state.disableInvalidDynamic) reStartService()
         }
     }
@@ -505,7 +557,8 @@ class FragmentCpuModes : Fragment() {
             Scene.post { reStartService() }
         }
         val source = ModeSwitcher.getCurrentSource()
-        val installed = source == ModeSwitcher.SOURCE_OUTSIDE || configInstaller.insideConfigInstalled() ||
+        val installed = (source == ModeSwitcher.SOURCE_OUTSIDE && configInstaller.outsideConfigInstalled()) ||
+                    configInstaller.insideConfigInstalled() ||
                     source == ModeSwitcher.SOURCE_SCENE_CUSTOM
         val dynamic = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
         val invalid = root && dynamic && !modeSwitcher.modeConfigCompleted()
@@ -530,81 +583,87 @@ class FragmentCpuModes : Fragment() {
         updateState(cpu_config_p3, ModeSwitcher.FAST, animate)
     }
     private fun updateState(button: View, mode: String, animate: Boolean) {
-        val active = configFileInstalled && confirmedMode == mode
-        button.alpha = if (configFileInstalled) 1f else 0.45f
+        val manualEnabled = configFileInstalled && !isDynamicModeActive()
+        val active = manualEnabled && confirmedMode == mode
+        button.isEnabled = manualEnabled
+        button.isClickable = manualEnabled
+        button.alpha = if (manualEnabled) 1f else 0.45f
 
-        val (activeBg, inactiveBg, tintColor) = when (mode) {
-            ModeSwitcher.POWERSAVE -> Triple(
-                R.drawable.powercfg_powersave,
-                R.drawable.powercfg_powersave_inactive,
-                0xFF0088CC.toInt()
-            )
-            ModeSwitcher.BALANCE -> Triple(
-                R.drawable.powercfg_balance,
-                R.drawable.powercfg_balance_inactive,
-                0xFF00A37A.toInt()
-            )
-            ModeSwitcher.PERFORMANCE -> Triple(
-                R.drawable.powercfg_performance,
-                R.drawable.powercfg_performance_inactive,
-                0xFF55A800.toInt()
-            )
-            else -> Triple(
-                R.drawable.powercfg_fast,
-                R.drawable.powercfg_fast_inactive,
-                0xFFE66F00.toInt()
-            )
+        val (activeFillRes, tintColor) = when (mode) {
+            ModeSwitcher.POWERSAVE -> R.color.color_powersave to 0xFF0088CC.toInt()
+            ModeSwitcher.BALANCE -> R.color.color_balance to 0xFF00A37A.toInt()
+            ModeSwitcher.PERFORMANCE -> R.color.color_performance to 0xFF55A800.toInt()
+            else -> R.color.color_fast to 0xFFE66F00.toInt()
+        }
+        val activeFill = ContextCompat.getColor(button.context, activeFillRes)
+        val inactiveFill = (activeFill and 0x00FFFFFF) or 0x1F000000
+        val activeStroke = activeFill and 0x00FFFFFF
+        val inactiveStroke = (activeFill and 0x00FFFFFF) or 0x33000000
+
+        val density = button.resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val radiusPx = 12f * density
+
+        val bg = (button.background as? GradientDrawable) ?: GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            button.background = this
         }
 
-        val wasActive = activeCards.put(button.id, active)
-        if (wasActive != active) {
-            if (animate && wasActive != null && ValueAnimator.areAnimatorsEnabled()) {
-                val previous = if (wasActive) activeBg else inactiveBg
-                val next = if (active) activeBg else inactiveBg
-                val background = TransitionDrawable(arrayOf(
-                    ContextCompat.getDrawable(button.context, previous)!!,
-                    ContextCompat.getDrawable(button.context, next)!!
-                ))
-                background.isCrossFadeEnabled = true
-                button.background = background
-                background.startTransition(150)
-            } else {
-                button.setBackgroundResource(if (active) activeBg else inactiveBg)
-            }
-        }
-        button.isSelected = active
-
-        val group = button as? ViewGroup ?: return
-        val icon = group.getChildAt(0) as? ImageView
-        val textWrap = group.getChildAt(1) as? ViewGroup
+        val group = button as? ViewGroup
+        val icon = group?.getChildAt(0) as? ImageView
+        val textWrap = group?.getChildAt(1) as? ViewGroup
         val titleView = textWrap?.getChildAt(0) as? TextView
         val descView = textWrap?.getChildAt(1) as? TextView
-        if (descView != null) {
-            val description = modeDescriptions.getOrPut(button.id) { descView.text }
-            val text = if (mode == pendingMode) getText(R.string.schedule_applying) else description
-            if (descView.text != text) descView.text = text
+        if (titleView != null && titleView.typeface?.isBold != true) {
+            titleView.setTypeface(null, android.graphics.Typeface.BOLD)
         }
 
-        if (active) {
-            icon?.setColorFilter(android.graphics.Color.WHITE)
-            titleView?.setTextColor(android.graphics.Color.WHITE)
-            titleView?.alpha = 1f
-            titleView?.setTypeface(null, android.graphics.Typeface.BOLD)
-            descView?.setTextColor(0xF2FFFFFF.toInt())
-            descView?.alpha = 1f
-        } else {
-            icon?.setColorFilter(tintColor)
-            titleView?.setTextColor(tintColor)
-            titleView?.alpha = 0.95f
-            titleView?.setTypeface(null, android.graphics.Typeface.NORMAL)
-            descView?.setTextColor(tintColor)
-            descView?.alpha = 0.75f
+        val targetFill = if (active) activeFill else inactiveFill
+        val targetStroke = if (active) activeStroke else inactiveStroke
+        val targetTitle = if (active) android.graphics.Color.WHITE else tintColor
+        val targetDesc = if (active) 0xCCFFFFFF.toInt() else ((tintColor and 0x00FFFFFF) or 0xBF000000.toInt())
+
+        val wasActive = activeCards.put(button.id, active)
+        button.isSelected = active
+
+        if (wasActive != active) {
+            cardAnimators.remove(button.id)?.cancel()
+            if (animate && wasActive != null && ValueAnimator.areAnimatorsEnabled()) {
+                val fromFill = if (wasActive) activeFill else inactiveFill
+                val fromStroke = if (wasActive) activeStroke else inactiveStroke
+                val fromTitle = if (wasActive) android.graphics.Color.WHITE else tintColor
+                val fromDesc = if (wasActive) 0xCCFFFFFF.toInt() else ((tintColor and 0x00FFFFFF) or 0xBF000000.toInt())
+                val evaluator = ArgbEvaluator()
+                val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 160L
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { va ->
+                        val f = va.animatedValue as Float
+                        bg.setColor(evaluator.evaluate(f, fromFill, targetFill) as Int)
+                        bg.setStroke(strokePx, evaluator.evaluate(f, fromStroke, targetStroke) as Int)
+                        val titleColor = evaluator.evaluate(f, fromTitle, targetTitle) as Int
+                        icon?.setColorFilter(titleColor)
+                        titleView?.setTextColor(titleColor)
+                        descView?.setTextColor(evaluator.evaluate(f, fromDesc, targetDesc) as Int)
+                    }
+                }
+                cardAnimators[button.id] = anim
+                anim.start()
+            } else {
+                bg.setColor(targetFill)
+                bg.setStroke(strokePx, targetStroke)
+                icon?.setColorFilter(targetTitle)
+                titleView?.setTextColor(targetTitle)
+                descView?.setTextColor(targetDesc)
+            }
         }
     }
-
     override fun onDestroyView() {
         pagerReady = false
         pendingMode = null
+        cardAnimators.values.forEach { it.cancel() }
+        cardAnimators.clear()
         activeCards.clear()
         modeDescriptions.clear()
         super.onDestroyView()
@@ -631,7 +690,7 @@ class FragmentCpuModes : Fragment() {
                 intent.putExtra("extension", "sh")
                 startActivityForResult(intent, action)
             } catch (ex: Exception) {
-                Toast.makeText(context, "启动内置文件选择器失败！", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "启动内置文件选择器失败！", Toast.LENGTH_SHORT)
             }
         }
     }
@@ -647,10 +706,10 @@ class FragmentCpuModes : Fragment() {
                         if (absPath.endsWith(".sh")) {
                             installLocalConfig(absPath)
                         } else {
-                            Toast.makeText(context, "选择的文件无效（应当是.sh文件）！", Toast.LENGTH_SHORT).show()
+                            com.omarea.common.ui.AppToast.show(context, "选择的文件无效（应当是.sh文件）！", Toast.LENGTH_SHORT)
                         }
                     } else {
-                        Toast.makeText(context, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(context, "所选的文件没找到！", Toast.LENGTH_SHORT)
                     }
                 } else { // Scene内置文件选择器
                     if (data.extras?.containsKey("file") != true) {
@@ -694,11 +753,20 @@ class FragmentCpuModes : Fragment() {
     }
 
     private fun getOnlineConfig() {
-        DialogHelper.alert(this.activity!!,
-                "提示",
-                "目前，Scene已不再提供【在线获取配置脚本】功能，如有需要，推荐使用“yc9559”提供的优化模块，通过Magisk刷入后重启手机，即可在Scene里体验调度切换功能~") {
-            openUrl("https://github.com/yc9559/uperf")
-        }
+        val message = "目前 Scene 已不再提供旧版在线配置脚本直下功能。如需使用动态调度，请根据设备平台选择刷入以下 Uperf 模块（支持 Magisk / KernelSU / APatch），重启后即可在 Scene 内联动切换模式：\n\n" +
+                "• 偏重性能（Uperf Game Turbo）：吟惋兮维护分支，持续适配较新 SoC 与游戏场景；\n" +
+                "• 经典配置（yc9559 Uperf）：原版归档模块，仅老旧 SoC 可用，新平台请勿使用。"
+        DialogHelper.confirm(
+                this.activity!!,
+                "在线下载与模块选择",
+                message,
+                DialogHelper.DialogButton("Game Turbo 版", onClick = {
+                    openUrl("https://github.com/yinwanxi/Uperf-Game-Turbo/releases/latest")
+                }),
+                DialogHelper.DialogButton("yc9559 原版", onClick = {
+                    openUrl("https://github.com/yc9559/uperf/releases/latest")
+                })
+        )
 
         /*
         var i = 0
@@ -724,19 +792,19 @@ class FragmentCpuModes : Fragment() {
 
     private fun installLocalConfig(path: String) {
         if (!path.endsWith(".sh")) {
-            Toast.makeText(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG)
             return
         }
 
         val file = File(path)
         if (file.exists()) {
             if (file.length() > 200 * 1024) {
-                Toast.makeText(context, "这个文件也太大了，配置脚本大小不能超过200KB！", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "这个文件也太大了，配置脚本大小不能超过200KB！", Toast.LENGTH_LONG)
                 return
             }
             val lines = readFileLines(file)
             if (lines == null) {
-                Toast.makeText(context, "Scene无法读取此文件！", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "Scene无法读取此文件！", Toast.LENGTH_LONG)
                 return
             }
             val configStar = lines.split("\n").firstOrNull()
@@ -744,13 +812,13 @@ class FragmentCpuModes : Fragment() {
                 if (configInstaller.installCustomConfig(context!!, lines, ModeSwitcher.SOURCE_SCENE_IMPORT)) {
                     configInstalled()
                 } else {
-                    Toast.makeText(context, "由于某些原因，安装配置脚本失败，请重试！", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "由于某些原因，安装配置脚本失败，请重试！", Toast.LENGTH_LONG)
                 }
             } else {
-                Toast.makeText(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG)
             }
         } else {
-            Toast.makeText(context, "所选的文件没找到！", Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(context, "所选的文件没找到！", Toast.LENGTH_LONG)
         }
     }
 

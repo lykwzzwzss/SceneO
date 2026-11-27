@@ -3,8 +3,11 @@ package com.omarea.vtools.popup
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,12 +15,15 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
-import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.data.EventBus
 import com.omarea.data.EventType
@@ -27,6 +33,7 @@ import com.omarea.library.shell.CpuFrequencyUtils
 import com.omarea.library.shell.CpuLoadUtils
 import com.omarea.library.shell.FpsUtils
 import com.omarea.library.shell.GpuUtils
+import com.omarea.library.shell.LayerFpsCollector
 import com.omarea.scene_mode.ModeSwitcher
 import com.omarea.store.FpsWatchStore
 import com.omarea.vtools.R
@@ -38,7 +45,13 @@ public class FloatFpsWatch(private val mContext: Context) {
     private var startMonitorTime = 0L
     private val fpsWatchStore = FpsWatchStore(mContext)
     private var sessionId = 0L
+    private var sessionStartTime = 0L
     private var sessionApp: String? = null
+    private var sessionTickCount = 0
+    @Volatile
+    private var sessionUperfStatus: String = ""
+    @Volatile
+    private var sessionAsoptStatus: String = ""
 
     /**
      * dp转换成px
@@ -83,30 +96,39 @@ public class FloatFpsWatch(private val mContext: Context) {
         params.width = LayoutParams.WRAP_CONTENT
         params.height = LayoutParams.WRAP_CONTENT
 
-        params.gravity = Gravity.TOP or Gravity.RIGHT
-        // params.x = 0
-        params.y = dp2px(mContext, 55f)
+        params.gravity = Gravity.TOP or Gravity.START
+        val screenSize = getScreenSize()
+        val prefs = mContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val defaultX = (screenSize.x - dp2px(mContext, 56f)).coerceAtLeast(0)
+        val defaultY = dp2px(mContext, 55f)
+        params.x = prefs.getInt(KEY_POS_X, defaultX).coerceIn(0, (screenSize.x - dp2px(mContext, 40f)).coerceAtLeast(0))
+        params.y = prefs.getInt(KEY_POS_Y, defaultY).coerceIn(0, (screenSize.y - dp2px(mContext, 24f)).coerceAtLeast(0))
 
         params.flags = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_FULLSCREEN
 
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
-        val navHeight = 0
-        if (navHeight > 0) {
-            val display = mWindowManager!!.getDefaultDisplay()
-            val p = Point()
-            display.getRealSize(p)
-            params.y = -navHeight
-            params.x = 0
-        }
+        mLayoutParams = params
         mWindowManager!!.addView(mView, params)
+        mView?.post {
+            val view = mView ?: return@post
+            val lp = mLayoutParams ?: return@post
+            val size = getScreenSize()
+            val clampedX = lp.x.coerceIn(0, (size.x - view.width).coerceAtLeast(0))
+            val clampedY = lp.y.coerceIn(0, (size.y - view.height).coerceAtLeast(0))
+            if (clampedX != lp.x || clampedY != lp.y) {
+                lp.x = clampedX
+                lp.y = clampedY
+                mWindowManager?.updateViewLayout(view, lp)
+            }
+        }
 
         startTimer()
         EventBus.subscribe(appWatch)
-        GlobalScope.launch {
+        Thread {
             coreCount = CpuFrequencyUtils().coreCount
             clusters = CpuFrequencyUtils().clusterInfo
-        }
+        }.start()
 
         return true
     }
@@ -119,17 +141,20 @@ public class FloatFpsWatch(private val mContext: Context) {
         override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
             if (sessionId > 0) {
                 if ((eventType == EventType.SCREEN_OFF || eventType == EventType.SCREEN_ON) || (GlobalStatus.lastPackageName != sessionApp)) {
-                    sessionId = -1
+                    val saved = finishRecordingSession()
                     myHandler.post {
-                        if (eventType == EventType.SCREEN_OFF) {
-                            Toast.makeText(mContext, "屏幕显示状态变化，帧率录制结束", Toast.LENGTH_SHORT).show()
+                        val reason = if (eventType == EventType.SCREEN_OFF) {
+                            "屏幕显示状态变化"
                         } else {
-                            Toast.makeText(mContext, "前台应用发生变化，帧率录制结束", Toast.LENGTH_SHORT).show()
+                            "前台应用发生变化"
                         }
-                        recordBtn?.run {
-                            setImageResource(R.drawable.play)
-                            view?.alpha = 1f
+                        val tip = if (saved) {
+                            "$reason，帧率录制结束"
+                        } else {
+                            "$reason，录制不足5秒未保存"
                         }
+                        com.omarea.common.ui.AppToast.show(mContext, tip, Toast.LENGTH_SHORT)
+                        updateRecordingState(false)
                     }
                 }
             }
@@ -156,17 +181,152 @@ public class FloatFpsWatch(private val mContext: Context) {
 
     private var view: View? = null
     private var fpsText: TextView? = null
-    private var recordBtn:ImageButton? = null
+    private var mLayoutParams: LayoutParams? = null
 
     private var myHandler = Handler(Looper.getMainLooper())
 
-    private val fpsUtils = FpsUtils(KeepShellPublic.getInstance("fps-recorder", true))
+    private val fpsKeepShell = KeepShellPublic.getInstance("fps-recorder", true)
+    private val fpsUtils = FpsUtils(fpsKeepShell)
+    private val layerFpsCollector = LayerFpsCollector(fpsKeepShell)
     private val cpu = CpuLoadUtils()
+    private val cpuFrequencyUtils = CpuFrequencyUtils()
+    private val batteryManager by lazy { mContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager }
     private var coreCount = -1
     private var clusters = ArrayList<Array<String>>()
 
+    private fun readBatteryPowerMw(): Double {
+        return try {
+            val bm = batteryManager ?: return -1.0
+            val currentRaw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            if (currentRaw == Int.MIN_VALUE || currentRaw == 0) return -1.0
+            val currentMa = if (abs(currentRaw) > 15000) abs(currentRaw) / 1000.0 else abs(currentRaw).toDouble()
+            val batteryIntent = mContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val voltageRaw = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3850) ?: 3850
+            val voltageMv = if (voltageRaw in 1..99) voltageRaw * 1000 else if (voltageRaw <= 0) 3850 else voltageRaw
+            currentMa * voltageMv / 1000.0
+        } catch (_: Exception) {
+            -1.0
+        }
+    }
+
+    private fun readBigCoreFreqMhz(): Int {
+        return try {
+            if (clusters.isEmpty()) return -1
+            val bigCoreIdx = clusters.lastOrNull()?.firstOrNull()
+            if (!bigCoreIdx.isNullOrEmpty()) {
+                val directFile = java.io.File("/sys/devices/system/cpu/cpu$bigCoreIdx/cpufreq/scaling_cur_freq")
+                if (directFile.canRead()) {
+                    val directVal = directFile.readText().trim().toIntOrNull()
+                    if (directVal != null && directVal > 0) {
+                        return if (directVal > 10000) directVal / 1000 else directVal
+                    }
+                }
+            }
+            val raw = cpuFrequencyUtils.getCurrentFrequency(clusters.size - 1)?.trim()?.toIntOrNull() ?: return -1
+            if (raw > 10000) raw / 1000 else raw
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun readGpuFreqMhz(): Int {
+        return try {
+            val raw = GpuUtils.getGpuFreq()?.trim()?.toIntOrNull() ?: return -1
+            if (raw > 5000) raw / 1000 else raw
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun detectSchedulerStatusAsync(targetSessionId: Long, targetPkg: String?) {
+        Thread {
+            val shell = KeepShellPublic.secondaryKeepShell
+            val uperfMsg = try {
+                val uperfState = shell.doCmdSync(
+                    "if [ -d /data/adb/modules/uperf ]; then " +
+                        "if [ -f /data/adb/modules/uperf/disable ] || [ -f /data/adb/modules/uperf/remove ]; then echo DISABLED; " +
+                        "elif [ -n \"\$(pidof uperf 2>/dev/null)\" ]; then " +
+                            "mode=\$(cat /sdcard/Android/yc/uperf/cur_powermode.txt 2>/dev/null || cat /data/adb/modules/uperf/cur_powermode.txt 2>/dev/null); " +
+                            "echo \"RUNNING|\$mode\"; " +
+                        "else echo STOPPED; fi; " +
+                    "else echo NONE; fi"
+                ).trim()
+                when {
+                    uperfState.startsWith("RUNNING|") -> {
+                        val mode = uperfState.substringAfter("|").trim()
+                        if (mode.isNotEmpty()) "已接管（当前模式：$mode）" else "已接管（运行中）"
+                    }
+                    uperfState == "DISABLED" -> "未运行（模块已被禁用）"
+                    uperfState == "STOPPED" -> "未运行（后台进程未启动）"
+                    uperfState == "NONE" -> "未安装（系统原生调度）"
+                    else -> "未检测到（系统原生调度）"
+                }
+            } catch (_: Exception) {
+                "检测失败"
+            }
+
+            val asoptMsg = try {
+                val pkgArg = (targetPkg ?: "").replace(Regex("[^a-zA-Z0-9._]"), "")
+                val asoptState = shell.doCmdSync(
+                    "if [ -d /data/adb/modules/asoul_affinity_opt ]; then " +
+                        "if [ -f /data/adb/modules/asoul_affinity_opt/disable ] || [ -f /data/adb/modules/asoul_affinity_opt/remove ]; then echo DISABLED; " +
+                        "else " +
+                            "alive=\$(ps -ef 2>/dev/null | grep -E 'asoul|asopt' | grep -v grep | head -n 1); " +
+                            "pid=''; " +
+                            "if [ -n \"$pkgArg\" ]; then pid=\$(pidof $pkgArg 2>/dev/null | awk '{print \$1}'); fi; " +
+                            "aff=''; " +
+                            "if [ -n \"\$pid\" ]; then aff=\$(grep -h 'Cpus_allowed_list:' /proc/\$pid/task/*/status 2>/dev/null | sed 's/Cpus_allowed_list:[[:space:]]*//' | sort -u | tr '\\n' ','); fi; " +
+                            "echo \"OK|\${alive:+1}|\$aff\"; " +
+                        "fi; " +
+                    "else echo NONE; fi"
+                ).trim()
+                when {
+                    asoptState.startsWith("OK|") -> {
+                        val parts = asoptState.split("|")
+                        val alive = parts.getOrNull(1) == "1"
+                        val affList = parts.getOrNull(2)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+                        val fullMask = "0-${(coreCount - 1).coerceAtLeast(1)}"
+                        val hasBoundThreads = affList.any { it != fullMask && it.isNotEmpty() }
+                        when {
+                            hasBoundThreads -> "已生效（线程已绑定指定核心）"
+                            alive -> "运行中（当前应用未命中绑核）"
+                            else -> "已安装（未检测到后台守护）"
+                        }
+                    }
+                    asoptState == "DISABLED" -> "未运行（模块已被禁用）"
+                    asoptState == "NONE" -> "未安装"
+                    else -> "未检测到"
+                }
+            } catch (_: Exception) {
+                "检测失败"
+            }
+
+            if (sessionId == targetSessionId) {
+                sessionUperfStatus = uperfMsg
+                sessionAsoptStatus = asoptMsg
+            }
+            fpsWatchStore.updateSessionSummary(targetSessionId, System.currentTimeMillis(), uperfMsg, asoptMsg)
+        }.start()
+    }
+
     private fun updateInfo() {
-        val fps = fpsUtils.fps
+        val currentSessionId = sessionId
+        var safeFps: Float
+        var isIdleFlag = -1
+        var jankCount = 0
+
+        if (currentSessionId > 0) {
+            val layerSample = layerFpsCollector.sample(sessionApp ?: GlobalStatus.lastPackageName)
+            if (layerSample.valid) {
+                safeFps = layerSample.fps.coerceAtLeast(0f)
+                isIdleFlag = if (layerSample.isIdle) 1 else 0
+                jankCount = layerSample.jankCount
+            } else {
+                safeFps = fpsUtils.fps.coerceAtLeast(0f)
+            }
+        } else {
+            safeFps = fpsUtils.fps.coerceAtLeast(0f)
+        }
         val gpuLoad = GpuUtils.getGpuLoad()
         if (coreCount < 1) {
             coreCount = CpuFrequencyUtils().coreCount
@@ -204,20 +364,34 @@ public class FloatFpsWatch(private val mContext: Context) {
             cpuLoad = 0.toDouble()
         }
 
-        if (sessionId > 0) {
+        if (currentSessionId > 0) {
+            sessionTickCount++
+            // 录制第 10 秒补采一次 ASOPT 绑核状态，避免游戏启动初期渲染线程尚未创建导致误报未命中
+            if (sessionTickCount == 10 && !sessionAsoptStatus.contains("已生效")) {
+                detectSchedulerStatusAsync(currentSessionId, sessionApp ?: GlobalStatus.lastPackageName)
+            }
+            val powerMw = readBatteryPowerMw()
+            val cpuFreqMhz = readBigCoreFreqMhz()
+            val gpuFreqMhz = readGpuFreqMhz()
             fpsWatchStore.addHistory(
-                sessionId,
-                fps,
+                currentSessionId,
+                safeFps,
                 cpuLoad,
                 gpuLoad.toDouble(),
                 GlobalStatus.batteryCapacity,
                 GlobalStatus.temperatureCurrent,
-                ModeSwitcher.DEFAULT
+                ModeSwitcher.DEFAULT,
+                powerMw,
+                cpuFreqMhz,
+                gpuFreqMhz,
+                isIdleFlag,
+                jankCount
             )
         }
 
+        val displayFps = safeFps.roundToInt().coerceAtLeast(0)
         myHandler.post {
-            fpsText?.text = if (fps >= 100) fps.toInt().toString() else String.format("%.1f", fps)
+            fpsText?.text = displayFps.toString()
         }
     }
 
@@ -240,32 +414,129 @@ public class FloatFpsWatch(private val mContext: Context) {
         if (show!! && null != mView) {
             mWindowManager!!.removeView(mView)
             mView = null
+            mLayoutParams = null
             show = false
         }
-        sessionId = -1
+        finishRecordingSession()
         EventBus.unsubscribe(appWatch)
+    }
+
+    private fun finishRecordingSession(): Boolean {
+        val currentId = sessionId
+        val startTime = sessionStartTime
+        val uperfStat = sessionUperfStatus
+        val asoptStat = sessionAsoptStatus
+        sessionId = -1L
+        sessionStartTime = 0L
+        sessionTickCount = 0
+        sessionUperfStatus = ""
+        sessionAsoptStatus = ""
+        layerFpsCollector.reset()
+        if (currentId <= 0) {
+            return false
+        }
+        val endTime = System.currentTimeMillis()
+        val durationMs = endTime - startTime
+        if (durationMs < MIN_RECORD_DURATION_MS) {
+            Thread {
+                fpsWatchStore.deleteSession(currentId)
+            }.start()
+            return false
+        }
+        Thread {
+            fpsWatchStore.updateSessionSummary(currentId, endTime, uperfStat, asoptStat)
+        }.start()
+        return true
+    }
+
+    private fun getScreenSize(): Point {
+        val size = Point()
+        mWindowManager?.defaultDisplay?.getRealSize(size)
+        return size
+    }
+
+    private fun updateRecordingState(recording: Boolean) {
+        fpsText?.setBackgroundResource(
+            if (recording) R.drawable.fw_fps_watch_bg_recording else R.drawable.fw_fps_watch_bg
+        )
+    }
+
+    private fun toggleRecording() {
+        if (sessionId > 0) {
+            val saved = finishRecordingSession()
+            updateRecordingState(false)
+            val tip = if (saved) "帧率录制结束！" else "录制不足5秒，未保存记录！"
+            com.omarea.common.ui.AppToast.show(mContext, tip, Toast.LENGTH_SHORT)
+        } else {
+            val app = if (GlobalStatus.lastPackageName.isNullOrEmpty()) "android" else GlobalStatus.lastPackageName
+            sessionId = fpsWatchStore.createSession(app)
+            sessionStartTime = System.currentTimeMillis()
+            sessionTickCount = 0
+            sessionApp = GlobalStatus.lastPackageName
+            sessionUperfStatus = ""
+            sessionAsoptStatus = ""
+            layerFpsCollector.reset()
+            detectSchedulerStatusAsync(sessionId, GlobalStatus.lastPackageName)
+            updateRecordingState(true)
+            com.omarea.common.ui.AppToast.show(mContext, "帧率录制开始，请勿使用游戏工具箱或离开当前应用！", Toast.LENGTH_LONG)
+        }
     }
 
     @SuppressLint("ApplySharedPref", "ClickableViewAccessibility")
     private fun setUpView(context: Context): View {
         view = LayoutInflater.from(context).inflate(R.layout.fw_fps_watch, null)
         fpsText = view!!.findViewById(R.id.fw_fps)
-        recordBtn = view!!.findViewById(R.id.fw_action)
-        view?.setOnClickListener {
-            recordBtn?.run {
-                if (sessionId > 0) {
-                    sessionId = -1
-                    setImageResource(R.drawable.play)
-                    view?.alpha = 1f
-                    Toast.makeText(mContext, "帧率录制结束！", Toast.LENGTH_SHORT).show()
-                } else {
-                    val app = if (GlobalStatus.lastPackageName.isNullOrEmpty()) "android" else GlobalStatus.lastPackageName
-                    sessionId = fpsWatchStore.createSession(app)
-                    sessionApp = GlobalStatus.lastPackageName
-                    setImageResource(R.drawable.stop)
-                    view?.alpha = 0.6f
-                    Toast.makeText(mContext, "帧率录制开始，请勿使用游戏工具箱或离开当前应用！", Toast.LENGTH_LONG).show()
+        updateRecordingState(sessionId > 0)
+
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        var startRawX = 0f
+        var startRawY = 0f
+        var startParamX = 0
+        var startParamY = 0
+        var isDragging = false
+
+        view?.setOnTouchListener { v, event ->
+            val lp = mLayoutParams ?: return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startRawX = event.rawX
+                    startRawY = event.rawY
+                    startParamX = lp.x
+                    startParamY = lp.y
+                    isDragging = false
+                    true
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - startRawX).toInt()
+                    val dy = (event.rawY - startRawY).toInt()
+                    if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        isDragging = true
+                    }
+                    if (isDragging) {
+                        val size = getScreenSize()
+                        val maxX = (size.x - v.width).coerceAtLeast(0)
+                        val maxY = (size.y - v.height).coerceAtLeast(0)
+                        lp.x = (startParamX + dx).coerceIn(0, maxX)
+                        lp.y = (startParamY + dy).coerceIn(0, maxY)
+                        mWindowManager?.updateViewLayout(v, lp)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (isDragging) {
+                        prefs.edit().putInt(KEY_POS_X, lp.x).putInt(KEY_POS_Y, lp.y).apply()
+                    } else {
+                        toggleRecording()
+                    }
+                    isDragging = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
+                    true
+                }
+                else -> false
             }
         }
 
@@ -273,6 +544,11 @@ public class FloatFpsWatch(private val mContext: Context) {
     }
 
     companion object {
+        private const val PREFS_NAME = "fps_watch_float"
+        private const val KEY_POS_X = "pos_x"
+        private const val KEY_POS_Y = "pos_y"
+        private const val MIN_RECORD_DURATION_MS = 5000L
+
         private var mWindowManager: WindowManager? = null
         public var show: Boolean? = false
 

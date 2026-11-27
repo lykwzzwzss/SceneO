@@ -25,7 +25,10 @@
 
         <LinearLayout
             android:layout_weight="1"
-            android:layout_height="65dp"
+            android:layout_height="wrap_content"
+            android:minHeight="65dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:background="@drawable/krscript_item_ripple"
             android:id="@+id/source_official_conservative"
             style="@style/ListCardItemSmall"
@@ -62,20 +65,23 @@
                     android:layout_marginBottom="4dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="经典配置" />
+                    android:text="经典配置（yc9559）" />
 
                 <TextView
                     style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Scene提供的预设，各个模式泾渭分明" />
+                    android:text="yc9559 原版 Uperf 模块，仅老旧 SoC 可用（如早期骁龙平台），新机型请勿使用" />
             </LinearLayout>
 
         </LinearLayout>
 
         <LinearLayout
             android:layout_weight="1"
-            android:layout_height="65dp"
+            android:layout_height="wrap_content"
+            android:minHeight="65dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:background="@drawable/krscript_item_ripple"
             android:id="@+id/source_official_active"
             style="@style/ListCardItemSmall"
@@ -112,13 +118,13 @@
                     android:layout_marginBottom="4dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="偏重性能" />
+                    android:text="偏重性能（Uperf Game Turbo）" />
 
                 <TextView
                     style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Scene提供的预设，整体上更关注性能释放" />
+                    android:text="吟惋兮 Uperf Game Turbo 最新构建版，适配较新 SoC 与游戏性能释放" />
             </LinearLayout>
 
         </LinearLayout>
@@ -218,7 +224,7 @@
                     style="@style/textSmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="访问互联网获取更多机型的配置脚本" />
+                    android:text="查看 Uperf 调度模块获取说明与版本选择建议" />
             </LinearLayout>
 
         </LinearLayout>

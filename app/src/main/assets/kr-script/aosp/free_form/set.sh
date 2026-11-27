@@ -1,5 +1,10 @@
 #!/system/bin/sh
 
-settings put global enable_freeform_support $state
-echo '已修改，可能需要重启才能生效！';
-echo "settings put global enable_freeform_support $state"
+case "$state" in 0|1) ;; *) return 1 ;; esac
+if settings put global enable_freeform_support "$state" &&
+   [ "$(settings get global enable_freeform_support)" = "$state" ]; then
+    echo '自由窗口设置已保存，重新打开最近任务后查看'
+else
+    echo '自由窗口设置未生效' >&2
+    return 1
+fi

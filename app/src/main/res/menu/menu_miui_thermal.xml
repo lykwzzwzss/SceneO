@@ -1,21 +1,36 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    tools:context="com.omarea.miuieditor.MainActivity">
+    tools:context="com.omarea.vtools.activities.ActivityMiuiThermal">
     <item
         android:id="@+id/action_open"
         android:orderInCategory="100"
-        android:title="打开文件" />
+        android:title="打开温控文件" />
+    <item
+        android:id="@+id/action_export_ai"
+        android:orderInCategory="101"
+        android:title="导出给 AI (.txt)" />
+    <item
+        android:id="@+id/action_import_ai"
+        android:orderInCategory="102"
+        android:title="导入 AI 配置 (.txt)" />
     <item
         android:id="@+id/action_apply"
-        android:orderInCategory="100"
-        android:title="应用配置" />
+        android:orderInCategory="103"
+        android:title="热应用配置" />
     <item
         android:id="@+id/action_save"
-        android:orderInCategory="100"
+        android:orderInCategory="104"
         android:title="保存修改" />
     <item
+        android:id="@+id/action_restore_backup"
+        android:orderInCategory="105"
+        android:title="恢复原文件备份" />
+    <item
+        android:id="@+id/action_install_rescue"
+        android:orderInCategory="106"
+        android:title="安装/查看救砖模块" />
+    <item
         android:id="@+id/action_hele"
-        android:orderInCategory="100"
-        android:title="查看帮助" />
+        android:orderInCategory="107"
+        android:title="使用说明与免责声明" />
 </menu>

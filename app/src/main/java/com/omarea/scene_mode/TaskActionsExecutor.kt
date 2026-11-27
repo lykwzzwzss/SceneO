@@ -80,7 +80,7 @@ class TaskActionsExecutor(
                     }
                 }
             } catch (ex: Exception) {
-                Toast.makeText(context, "定时任务出错：" + ex.message, Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "定时任务出错：" + ex.message, Toast.LENGTH_LONG)
             }
         }
 

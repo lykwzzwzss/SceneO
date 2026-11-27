@@ -4,26 +4,32 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Point
-import android.os.Build
+import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.LayoutInflater
 import android.widget.*
+import androidx.lifecycle.lifecycleScope
 import com.omarea.common.shared.MagiskExtend
 import com.omarea.common.shell.KeepShellPublic
+import com.omarea.common.ui.AppToast
 import com.omarea.common.ui.DialogHelper
 import com.omarea.store.SpfConfig
-import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
-import java.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Created by Hello on 2017/12/03.
  */
 
 class DialogAddinModifyDPI(var context: Activity) {
+    private companion object {
+        var previewPending = false
+    }
     private val BACKUP_SCREEN_DPI: String = "screen_dpi"
     private val BACKUP_SCREEN_RATIO: String = "screen_ratio"
     private val BACKUP_SCREEN_WIDTH: String = "screen_width"
@@ -53,7 +59,7 @@ class DialogAddinModifyDPI(var context: Activity) {
         return (spf.getInt(BACKUP_SCREEN_DPI, DEFAULT_DPI) * width / spf.getInt(BACKUP_SCREEN_WIDTH, DEFAULT_WIDTH))
     }
 
-    fun modifyDPI(display: Display, context: Activity) {
+    fun modifyDPI(display: Display, context: androidx.fragment.app.FragmentActivity) {
         val layoutInflater = LayoutInflater.from(context)
         val dialog = layoutInflater.inflate(R.layout.dialog_addin_dpi, null)
         val dpiInput = dialog.findViewById(R.id.dialog_addin_dpi_dpiinput) as EditText
@@ -72,11 +78,7 @@ class DialogAddinModifyDPI(var context: Activity) {
         widthInput.setText(point.x.toString())
         heightInput.setText(point.y.toString())
 
-        if (Build.VERSION.SDK_INT >= 24) {
-            quickChange.isChecked = true
-        }
-
-        val rate = dm.heightPixels / 1.0 / dm.widthPixels
+        quickChange.isChecked = true
         dialog.findViewById<Button>(R.id.dialog_dpi_720).setOnClickListener {
             val width = 720
             widthInput.setText(width.toString())
@@ -103,53 +105,63 @@ class DialogAddinModifyDPI(var context: Activity) {
             dpiInput.setText(getDpiScaleValue(width).toString())
         }
 
-         val dialogInstance = DialogHelper.confirm(context, "DPI、分辨率", "", dialog, {
-            val dpi = if (dpiInput.text.isNotEmpty()) (dpiInput.text.toString().toInt()) else (0)
-            val width = if (widthInput.text.isNotEmpty()) (widthInput.text.toString().toInt()) else (0)
-            val height = if (heightInput.text.isNotEmpty()) (heightInput.text.toString().toInt()) else (0)
-            val qc = quickChange.isChecked
-
-            val cmd = StringBuilder()
-            if (width >= 320 && height >= 480) {
-                cmd.append("wm size ${width}x$height")
-                cmd.append("\n")
+        val dialogInstance = DialogHelper.confirm(context, "DPI、分辨率", "", dialog, {
+            val dpi = dpiInput.text.toString().trim().toIntOrNull()
+            val width = widthInput.text.toString().trim().toIntOrNull()
+            val height = heightInput.text.toString().trim().toIntOrNull()
+            if (dpi == null || dpi < 96) {
+                AppToast.show(context, "请输入有效的 DPI", Toast.LENGTH_SHORT)
+                return@confirm
             }
-            if (dpi >= 96) {
-                if (qc) {
-                    cmd.append("wm density $dpi")
-                    cmd.append("\n")
+
+            if (quickChange.isChecked) {
+                if (width == null || height == null || width < 320 || height < 480) {
+                    AppToast.show(context, "请输入有效的分辨率", Toast.LENGTH_SHORT)
+                    return@confirm
+                }
+                if (previewPending) {
+                    AppToast.show(context, "请先确认或撤销上一次显示设置", Toast.LENGTH_SHORT)
+                    return@confirm
+                }
+                val before = KeepShellPublic.doCmdSync("wm size; wm density")
+                if (effectiveSize(before) == null || effectiveDensity(before) == null) {
+                    AppToast.show(context, "无法读取当前显示配置，未进行修改", Toast.LENGTH_SHORT)
+                    return@confirm
+                }
+                val previousSize = displayValue(before, "Override size", "[0-9]+x[0-9]+") ?: "reset"
+                val previousDpi = displayValue(before, "Override density", "[0-9]+") ?: "reset"
+                val restore = { KeepShellPublic.doCmdSync("wm size $previousSize; wm density $previousDpi") }
+                val size = "${width}x$height"
+                val applied = KeepShellPublic.doCmdSync("wm size $size && wm density $dpi && echo OK")
+                val after = KeepShellPublic.doCmdSync("wm size; wm density")
+                if (applied != "OK" || effectiveSize(after) != size || effectiveDensity(after) != dpi.toString()) {
+                    restore()
+                    AppToast.show(context, "显示设置未通过校验，已尝试恢复原设置", Toast.LENGTH_LONG)
                 } else {
-                    if (MagiskExtend.moduleInstalled()) {
-                        KeepShellPublic.doCmdSync("wm density reset");
-                        MagiskExtend.setSystemProp("ro.sf.lcd_density", dpi.toString());
-                        MagiskExtend.setSystemProp("vendor.display.lcd_density", dpi.toString());
-                        Toast.makeText(context, "已通过Magisk更改参数，请重启手机~", Toast.LENGTH_SHORT).show()
-                    } else {
-                        cmd.append(CommonCmds.MountSystemRW)
-                        cmd.append("wm density reset\n")
-                        cmd.append("sed '/ro.sf.lcd_density=/'d /system/build.prop > /data/build.prop\n")
-                        cmd.append("sed '\$aro.sf.lcd_density=$dpi' /data/build.prop > /data/build2.prop\n")
-                        cmd.append("cp /system/build.prop /system/build.prop.dpi_bak\n")
-                        cmd.append("cp /data/build2.prop /system/build.prop\n")
-                        cmd.append("rm /data/build.prop\n")
-                        cmd.append("rm /data/build2.prop\n")
-                        cmd.append("chmod 0755 /system/build.prop\n")
-                        cmd.append("sync\n")
-                        cmd.append("reboot\n")
+                    autoResetConfirm { restore() }
+                }
+            } else {
+                context.lifecycleScope.launch {
+                    val message = withContext(Dispatchers.IO) {
+                        when {
+                            !MagiskExtend.moduleInstalled() -> "持久 DPI 需要启用 Scene 附加模块"
+                            !MagiskExtend.setSystemProps(mapOf(
+                                "ro.sf.lcd_density" to dpi.toString(),
+                                "vendor.display.lcd_density" to dpi.toString()
+                            )) -> "未能保存 DPI 到附加模块"
+                            else -> "DPI 已写入模块，手动重启后生效。分辨率请用快速设置调整。"
+                        }
                     }
+                    AppToast.show(context, message, Toast.LENGTH_LONG)
                 }
             }
-            if (cmd.isNotEmpty())
-                KeepShellPublic.doCmdSync(cmd.toString())
-
-            if (qc) {
-                autoResetConfirm()
-            }
-        }, {
-
-        })
+        }, {})
 
         dialog.findViewById<Button>(R.id.dialog_dpi_reset).setOnClickListener {
+            if (previewPending) {
+                AppToast.show(context, "请先确认或撤销上一次显示设置", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             if (dialogInstance.isShowing == true) {
                 try {
                     dialogInstance.dismiss()
@@ -160,63 +172,54 @@ class DialogAddinModifyDPI(var context: Activity) {
         }
     }
 
-    private fun autoResetConfirm() {
-        val handler = Handler(Looper.getMainLooper())
-        handler.postDelayed({
+    private fun displayValue(text: String, label: String, pattern: String): String? =
+        Regex("(?m)^${Regex.escape(label)}:\\s*($pattern)\\s*$").find(text)?.groupValues?.get(1)
+
+    private fun effectiveSize(text: String): String? =
+        displayValue(text, "Override size", "[0-9]+x[0-9]+")
+            ?: displayValue(text, "Physical size", "[0-9]+x[0-9]+")
+
+    private fun effectiveDensity(text: String): String? =
+        displayValue(text, "Override density", "[0-9]+")
+            ?: displayValue(text, "Physical density", "[0-9]+")
+
+    private fun autoResetConfirm(restore: () -> Unit) {
+        previewPending = true
+        var dialog: DialogHelper.DialogWrap? = null
+        var timeoutView: TextView? = null
+        val timer = object : CountDownTimer(30_000, 1_000) {
+            override fun onTick(remaining: Long) {
+                timeoutView?.text = ((remaining + 999) / 1_000).toString()
+            }
+
+            override fun onFinish() {
+                previewPending = false
+                dialog?.dismiss()
+                restore()
+            }
+        }.start()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!previewPending || context.isFinishing || context.isDestroyed) return@postDelayed
             val view = LayoutInflater.from(context).inflate(R.layout.dialog_addin_dpi_confirm, null)
-            val timeoutView = view.findViewById<TextView>(R.id.dpi_modify_timeout)
-            val dialog = DialogHelper.customDialog(context, view, false)
-
-            var timeOut = 30
-            Timer().schedule(object : TimerTask() {
-                override fun run() {
-                    timeOut -= 1
-                    if (timeOut < 1) {
-                        cancel()
-                        if (dialog.isShowing) {
-                            handler.post {
-                                try {
-                                    dialog.dismiss()
-                                } catch (ex: Exception) {
-                                }
-                            }
-                            resetDisplay()
-                            pointerLocationOff()
-                        }
-                    } else {
-                        handler.post {
-                            try {
-                                timeoutView.setText(timeOut.toString())
-                            } catch (ex: Exception) {
-                            }
-                        }
-                    }
-                }
-            }, 1000, 1000)
-
-            timeoutView.setText(timeOut.toString())
+            timeoutView = view.findViewById<TextView>(R.id.dpi_modify_timeout).apply { text = "28" }
+            val confirmation = DialogHelper.customDialog(context, view, false)
+            dialog = confirmation
             view.findViewById<Button>(R.id.btn_cancel).setOnClickListener {
-                dialog.dismiss()
-                resetDisplay()
-                pointerLocationOff()
+                timer.cancel()
+                previewPending = false
+                confirmation.dismiss()
+                restore()
             }
             view.findViewById<Button>(R.id.btn_confirm).setOnClickListener {
-                dialog.dismiss()
-                pointerLocationOff()
+                timer.cancel()
+                previewPending = false
+                confirmation.dismiss()
             }
-            KeepShellPublic.doCmdSync("settings put system pointer_location 1")
-        }, 2000)
-    }
-
-    private fun pointerLocationOff() {
-        KeepShellPublic.doCmdSync("settings put system pointer_location 0")
+        }, 2_000)
     }
 
     private fun resetDisplay() {
-        val cmd = StringBuilder()
-        cmd.append("wm size reset\n")
-        cmd.append("wm density reset\n")
-        cmd.append("wm overscan reset\n")
-        KeepShellPublic.doCmdSync(cmd.toString())
+        val result = KeepShellPublic.doCmdSync("wm size reset && wm density reset && echo OK")
+        if (result != "OK") AppToast.show(context, "未能恢复默认显示设置", Toast.LENGTH_SHORT)
     }
 }

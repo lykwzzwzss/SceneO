@@ -36,19 +36,13 @@ class ActivityAutoClick : ActivityBase() {
         globalSPF = getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
 
         bindSPF(settings_auto_install, globalSPF, SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false)
-        bindSPF(settings_skip_ad, globalSPF, SpfConfig.GLOBAL_SPF_SKIP_AD, false)
-        bindSPF(settings_skip_ad_precise, globalSPF, SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE, false)
-
-        settings_skip_ad.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked) {
-                if (globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE, false)) {
-                    AutoSkipCloudData().updateConfig(context, true)
-                }
+        bindSPF(settings_skip_ad, globalSPF, SpfConfig.GLOBAL_SPF_SKIP_AD) { enabled ->
+            if (enabled && globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE, false)) {
+                AutoSkipCloudData().updateConfig(context, true)
             }
         }
-
-        settings_skip_ad_precise.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked) {
+        bindSPF(settings_skip_ad_precise, globalSPF, SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE) { enabled ->
+            if (enabled && globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false)) {
                 AutoSkipCloudData().updateConfig(context, true)
             }
         }
@@ -63,11 +57,18 @@ class ActivityAutoClick : ActivityBase() {
         title = getString(R.string.menu_auto_click)
     }
 
-    private fun bindSPF(checkBox: CompoundButton, spf: SharedPreferences, prop: String, defValue: Boolean = false) {
+    private fun bindSPF(
+        checkBox: CompoundButton,
+        spf: SharedPreferences,
+        prop: String,
+        defValue: Boolean = false,
+        onChanged: (Boolean) -> Unit = {}
+    ) {
         checkBox.isChecked = spf.getBoolean(prop, defValue)
-        checkBox.setOnClickListener { view ->
-            spf.edit().putBoolean(prop, (view as CompoundButton).isChecked).apply()
+        checkBox.setOnCheckedChangeListener { _, checked ->
+            spf.edit().putBoolean(prop, checked).apply()
             EventBus.publish(EventType.SERVICE_UPDATE)
+            onChanged(checked)
         }
     }
 
@@ -86,6 +87,7 @@ class ActivityAutoClick : ActivityBase() {
             }
 
             myHandler.post {
+                if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return@post
                 processBarDialog.hideDialog()
 
                 DialogAppChooser(

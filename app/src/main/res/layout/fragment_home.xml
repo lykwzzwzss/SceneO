@@ -4,22 +4,30 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:paddingHorizontal="8dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp">
 
     <com.omarea.common.ui.OverScrollView
         android:id="@+id/home_root"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/home_mainview"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="vertical">
 
+            <LinearLayout
+                android:id="@+id/home_resource_cards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
             <LinearLayout
                 android:id="@+id/home_memory"
                 android:layout_width="match_parent"
@@ -103,7 +111,6 @@
                         android:layout_height="wrap_content">
                         <com.omarea.ui.RamBarView
                             android:layout_toStartOf="@+id/home_memory_compact"
-                            android:alpha="0.4"
                             android:id="@+id/home_swapstat"
                             android:layout_width="match_parent"
                             android:layout_height="8dp" />
@@ -178,6 +185,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/home_gpu_card"
                 android:background="@drawable/krscript_item_ripple_inactive"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -245,7 +253,9 @@
                         android:layout_height="wrap_content" />
                 </LinearLayout>
             </LinearLayout>
+            </LinearLayout>
             <LinearLayout
+                android:id="@+id/home_cpu_section"
                 android:background="@drawable/krscript_item_ripple_inactive"
                 android:layout_margin="4dp"
                 android:layout_width="match_parent"
@@ -254,20 +264,20 @@
                 android:padding="4dp">
 
                 <LinearLayout
+                    android:id="@+id/home_cpu_summary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="10dp">
-                    <ListView
+                    <com.omarea.ui.HomeProcessListView
                         android:id="@+id/home_process_list"
-                        android:listSelector="@null"
+                        android:listSelector="@android:color/transparent"
                         android:layout_width="0dp"
                         android:layout_weight="1"
-                        android:layout_height="match_parent"
+                        android:layout_height="120dp"
                         android:divider="@null"
-                        android:fastScrollAlwaysVisible="false"
-                        android:fastScrollEnabled="false" />
+                        android:scrollbars="none" />
 
                     <View
                         android:layout_width="1dp"
@@ -279,6 +289,7 @@
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
                         android:gravity="center_vertical"
                         android:orientation="vertical">
                         <FrameLayout
@@ -331,6 +342,7 @@
                     </RelativeLayout>
                 </LinearLayout>
                 <View
+                    android:id="@+id/home_cpu_divider"
                     android:layout_marginStart="@dimen/activity_horizontal_margin"
                     android:layout_marginEnd="@dimen/activity_horizontal_margin"
                     android:layout_marginBottom="8dp"
@@ -354,6 +366,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/home_footer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"

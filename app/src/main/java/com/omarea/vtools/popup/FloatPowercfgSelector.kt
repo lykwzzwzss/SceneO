@@ -170,17 +170,23 @@ class FloatPowercfgSelector(context: Context) {
 
         val switchMode = Runnable {
             updateUI.run()
-            modeSwitcher.executePowercfgMode(selectedMode, packageName)
-            if (dynamic) {
-                if (!packageName.equals(context.packageName)) {
-                    if (selectedMode == defaultMode) {
-                        powerCfgSPF.edit().remove(packageName).apply()
-                    } else {
-                        powerCfgSPF.edit().putString(packageName, selectedMode).apply()
-                    }
-                    reStartService(packageName, selectedMode)
+            val targetMode = selectedMode
+            val isDynamic = dynamic
+            if (isDynamic && !packageName.equals(context.packageName)) {
+                if (targetMode == defaultMode) {
+                    powerCfgSPF.edit().remove(packageName).apply()
+                } else {
+                    powerCfgSPF.edit().putString(packageName, targetMode).apply()
                 }
-                EventBus.publish(EventType.SCENE_MODE_ACTION)
+            }
+            GlobalScope.launch(Dispatchers.IO) {
+                modeSwitcher.executePowercfgMode(targetMode, packageName)
+                if (isDynamic) {
+                    if (!packageName.equals(context.packageName)) {
+                        reStartService(packageName, targetMode)
+                    }
+                    EventBus.publish(EventType.SCENE_MODE_ACTION)
+                }
             }
         }
 
@@ -209,48 +215,50 @@ class FloatPowercfgSelector(context: Context) {
         }
         btn_ignore.visibility = if (dynamic) View.VISIBLE else View.GONE
 
-        // 震动反馈
-        val hapticFeedback = Runnable {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                GlobalScope.launch(Dispatchers.IO) {
-                    try {
-                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    } catch (ex: Exception) {}
-                }
+        // 震动与轻触缩放反馈（直接在UI线程触发，避免后台延迟）
+        val hapticFeedback: (View) -> Unit = { target ->
+            target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                target.animate().cancel()
+                target.scaleX = 0.96f
+                target.scaleY = 0.96f
+                target.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
             }
         }
 
+        setupRefreshRateSlider(view, context)
+
         if (modeConfigCompleted) {
             btn_powersave.setOnClickListener {
-                hapticFeedback.run()
+                hapticFeedback(it)
                 selectedMode = ModeSwitcher.POWERSAVE
                 switchMode.run()
             }
             btn_defaultmode.setOnClickListener {
-                hapticFeedback.run()
+                hapticFeedback(it)
                 selectedMode = ModeSwitcher.BALANCE
                 switchMode.run()
             }
             btn_gamemode.setOnClickListener {
-                hapticFeedback.run()
+                hapticFeedback(it)
                 selectedMode = ModeSwitcher.PERFORMANCE
                 switchMode.run()
             }
             btn_fastmode.setOnClickListener {
-                hapticFeedback.run()
+                hapticFeedback(it)
                 selectedMode = ModeSwitcher.FAST
                 switchMode.run()
             }
             btn_ignore.setOnClickListener {
-                hapticFeedback.run()
+                hapticFeedback(it)
                 if (dynamic) {
                     if (selectedMode != ModeSwitcher.IGONED) {
                         selectedMode = ModeSwitcher.IGONED
                         switchMode.run()
-                        Toast.makeText(context, "请返回桌面后重新打开当前活动应用，以便使配置生效~", Toast.LENGTH_LONG).show()
+                        com.omarea.common.ui.AppToast.show(context, "请返回桌面后重新打开当前活动应用，以便使配置生效~", Toast.LENGTH_LONG)
                     }
                 } else {
-                    Toast.makeText(context, "此选项只能在开启【动态响应】时，对单个应用设置~", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "此选项只能在开启【动态响应】时，对单个应用设置~", Toast.LENGTH_LONG)
                 }
             }
         }
@@ -275,7 +283,7 @@ class FloatPowercfgSelector(context: Context) {
                 if (isChecked) {
                     if (!NotificationListener().getPermission(context)) {
                         NotificationListener().setPermission(context)
-                        Toast.makeText(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT).show()
+                        com.omarea.common.ui.AppToast.show(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
                         it.isChecked = false
                         return@setOnClickListener
                     }
@@ -402,6 +410,58 @@ class FloatPowercfgSelector(context: Context) {
                 }
             }
         }
+    }
+
+    private fun setupRefreshRateSlider(view: View, context: Context) {
+        val slider = view.findViewById<com.omarea.ui.TickSlider?>(R.id.fw_rr_slider) ?: return
+        val rates = ArrayList<Int>()
+        var currentHz = 60
+        try {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val display = wm?.defaultDisplay
+            if (display != null) {
+                val activeMode = display.mode
+                val activeW = activeMode.physicalWidth
+                val activeH = activeMode.physicalHeight
+                currentHz = Math.round(display.refreshRate)
+                val uniq = LinkedHashSet<Int>()
+                for (m in display.supportedModes) {
+                    if (m.physicalWidth == activeW && m.physicalHeight == activeH) {
+                        val hz = Math.round(m.refreshRate)
+                        if (hz >= 30) uniq.add(hz)
+                    }
+                }
+                rates.addAll(uniq.sorted())
+            }
+        } catch (_: Throwable) {
+        }
+        if (rates.size < 2) {
+            rates.clear()
+            rates.addAll(listOf(60, 90, 120))
+        }
+        val labels = rates.map { it.toString() }
+        var bestIdx = 0
+        var bestDiff = Int.MAX_VALUE
+        for (i in rates.indices) {
+            val diff = Math.abs(rates[i] - currentHz)
+            if (diff < bestDiff) {
+                bestDiff = diff
+                bestIdx = i
+            }
+        }
+        slider.setOptions(labels)
+        slider.setSelectedIndex(bestIdx, animate = false)
+        slider.setOnSelectListener(object : com.omarea.ui.TickSlider.OnSelectListener {
+            override fun onSelect(index: Int) {
+                if (index !in rates.indices) return
+                val targetHz = rates[index]
+                GlobalScope.launch(Dispatchers.IO) {
+                    com.omarea.common.shell.KeepShellPublic.doCmdSync(
+                        "settings put system min_refresh_rate $targetHz\nsettings put system peak_refresh_rate $targetHz"
+                    )
+                }
+            }
+        })
     }
 
     private fun notifyAppConfigChanged(app: String) {

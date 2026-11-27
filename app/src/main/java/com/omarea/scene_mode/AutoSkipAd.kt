@@ -3,237 +3,148 @@ package com.omarea.scene_mode
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.graphics.Rect
-import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.omarea.Scene
 import com.omarea.store.AutoSkipConfigStore
 import com.omarea.store.SpfConfig
-import java.util.*
 
-/**
- * Created by Hello on 2020/09/10.
- */
-class AutoSkipAd(private val service: AccessibilityService) {
-    private val autoSkipConfigStore = AutoSkipConfigStore(service.applicationContext)
-    private var displayWidth: Int = 0
-    private var displayHeight: Int = 0
-    private val blackListCustom = service.getSharedPreferences(SpfConfig.AUTO_SKIP_BLACKLIST, Context.MODE_PRIVATE)
-
-    companion object {
-        private var lastClickedNodeValue: AccessibilityNodeInfo? = null
-        private var lastClickedNode: AccessibilityNodeInfo?
-            get() {
-                return lastClickedNodeValue
-            }
-            set(value) {
-                lastClickedNodeValue = value
-                lastClickedNodeText = value?.text
-            }
-        private var lastClickedNodeText: CharSequence? = null
-        private var lastClickedApp: String? = null
-        private var lastActivity: String? = null
+internal class AutoSkipAd(private val service: AccessibilityService) : AutoClickBase() {
+    private class Target(val pkg: String, val windowId: Int, val activity: String, val openedAt: Long) {
+        var clicked = false
+        var gesturePending = false
     }
 
-    private val autoClickBase = AutoClickBase()
+    private val prefs = service.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+    private val blacklist = service.getSharedPreferences(SpfConfig.AUTO_SKIP_BLACKLIST, Context.MODE_PRIVATE)
+    private val excludedPackages = setOf(
+        "android", "com.android.systemui", "com.miui.home", "com.tencent.mobileqq",
+        "com.tencent.mm", "com.omarea.vtools", "com.omarea.gesture", "com.android.settings"
+    )
+    private val handler = Handler(Looper.getMainLooper())
+    private var target: Target? = null
+    private var width = 0
+    private var height = 0
+    private var scheduled = false
+    private val scan = Runnable {
+        scheduled = false
+        target?.let { scanWindow(it) }
+    }
+    private val skipLabel = Regex("^(?:[0-9]+\\s*[sS秒]?\\s*)?(?:点击)?跳过(?:广告)?(?:\\s*[0-9]+\\s*[sS秒]?)?$")
 
-    private val blackList = arrayListOf("android", "com.android.systemui", "com.miui.home", "com.tencent.mobileqq", "com.tencent.mm", "com.omarea.vtools", "com.omarea.gesture", "com.android.settings")
-
-    private fun preciseSkip(root: AccessibilityNodeInfo): Boolean {
-        autoSkipConfigStore.getSkipViewId(lastActivity)?.run {
-            val id = this
-            root.findAccessibilityNodeInfosByViewId(id)?.run {
-                for (i in indices) {
-                    val node = get(i)
-                    if (!(lastClickedNode == node)) {
-                        lastClickedNode = node
-                        lastClickedApp = root.packageName?.toString()
-                        autoClickBase.clickNode(node) || autoClickBase.tryTouchNodeRect(node, service)
-                        Scene.toast("Scene自动点了(${id})", Toast.LENGTH_SHORT)
-                    }
-                }
-                return true
-            }
-        }
-        return false
+    fun reset() {
+        handler.removeCallbacks(scan)
+        scheduled = false
+        target = null
     }
 
-    // 根据元素位置判断是否要当做广告跳过按钮点击
-    // 一般来说，广告跳过按钮都在屏幕四角区域
-    // 因此过滤掉非四角区域的按钮有助于降低误点率
-    private fun pointFilter(rect: Rect): Boolean {
-        val top = rect.top.toFloat()
-        val bottom = displayHeight - rect.bottom.toFloat()
-        val left = rect.left.toFloat()
-        val right = displayWidth - rect.right.toFloat()
-        val minSide = if (displayHeight > displayWidth) displayWidth else displayHeight
-        val xMax = minSide * 0.3f
-        val yMax = minSide * 0.28f
-        if (top > yMax && bottom > yMax) {
-            Log.d("@Scene", "Y Filter ${top} ${bottom} ${yMax}")
-            return false
-        }
-        if (left > xMax && right > xMax) {
-            Log.d("@Scene", "X Filter ${left} ${right} ${xMax}")
-            return false
-        }
-        // Log.d("@Scene", "Y Filter ${top} ${bottom} ${yMax}")
-        // Log.d("@Scene", "X Filter ${left} ${right} ${xMax}")
-        return true
-    }
-
-    // 文字匹配正则
-    private val textRegx1 = Regex("^[0-9]+[\\ss]*跳过[广告]*\$")
-    private val textRegx2 = Regex("^[点击]*跳过[广告]*[\\ss]{0,}[0-9]+\$")
-
-    // 如果自动点击成功，记录时间的eventTime（目的在于 同一时间发生的事件，不要重复执行多次点击）
-    private var lastCompletedEventTime = 0L
-    fun skipAd(event: AccessibilityEvent, precise: Boolean, displayWidth: Int, displayHeight: Int) {
-        this.displayWidth = displayWidth
-        this.displayHeight = displayHeight
-        val packageName = event.packageName?.toString()
-        if (packageName == null || this.blackList.contains(packageName) || blackListCustom.contains(packageName)) {
+    fun onEvent(event: AccessibilityEvent, displayWidth: Int, displayHeight: Int, ignored: Boolean) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            if (target?.windowId == event.windowId &&
+                event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) reset()
             return
         }
 
-        val source = event.source ?: return
-
-        val t = event.eventTime
-        if (!(lastCompletedEventTime != t && t > lastCompletedEventTime)) {
-            return
-        }
-
+        val pkg = event.packageName?.toString()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastActivity = event.className?.toString()
-        }
-        if (precise && preciseSkip(source)) {
+            val activity = event.className?.toString()
+            val previous = target
+            if (previous == null || previous.pkg != pkg || previous.windowId != event.windowId ||
+                (activity != null && activity != previous.activity && belongsToActivity(pkg, activity))) {
+                reset()
+                if (ignored || pkg == null || activity == null || event.windowId < 0 ||
+                    !belongsToActivity(pkg, activity) || isExcluded(pkg)) return
+                target = Target(pkg, event.windowId, activity, event.eventTime)
+            }
+        } else if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             return
         }
+        val current = target ?: return
+        if (ignored || current.pkg != pkg || current.windowId != event.windowId ||
+            current.clicked || current.gesturePending || scheduled ||
+            SystemClock.uptimeMillis() - current.openedAt > 3000) return
+        width = displayWidth
+        height = displayHeight
+        scheduled = handler.postDelayed(scan, 80)
+    }
 
+    private fun belongsToActivity(pkg: String?, activity: String): Boolean =
+        pkg != null && activity.startsWith("$pkg.")
+
+    private fun isExcluded(pkg: String): Boolean =
+        pkg in excludedPackages || blacklist.getBoolean(pkg, false)
+
+    private fun scanWindow(current: Target) {
+        if (!prefs.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false) || isExcluded(current.pkg) ||
+            current.clicked || current.gesturePending ||
+            SystemClock.uptimeMillis() - current.openedAt > 3000) return
+        val root = service.rootInActiveWindow ?: return
+        if (root.windowId != current.windowId || root.packageName?.toString() != current.pkg) return
         try {
-            source.findAccessibilityNodeInfosByText("跳过")?.run {
-                var node: AccessibilityNodeInfo
-                for (i in indices) {
-                    node = get(i)
-                    val className = node.className.toString().toLowerCase(Locale.getDefault())
-                    if (
-                            className == "android.widget.textview" || className.toLowerCase(Locale.getDefault()).contains("button")
-                    ) {
-                        val text = node.text.trim().replace(Regex("[\nsS秒]", RegexOption.MULTILINE), "").toString()
-                        if (
-                                text == "跳过" || text == "跳过广告" ||
-                                textRegx1.matches(text) ||
-                                textRegx2.matches(text)
-                        ) {
-                            if (!(lastClickedApp == packageName && (lastClickedNode == node && lastClickedNodeText == node.text))) {
-                                val viewId = node.viewIdResourceName
-                                val p = Rect()
-                                node.getBoundsInScreen(p)
-                                val splash = lastActivity?.toLowerCase(Locale.getDefault())?.contains("splash") == true
-                                if (splash || pointFilter(p)) {
-                                    // 尝试点子节点
-                                    if (autoClickBase.clickNode(node)) {
-                                        Log.d("@Scene", "SkipAD √ $packageName ${p} id: ${viewId}, text:" + node.text)
-                                        Scene.toast("Scene自动点了(${text})", Toast.LENGTH_SHORT)
-                                        return
-                                    }
-
-                                    // 尝试点父节点
-                                    val pp = Rect()
-                                    val wrapNode = node.parent
-                                    if (wrapNode != null) {
-                                        wrapNode.getBoundsInScreen(pp)
-                                        if ((splash || pointFilter(pp)) && autoClickBase.clickNode(wrapNode)) {
-                                            Log.d("@Scene", "SkipAD √ $packageName ${p} id: ${wrapNode.viewIdResourceName}, text:" + node.text)
-                                            lastClickedApp = packageName.toString()
-                                            lastClickedNode = node
-                                            lastCompletedEventTime = t
-                                            Scene.toast("Scene自动点了(${text})", Toast.LENGTH_SHORT)
-                                            return
-                                        }
-                                    }
-
-                                    // 尝试触摸子节点
-                                    if (autoClickBase.tryTouchNodeRect(node, service)) {
-                                        lastClickedApp = packageName.toString()
-                                        lastClickedNode = node
-                                        lastCompletedEventTime = t
-                                        Scene.toast("Scene尝试触摸了(${text})", Toast.LENGTH_SHORT)
-                                        return
-                                    }
-                                } else {
-                                    /*
-                                    // 去掉了跳过广告确认弹窗 因为目前此逻辑并不可靠
-                                    val clickableNode = if (autoClickBase.nodeClickable(node)) {
-                                        node
-                                    } else {
-                                        val wrapNode = node.parent
-                                        if (autoClickBase.nodeClickable(wrapNode)) {
-                                            wrapNode
-                                        } else {
-                                            null
-                                        }
-                                    }
-                                    if (clickableNode != null) {
-                                        FloatAdSkipConfirm(service).showConfirm(packageName, p) {
-                                            autoClickBase.clickNode(clickableNode)
-                                        }
-                                        Log.d("@Scene", "SkipAD SKip -> $packageName, ${source.className} ${p} id: ${viewId}, text:" + node.text)
-                                    }
-                                    */
-                                }
-                                return
-                            }
-                        } else {
-                            Log.d("@Scene", "SkipAD -> $className；" + node.text)
-                        }
-                    } else {
-                        Log.d("@Scene", "SkipAD -> $className；" + node.text)
-                    }
+            if (prefs.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE, false)) {
+                val id = AutoSkipConfigStore.getCachedViewId(current.activity)
+                if (id != null && id.startsWith("${current.pkg}:id/")) {
+                    val node = root.findAccessibilityNodeInfosByViewId(id)?.singleOrNull()
+                    if (node != null && clickCandidate(current, node, allowGesture = false)) return
                 }
             }
-
-
-            /*
-            var autoClickKeyWords: ArrayList<String> = object : ArrayList<String>() {
-                init {
-                    add("暂不升级")
-                    add("忽略此版本")
-                }
+            val matches = root.findAccessibilityNodeInfosByText("跳过") ?: return
+            for (node in matches) {
+                val label = node.text?.toString()?.trim() ?: continue
+                if (!skipLabel.matches(label) || !validNode(current, node) || !isInCorner(node)) continue
+                val className = node.className?.toString().orEmpty()
+                if (className != "android.widget.TextView" && !className.endsWith("Button")) continue
+                if (clickCandidate(current, node, allowGesture = false)) return
+                val parent = node.parent
+                if (parent != null && isInCorner(parent) &&
+                    clickCandidate(current, parent, allowGesture = false)) return
+                if (clickCandidate(current, node, allowGesture = true)) return
             }
-            for (ki in autoClickKeyWords.indices) {
-                val nextNodes = source.findAccessibilityNodeInfosByText(autoClickKeyWords[ki])
-                val keyword = autoClickKeyWords[ki]
-                if (nextNodes != null && nextNodes.isNotEmpty()) {
-                    var node: AccessibilityNodeInfo
-                    for (i in nextNodes.indices) {
-                        node = nextNodes[i]
-                        val className = node.className.toString().toLowerCase(Locale.getDefault())
-                        if (
-                                className == "android.widget.textview" ||
-                                className.toLowerCase(Locale.getDefault()).contains("button")
-                        ) {
-                            val text = node.text.trim().toString()
-                            if (text == keyword) {
-                                if (!(lastClickedApp == packageName && lastClickedNode == node)) {
-                                    autoClickBase.touchOrClickNode(node, service)
-                                    lastClickedApp = packageName.toString()
-                                    lastClickedNode = node
-                                    lastCompletedEventTime = t
-
-                                    Scene.toast("Scene自动点了(${text})", Toast.LENGTH_SHORT)
-                                }
-                            }
-
-                        }
-                    }
-                    break
-                }
-            }
-            */
-        } catch (ex: java.lang.Exception) {
-            Log.e("@Scene", "SkipAD Error -> ${ex.message}")
+        } catch (ex: RuntimeException) {
+            android.util.Log.w("SceneAutoSkip", "Unable to inspect the current window", ex)
         }
+    }
+
+    private fun validNode(current: Target, node: AccessibilityNodeInfo): Boolean =
+        node.windowId == current.windowId && node.packageName?.toString() == current.pkg &&
+            node.isEnabled && node.isVisibleToUser && !node.isEditable
+
+    private fun isInCorner(node: AccessibilityNodeInfo): Boolean {
+        val r = Rect().also { node.getBoundsInScreen(it) }
+        if (r.isEmpty || !Rect(0, 0, width, height).contains(r)) return false
+        val side = minOf(width, height)
+        return minOf(r.top, height - r.bottom) <= side * 0.28f &&
+            minOf(r.left, width - r.right) <= side * 0.30f &&
+            r.width() <= side * 0.40f && r.height() <= side * 0.20f
+    }
+
+    private fun clickCandidate(current: Target, node: AccessibilityNodeInfo, allowGesture: Boolean): Boolean {
+        if (!validNode(current, node)) return false
+        if (!allowGesture) {
+            if (!clickNode(node)) return false
+            markClicked(current)
+            return true
+        }
+        current.gesturePending = true
+        val sent = try {
+            tryTouchNodeRect(node, service, width, height) { success ->
+                current.gesturePending = false
+                if (success && target === current) markClicked(current)
+            }
+        } catch (ex: RuntimeException) {
+            current.gesturePending = false
+            throw ex
+        }
+        if (!sent) current.gesturePending = false
+        return sent
+    }
+
+    private fun markClicked(current: Target) {
+        current.clicked = true
+        Scene.toast("Scene 已点击跳过", Toast.LENGTH_SHORT)
     }
 }

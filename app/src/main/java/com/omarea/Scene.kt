@@ -118,26 +118,15 @@ class Scene : Application() {
         }
 
         public fun toast(message: String, time: Int) {
-            handler.post {
-                if (!showOverlayToast(message, time)) {
-                    lastToast?.cancel()
-                    lastToast = Toast.makeText(context, message, time).apply { show() }
-                }
-            }
+            com.omarea.common.ui.AppToast.show(context, message, time)
         }
 
         public fun toast(message: String) {
-            toast(message, Toast.LENGTH_SHORT)
+            com.omarea.common.ui.AppToast.show(context, message, Toast.LENGTH_SHORT)
         }
 
         public fun toast(message: Int, time: Int) {
-            handler.post {
-                val msg = context.getString(message)
-                if (!showOverlayToast(msg, time)) {
-                    lastToast?.cancel()
-                    lastToast = Toast.makeText(context, message, time).apply { show() }
-                }
-            }
+            com.omarea.common.ui.AppToast.show(context, message, time)
         }
 
         public fun post(runnable: Runnable) {
@@ -177,24 +166,7 @@ class Scene : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) {
-                currentActivityRef = WeakReference(activity)
-            }
-
-            override fun onActivityPaused(activity: Activity) {
-                if (currentActivityRef?.get() === activity) {
-                    removeOverlayToastNow()
-                    currentActivityRef = null
-                }
-            }
-
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityStopped(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
-        })
+        com.omarea.common.ui.AppToast.init(this)
     }
 
     override fun attachBaseContext(base: Context?) {

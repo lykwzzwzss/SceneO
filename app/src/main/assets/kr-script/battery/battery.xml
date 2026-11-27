@@ -4,23 +4,22 @@
     <group>
         <action confirm="true">
             <title>清理电池优化白名单</title>
-            <desc>适用于Android M+，清理Doze模式白名单应用（某些系统喜欢把一些应用自动添加到白名单，导致这些应用无法被休眠！）</desc>
+            <desc>清理Doze模式白名单应用（某些系统喜欢把一些应用自动添加到白名单，导致这些应用无法被休眠！）</desc>
             <set>run doze_clear.sh</set>
         </action>
 
         <page
             id="HighPowerApplicationsActivity"
-            activity="com.android.settings/.Settings$HighPowerApplicationsActivity">
+            activity="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS">
             <title>电池优化</title>
             <desc>进入系统的电池优化设置界面</desc>
         </page>
     </group>
 
     <group>
-        <action confirm="true">
-            <title>清空耗电记录</title>
-            <desc>清空应用耗电记录和电池曲线数据，并不是还原电池寿命！</desc>
-            <set>run history_clear.sh</set>
-        </action>
+        <page activity="com.omarea.vtools/.activities.ActivityPowerUtilization">
+            <title>Scene 耗电记录</title>
+            <desc>查看耗电曲线和息屏统计，可在页面菜单清空记录</desc>
+        </page>
     </group>
 </root>

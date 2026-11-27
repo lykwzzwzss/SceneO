@@ -2,18 +2,33 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_process_mini_item"
     android:orientation="horizontal"
     android:paddingLeft="8dp"
     android:paddingTop="2dp"
     android:paddingEnd="8dp"
     android:paddingBottom="2dp">
 
-    <ImageView
-        android:id="@+id/ProcessIcon"
+    <FrameLayout
         android:layout_width="20dp"
         android:layout_height="20dp"
-        android:layout_gravity="center"
-        android:src="@drawable/process_linux" />
+        android:layout_gravity="center">
+
+        <View
+            android:id="@+id/ProcessIconBg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.12"
+            android:background="@drawable/bg_icon_badge_accent"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/ProcessIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerInside"
+            android:src="@drawable/process_linux" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/center"

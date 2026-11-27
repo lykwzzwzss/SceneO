@@ -12,7 +12,6 @@ fi
 # freeze_apps=""
 source $2
 
-
 if [[ "$delay" != "" ]]; then
   uuid=`date "+%Y%m%d%H%M%S"`
   setprop vtools.freeze_delay "$uuid"
@@ -25,6 +24,10 @@ if [[ "$delay" != "" ]]; then
   fi
 fi
 
+uid=$(am get-current-user 2>/dev/null)
+if [[ -z "$uid" ]]; then
+  uid=0
+fi
 
 for app in $freeze_apps; do
   if [[ "$app" == "com.android.vending" ]]; then
@@ -35,10 +38,9 @@ for app in $freeze_apps; do
     pm disable com.google.android.play.games 2> /dev/null
     pm disable com.google.android.syncadapters.contacts 2> /dev/null
   elif [[ "$mode" == "suspend" ]]; then
-    pm suspend ${app} 2> /dev/null
-    am force-stop ${app} 2> /dev/null
-    am kill current ${app} 2> /dev/null
+    pm suspend --user "$uid" "${app}" 2> /dev/null
+    am force-stop --user "$uid" "${app}" 2> /dev/null || am kill --user "$uid" "${app}" 2> /dev/null
   else
-    pm disable ${app} 2> /dev/null
+    pm disable-user --user "$uid" "${app}" 2> /dev/null || pm disable --user "$uid" "${app}" 2> /dev/null
   fi
 done

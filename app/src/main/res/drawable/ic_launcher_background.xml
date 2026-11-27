@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 明亮清透的 Scene 矢车菊蓝渐变底色 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="108"
+                android:endY="108"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#FF6AA9FF" android:offset="0.0" />
+                <item android:color="#FF4F90F7" android:offset="0.52" />
+                <item android:color="#FF3B7BE8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 顶部工具箱翻盖（轻盈浅暗蓝层次） -->
+    <path
+        android:fillColor="#1C1A4FA8"
+        android:pathData="M24,0 L84,0 L84,36 C84,41.5 79.5,46 74,46 L34,46 C28.5,46 24,41.5 24,36 Z" />
+
+    <!-- 中部工具箱扣带横条 -->
+    <path
+        android:fillColor="#261A4FA8"
+        android:pathData="M0,45 L108,45 L108,52 L0,52 Z" />
+</vector>

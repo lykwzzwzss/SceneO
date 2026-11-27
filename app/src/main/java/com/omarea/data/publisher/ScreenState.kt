@@ -26,8 +26,12 @@ class ScreenState(private var context: Context) : BroadcastReceiver() {
 
         when (p1.action) {
             Intent.ACTION_SCREEN_OFF -> {
+                com.omarea.library.device.ScreenOffBattery.onBroadcast(p0, p1.action)
                 lastChange = System.currentTimeMillis()
                 EventBus.publish(EventType.SCREEN_OFF)
+            }
+            Intent.ACTION_POWER_CONNECTED -> {
+                com.omarea.library.device.ScreenOffBattery.onBroadcast(p0, p1.action)
             }
             Intent.ACTION_USER_PRESENT -> {
                 lastChange = System.currentTimeMillis()
@@ -35,6 +39,9 @@ class ScreenState(private var context: Context) : BroadcastReceiver() {
             }
             Intent.ACTION_USER_UNLOCKED,
             Intent.ACTION_SCREEN_ON -> {
+                if (p1.action == Intent.ACTION_SCREEN_ON) {
+                    com.omarea.library.device.ScreenOffBattery.onBroadcast(p0, p1.action)
+                }
                 val ms = System.currentTimeMillis()
                 lastChange = System.currentTimeMillis()
                 try {
@@ -65,6 +72,7 @@ class ScreenState(private var context: Context) : BroadcastReceiver() {
         }
         c.registerReceiver(this, IntentFilter(Intent.ACTION_SCREEN_ON))
         c.registerReceiver(this, IntentFilter(Intent.ACTION_USER_PRESENT))
+        c.registerReceiver(this, IntentFilter(Intent.ACTION_POWER_CONNECTED))
 
         return this;
     }

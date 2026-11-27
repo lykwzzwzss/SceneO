@@ -48,12 +48,12 @@ class ActivityMagisk : ActivityBase() {
                         "安装Scene提供的Systemless附加模块（支持 Magisk / KernelSU），从而在不修改系统分区的情况下更改属性与启动脚本~",
                         {
                             MagiskExtend.magiskModuleInstall(context)
-                            Toast.makeText(context, "附加模块已安装，重启后生效~", Toast.LENGTH_LONG).show()
+                            com.omarea.common.ui.AppToast.show(context, "附加模块已安装，重启后生效~", Toast.LENGTH_LONG)
                             this@ActivityMagisk.recreate()
                         })
             }
         } else {
-            Toast.makeText(context, "您的设备未安装 Magisk 或 KernelSU 框架，不能使用本功能~", Toast.LENGTH_LONG).show()
+            com.omarea.common.ui.AppToast.show(context, "您的设备未安装 Magisk 或 KernelSU 框架，不能使用本功能~", Toast.LENGTH_LONG)
             return
         }
 
@@ -74,13 +74,13 @@ class ActivityMagisk : ActivityBase() {
                 val file = FileWrite.getPrivateFilePath(context, "magisk_system.prop")
                 if (MagiskExtend.updateProps(file)) {
                     magisk_props.setText(MagiskExtend.getProps())
-                    Toast.makeText(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG)
                     File(file).delete()
                 } else {
-                    Toast.makeText(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG)
                 }
             } else {
-                Toast.makeText(context, "保存失败!_*", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "保存失败!_*", Toast.LENGTH_LONG)
             }
         }
 
@@ -94,13 +94,13 @@ class ActivityMagisk : ActivityBase() {
                 val file = FileWrite.getPrivateFilePath(context, "magisk_post-fs-data.sh")
                 if (MagiskExtend.updateFsPostDataSH(file)) {
                     magisk_beforestart.setText(MagiskExtend.getFsPostDataSH())
-                    Toast.makeText(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG)
                     File(file).delete()
                 } else {
-                    Toast.makeText(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG)
                 }
             } else {
-                Toast.makeText(context, "保存失败!_*", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "保存失败!_*", Toast.LENGTH_LONG)
             }
         }
 
@@ -114,13 +114,13 @@ class ActivityMagisk : ActivityBase() {
                 val file = FileWrite.getPrivateFilePath(context, "magisk_service.sh")
                 if (MagiskExtend.updateServiceSH(file)) {
                     magisk_afterstart.setText(MagiskExtend.getServiceSH())
-                    Toast.makeText(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "已保存更改，重启后生效 ^_~ ", Toast.LENGTH_LONG)
                     File(file).delete()
                 } else {
-                    Toast.makeText(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG).show()
+                    com.omarea.common.ui.AppToast.show(context, "Magisk镜像空间不足，操作失败！~", Toast.LENGTH_LONG)
                 }
             } else {
-                Toast.makeText(context, "保存失败!_*", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "保存失败!_*", Toast.LENGTH_LONG)
             }
         }
         adapterFileSelector = AdapterRootFileSelector(RootFileInfo(MagiskExtend.MAGISK_PATH + "system"), {

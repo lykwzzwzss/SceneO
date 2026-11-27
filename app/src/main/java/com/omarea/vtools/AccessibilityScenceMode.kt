@@ -23,6 +23,7 @@ import com.omarea.library.calculator.Flags
 import com.omarea.scene_mode.AppSwitchHandler
 import com.omarea.scene_mode.AutoClickInstall
 import com.omarea.scene_mode.AutoSkipAd
+import com.omarea.store.AutoSkipConfigStore
 import com.omarea.store.SpfConfig
 import com.omarea.utils.AutoSkipCloudData
 import com.omarea.vtools.popup.FloatLogView
@@ -66,6 +67,12 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     }
 
     private var floatLogView: FloatLogView? = null
+    private val autoClickInstall = AutoClickInstall()
+    private var autoSkipAd: AutoSkipAd? = null
+    private val autoSkipExcludedPackages = setOf(
+        "com.omarea.filter", "com.miui.securitycenter", "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller"
+    )
 
     internal var appSwitchHandler: AppSwitchHandler? = null
 
@@ -82,6 +89,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         onScreenConfigurationChanged(newConfig)
+        autoClickInstall.reset()
+        autoSkipAd?.reset()
     }
 
     private fun getIsLandscape(): Boolean {
@@ -123,7 +132,11 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
 
         info.notificationTimeout = 0
 
-        if (spf.getBoolean(SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false) || spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false)) {
+        val autoInstall = spf.getBoolean(SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false)
+        val skipAd = spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false)
+        if (!autoInstall) autoClickInstall.reset()
+        if (!skipAd) autoSkipAd?.reset()
+        if (autoInstall || skipAd) {
             info.eventTypes = Flags(info.eventTypes).addFlag(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             if (spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false)) {
                 // 仅用于调试时捕获广告按钮，发布时硬移除此flag
@@ -149,7 +162,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     }
 
     override fun eventFilter(eventType: EventType): Boolean {
-        return eventType == EventType.SERVICE_DEBUG || eventType == EventType.SERVICE_UPDATE || eventType == EventType.SCREEN_ON || eventType == EventType.STATE_RESUME
+        return eventType == EventType.SERVICE_DEBUG || eventType == EventType.SERVICE_UPDATE ||
+            eventType == EventType.SCREEN_ON || eventType == EventType.SCREEN_OFF || eventType == EventType.STATE_RESUME
     }
 
     override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
@@ -161,6 +175,9 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             if (!serviceIsConnected) {
                 Scene.toast("辅助服务已失效，请重新激活辅助服务！")
             }
+        } else if (eventType == EventType.SCREEN_OFF) {
+            autoClickInstall.reset()
+            autoSkipAd?.reset()
         } else if (eventType == EventType.STATE_RESUME) {
             modernModeEvent(null)
         } else if (eventType == EventType.SERVICE_UPDATE) {
@@ -209,10 +226,16 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
                 skipAdIgnoredApps.addAll(LauncherApps(applicationContext).launcherApps)
                 skipAdIgnoredApps.addAll(inputMethods)
             }
+            try {
+                AutoSkipConfigStore(applicationContext).use { it.loadRules() }
+            } catch (ex: RuntimeException) {
+                android.util.Log.w("SceneAutoSkip", "Unable to load cached rules", ex)
+            }
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (!serviceIsConnected) return
         /* // 开发过程中用于分析界面点击（捕获广告按钮）
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
             val viewId = event.source?.viewIdResourceName // 有些跳过按钮不是文字来的 // if (event.text?.contains("跳过") == true) event.source?.viewIdResourceName else null
@@ -238,6 +261,21 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         */
 
         val packageName = event.packageName
+        val pkg = packageName?.toString()
+        if (spf.getBoolean(SpfConfig.GLOBAL_SPF_AUTO_INSTALL, false)) {
+            try {
+                autoClickInstall.handle(this, event)
+            } catch (ex: RuntimeException) {
+                android.util.Log.w("SceneAutoClick", "Unable to inspect the installer window", ex)
+            }
+        }
+        if (spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false)) {
+            val ignored = pkg == null || pkg.contains("packageinstaller") ||
+                pkg in autoSkipExcludedPackages ||
+                synchronized(skipAdIgnoredApps) { skipAdIgnoredApps.contains(pkg) }
+            val skipper = autoSkipAd ?: AutoSkipAd(this).also { autoSkipAd = it }
+            skipper.onEvent(event, displayWidth, displayHeight, ignored)
+        }
         if (packageName != null) {
             when {
                 packageName == "com.omarea.gesture" || packageName == "com.omarea.filter" -> {
@@ -252,24 +290,12 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
                 packageName.contains("packageinstaller") -> {
                     if (event.className == "com.android.packageinstaller.permission.ui.GrantPermissionsActivity") // MIUI权限控制器
                         return
-
-                    try {
-                        AutoClickInstall().packageinstallerAutoClick(this, event)
-                    } catch (ex: Exception) {
-                    }
                 }
                 packageName == "com.miui.securitycenter" -> {
-                    try {
-                        AutoClickInstall().miuiUsbInstallAutoClick(this, event)
-                    } catch (ex: Exception) {
-                    }
                     return
                 }
                 packageName == "com.android.permissioncontroller" -> { // 原生权限控制器
                     return
-                }
-                spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD, false) -> {
-                    trySkipAD(event)
                 }
             }
         }
@@ -281,31 +307,11 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         val t = event.eventTime
         if (lastOriginEventTime != t && t > lastOriginEventTime) {
             lastOriginEventTime = t
-            lastWindowChanged = System.currentTimeMillis()
             modernModeEvent(event)
         }
     }
 
-    private var lastWindowChanged = 0L
     private var lastOriginEventTime = 0L
-    private var autoSkipAd: AutoSkipAd? = null
-    private fun trySkipAD(event: AccessibilityEvent) {
-        // 只在窗口界面发生变化后的3秒内自动跳过广告，可以降低性能消耗，并降低误点几率
-        if (System.currentTimeMillis() - lastWindowChanged < 3000) {
-            if (autoSkipAd == null) {
-                autoSkipAd = AutoSkipAd(this)
-            }
-
-            val packageName = event.packageName
-            val ignored = synchronized(skipAdIgnoredApps) { skipAdIgnoredApps.contains(packageName) }
-            if (packageName == null || ignored || event.className == "android.widget.EditText") {
-                // Log.d("@Scene", "SkipAD -> ignore")
-                return
-            }
-
-            autoSkipAd?.skipAd(event, spf.getBoolean(SpfConfig.GLOBAL_SPF_SKIP_AD_PRECISE, false), displayWidth, displayHeight)
-        }
-    }
 
     private val blackTypeList = arrayListOf(
             AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
@@ -623,7 +629,7 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
                 EventBus.unsubscribe(this)
             }
             appSwitchHandler = null
-            Toast.makeText(applicationContext, "Scene - 辅助服务已关闭！", Toast.LENGTH_SHORT).show()
+            com.omarea.common.ui.AppToast.show(applicationContext, "Scene - 辅助服务已关闭！", Toast.LENGTH_SHORT)
             // disableSelf()
             stopSelf()
         }
@@ -633,6 +639,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
 
     override fun onUnbind(intent: Intent?): Boolean {
         serviceIsConnected = false
+        autoClickInstall.reset()
+        autoSkipAd?.reset()
         destroy()
         stopSelf()
         return super.onUnbind(intent)
@@ -642,6 +650,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     }
 
     override fun onDestroy() {
+        autoClickInstall.reset()
+        autoSkipAd?.reset()
         stopActivityPolling()
         this.destroy()
         super.onDestroy()

@@ -20,9 +20,11 @@ import com.omarea.store.BatteryHistoryStore
 import com.omarea.ui.power.AdapterBatteryStats
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogElectricityUnit
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.*
 import kotlin.math.abs
 
@@ -82,6 +84,8 @@ class ActivityPowerUtilization : ActivityBase() {
     override fun onResume() {
         super.onResume()
         title = getString(R.string.menu_power_utilization)
+        findViewById<android.widget.TextView?>(R.id.screen_off_summary)?.text =
+            com.omarea.library.device.ScreenOffBattery.formatSummary(this)
         updateUI()
     }
 
@@ -94,9 +98,21 @@ class ActivityPowerUtilization : ActivityBase() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_delete -> {
-                BatteryHistoryStore(context).clearData()
-                Toast.makeText(context, "统计记录已清理", Toast.LENGTH_SHORT).show()
-                updateUI()
+                com.omarea.data.customer.PowerUtilizationCurve.clearHistory(storage) { cleared ->
+                    runOnUiThread {
+                        if (cleared) com.omarea.library.device.ScreenOffBattery.clearHistory(applicationContext)
+                        if (!isDestroyed && !isFinishing) {
+                            com.omarea.common.ui.AppToast.show(
+                                context, if (cleared) "统计记录已清理" else "清理统计记录失败", Toast.LENGTH_SHORT
+                            )
+                            if (cleared) {
+                                findViewById<android.widget.TextView?>(R.id.screen_off_summary)?.text =
+                                    com.omarea.library.device.ScreenOffBattery.formatSummary(this)
+                                updateUI()
+                            }
+                        }
+                    }
+                }
             }
         }
         return super.onOptionsItemSelected(item)
@@ -105,22 +121,42 @@ class ActivityPowerUtilization : ActivityBase() {
     private var batteryUtils = BatteryUtils()
     private val handler = Handler(Looper.getMainLooper())
     private fun updateUI() {
-        val level = GlobalStatus.batteryCapacity
-        val temp = GlobalStatus.updateBatteryTemperature()
-        val kernelCapacity = batteryUtils.getKernelCapacity(level)
-        val batteryMAH = BatteryCapacity().getBatteryCapacity(this).toInt().toString() + "mAh" + "   "
-        val voltage = GlobalStatus.batteryVoltage
+        lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                val level = GlobalStatus.batteryCapacity
+                val temp = GlobalStatus.updateBatteryTemperature()
+                val kernelCapacity = batteryUtils.getKernelCapacity(level)
+                val batteryMAH = BatteryCapacity().getBatteryCapacity(this@ActivityPowerUtilization).toInt().toString() + "mAh" + "   "
+                val voltage = GlobalStatus.batteryVoltage
+                val data = storage.getAvgData()
+                val curve = storage.curve
+                val maxInput = abs(storage.getMaxIO(BatteryManager.BATTERY_STATUS_CHARGING))
+                val maxOutput = abs(storage.getMinIO(BatteryManager.BATTERY_STATUS_DISCHARGING))
+                val maxTemperature = abs(storage.getMaxTemperature())
+                Triple(
+                    listOf(level, temp, kernelCapacity, batteryMAH, voltage, curve),
+                    data,
+                    intArrayOf(maxInput, maxOutput, maxTemperature)
+                )
+            }
+            if (isDestroyed || isFinishing) return@launch
 
-        val data = storage.getAvgData()
-        val sampleTime = 6
+            val level = snapshot.first[0] as Int
+            val temp = snapshot.first[1]
+            val kernelCapacity = snapshot.first[2] as Float
+            val batteryMAH = snapshot.first[3] as String
+            val voltage = snapshot.first[4]
+            @Suppress("UNCHECKED_CAST")
+            val curve = snapshot.first[5] as List<com.omarea.model.PowerHistory>
+            val data = snapshot.second
+            val sampleTime = (com.omarea.data.customer.PowerUtilizationCurve.SAMPLING_INTERVAL / 1000).toInt()
 
-        handler.post {
             battery_stats.adapter = AdapterBatteryStats(context, (data.filter {
                 // 仅显示运行时间超过2分钟的应用数据，避免误差过大
                 (it.count * sampleTime) > 120
             }))
 
-            view_time.invalidate()
+            view_time.setSamples(curve)
 
             if (kernelCapacity > -1) {
                 val str = "$kernelCapacity%"
@@ -155,18 +191,15 @@ class ActivityPowerUtilization : ActivityBase() {
                 else -> getString(R.string.battery_status_unknown)
             })
             battery_voltage.text = "${voltage}v"
-            battery_temperature.text =  "$temp°C"
+            battery_temperature.text = "$temp°C"
             battery_size.text = batteryMAH
-        }
 
-        updateMaxState()
+            renderMaxState(snapshot.third[0], snapshot.third[1], snapshot.third[2])
+        }
     }
 
-    private fun updateMaxState() {
+    private fun renderMaxState(maxInput: Int, maxOutput: Int, maxTemperature: Int) {
         // 峰值设置
-        val maxInput = abs(storage.getMaxIO(BatteryManager.BATTERY_STATUS_CHARGING))
-        val maxOutput = abs(storage.getMinIO(BatteryManager.BATTERY_STATUS_DISCHARGING))
-        val maxTemperature = abs(storage.getMaxTemperature())
         var batteryInputMax = 10000
         var batteryOutputMax = 3000
         var batteryTemperatureMax = 60
@@ -181,20 +214,18 @@ class ActivityPowerUtilization : ActivityBase() {
             batteryTemperatureMax = maxTemperature
         }
 
-        handler.post {
-            try {
-                battery_max_output.setData(batteryOutputMax.toFloat(), batteryOutputMax - maxOutput.toFloat())
-                battery_max_output_text.text = maxOutput.toString() + " mA"
-                battery_max_intput.setData(batteryInputMax.toFloat(), batteryInputMax - maxInput.toFloat())
-                battery_max_intput_text.text = maxInput.toString() + " mA"
-                if (maxTemperature < 0) {
-                    battery_max_temperature.setData(batteryTemperatureMax.toFloat(), batteryTemperatureMax.toFloat())
-                } else {
-                    battery_max_temperature.setData(batteryTemperatureMax.toFloat(), batteryTemperatureMax - maxTemperature.toFloat())
-                }
-                battery_max_temperature_text.text = maxTemperature.toString() + "°C"
-            } catch (ex: Exception) {
+        try {
+            battery_max_output.setData(batteryOutputMax.toFloat(), batteryOutputMax - maxOutput.toFloat())
+            battery_max_output_text.text = maxOutput.toString() + " mA"
+            battery_max_intput.setData(batteryInputMax.toFloat(), batteryInputMax - maxInput.toFloat())
+            battery_max_intput_text.text = maxInput.toString() + " mA"
+            if (maxTemperature < 0) {
+                battery_max_temperature.setData(batteryTemperatureMax.toFloat(), batteryTemperatureMax.toFloat())
+            } else {
+                battery_max_temperature.setData(batteryTemperatureMax.toFloat(), batteryTemperatureMax - maxTemperature.toFloat())
             }
+            battery_max_temperature_text.text = maxTemperature.toString() + "°C"
+        } catch (ex: Exception) {
         }
     }
 }

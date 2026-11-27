@@ -101,29 +101,43 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
             return instance!!
         }
 
+        private fun currentUserId(): Int {
+            return android.os.Process.myUserHandle().hashCode()
+        }
+
+        private fun isValidPackageName(app: String): Boolean {
+            return app.matches(Regex("[A-Za-z0-9_.]+"))
+        }
+
         fun suspendApp(app: String) {
-            if (app.equals("com.android.vending")) {
-                GAppsUtilis().disable(KeepShellPublic.secondaryKeepShell);
+            if (!isValidPackageName(app)) return
+            if (app == "com.android.vending") {
+                GAppsUtilis().disable(KeepShellPublic.secondaryKeepShell)
             } else {
-                KeepShellPublic.doCmdSync("pm suspend ${app}\nam force-stop ${app} || am kill current ${app}")
+                val uid = currentUserId()
+                KeepShellPublic.doCmdSync("pm suspend --user $uid $app\nam force-stop --user $uid $app || am kill --user $uid $app")
             }
         }
 
         fun freezeApp(app: String) {
-            if (app.equals("com.android.vending")) {
-                GAppsUtilis().disable(KeepShellPublic.secondaryKeepShell);
+            if (!isValidPackageName(app)) return
+            if (app == "com.android.vending") {
+                GAppsUtilis().disable(KeepShellPublic.secondaryKeepShell)
             } else {
-                KeepShellPublic.doCmdSync("pm disable ${app}")
+                val uid = currentUserId()
+                KeepShellPublic.doCmdSync("pm disable-user --user $uid $app || pm disable --user $uid $app")
             }
         }
 
         fun unfreezeApp(app: String) {
+            if (!isValidPackageName(app)) return
             getCurrentInstance()?.setFreezeAppLeaveTime(app)
 
-            if (app.equals("com.android.vending")) {
-                GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell);
+            if (app == "com.android.vending") {
+                GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell)
             } else {
-                KeepShellPublic.doCmdSync("pm unsuspend ${app}\npm enable ${app}")
+                val uid = currentUserId()
+                KeepShellPublic.doCmdSync("pm unsuspend --user $uid $app\npm enable --user $uid $app")
             }
         }
     }

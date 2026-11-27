@@ -390,10 +390,41 @@ class DialogHelper {
                     return DialogWrap(dialog)
                 }
                 if (ValueAnimator.areAnimatorsEnabled()) {
-                    view.scaleX = 0.97f
-                    view.scaleY = 0.97f
-                    view.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(165).setInterpolator(DecelerateInterpolator()).start()
+                    view.alpha = 0f
+                    view.scaleX = 0.94f
+                    view.scaleY = 0.94f
+                    val vto = view.viewTreeObserver
+                    if (vto != null && vto.isAlive) {
+                        vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                            override fun onPreDraw(): Boolean {
+                                val obs = view.viewTreeObserver
+                                if (obs != null && obs.isAlive) {
+                                    obs.removeOnPreDrawListener(this)
+                                }
+                                view.pivotX = view.width * 0.5f
+                                view.pivotY = view.height * 0.5f
+                                view.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .alpha(1f)
+                                    .setDuration(180L)
+                                    .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
+                                    .withLayer()
+                                    .start()
+                                return true
+                            }
+                        })
+                    } else {
+                        view.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(180L)
+                            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
+                            .withLayer()
+                            .start()
+                    }
+
                 }
                 dialog.show()
                 dialog.window?.run {
@@ -458,10 +489,14 @@ class DialogHelper {
                 wallpaperMode || isNightMode(activity) -> Color.rgb(18, 18, 18)
                 else -> Color.rgb(245, 245, 245)
             }
-            window.setBackgroundDrawable(ColorDrawable(solidColor))
             val originalDim = window.attributes.dimAmount
-            if (solidColor == Color.TRANSPARENT && window.isFloating) window.setDimAmount(0.9f)
-            if (disableBlurBg || wallpaperMode) return
+            if (disableBlurBg || wallpaperMode) {
+                window.setBackgroundDrawable(ColorDrawable(solidColor))
+                if (solidColor == Color.TRANSPARENT && window.isFloating) window.setDimAmount(0.9f)
+                return
+            }
+
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
             val dialogDecor = window.decorView
             dialogDecor.postOnAnimation {
@@ -480,7 +515,7 @@ class DialogHelper {
                                 window.setDimAmount(originalDim)
                                 if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
                                     val transition = android.graphics.drawable.TransitionDrawable(
-                                        arrayOf(ColorDrawable(solidColor), drawable)
+                                        arrayOf(ColorDrawable(Color.TRANSPARENT), drawable)
                                     )
                                     transition.isCrossFadeEnabled = true
                                     window.setBackgroundDrawable(transition)

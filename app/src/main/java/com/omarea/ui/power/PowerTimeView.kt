@@ -5,35 +5,13 @@ import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
 import com.omarea.model.PowerHistory
-import com.omarea.store.BatteryHistoryStore
 import com.omarea.vtools.R
 
-class PowerTimeView : View {
-    private lateinit var storage: BatteryHistoryStore
-
-    constructor(context: Context) : super(context) {
-        init(null, 0)
-    }
-
-    constructor(context: Context, attrs: AttributeSet) : super(context, attrs) {
-        init(attrs, 0)
-    }
-
-    constructor(context: Context, attrs: AttributeSet, defStyle: Int) : super(
-        context,
-        attrs,
-        defStyle
-    ) {
-        init(attrs, defStyle)
-    }
-
-    private fun init(attrs: AttributeSet?, defStyle: Int) {
-        invalidateTextPaintAndMeasurements()
-        storage = BatteryHistoryStore(this.context)
-    }
-
-    private fun invalidateTextPaintAndMeasurements() {}
-
+class PowerTimeView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyle: Int = 0
+) : View(context, attrs, defStyle) {
 
     fun getColorAccent(): Int {
         /*
@@ -64,6 +42,16 @@ class PowerTimeView : View {
     }
 
     private var ladder = false // 阶梯模式
+    private var cachedSamples: List<PowerHistory> = emptyList()
+    private var firstSampleTime: Long? = null
+    private var lastSampleTime: Long? = null
+
+    fun setSamples(samples: List<PowerHistory>) {
+        cachedSamples = samples
+        firstSampleTime = samples.minOfOrNull { it.startTime }
+        lastSampleTime = samples.maxOfOrNull { it.endTime }
+        invalidate()
+    }
     private val paint = Paint()
     private val dashPathEffect = DashPathEffect(floatArrayOf(4f, 8f), 0f)
     private val perfectRange = intArrayOf(10, 25, 50, 75, 100, 150, 250, 300, 450, 600, 900, 1200, 1800, 2400)
@@ -99,7 +87,7 @@ class PowerTimeView : View {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val samples = storage.curve
+        val samples = cachedSamples
 
         paint.reset()
         val pointRadius = 4f
@@ -108,9 +96,9 @@ class PowerTimeView : View {
         val dpSize = dp2px(this.context, 1f)
         val innerPadding = dpSize * 24f
 
-        val startTime = samples.map { it.startTime }.min()
-        val maxTime = samples.map { it.endTime }.max()
-        val maxTimeMinutes = (if (startTime != null && maxTime != null) ((maxTime - startTime) / 60000.0).toDouble() else 30.0)
+        val startTime = firstSampleTime
+        val maxTime = lastSampleTime
+        val maxTimeMinutes = if (startTime != null && maxTime != null) (maxTime - startTime) / 60000.0 else 30.0
         val minutes = getPerfectXMax(maxTimeMinutes)
 
         val maxY = 101
@@ -177,7 +165,13 @@ class PowerTimeView : View {
 
         paint.reset()
         paint.color = getColorAccent()
-        if (startTime != null) {
+        if (startTime == null) {
+            paint.isAntiAlias = true
+            paint.color = Color.GRAY
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = dpSize * 13f
+            canvas.drawText(resources.getString(R.string.power_history_empty), width / 2f, height / 2f, paint)
+        } else {
             val first = samples.first()
             val last = samples.last()
             val startX = ((first.startTime - startTime) / 60000f * ratioX).toFloat() + innerPadding

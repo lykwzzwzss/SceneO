@@ -3,7 +3,7 @@
     <resource dir="file:///android_asset/kr-script/aosp" />
 
     <group title="界面">
-        <switch visible=". ./kr-script/common/android_n.sh">
+        <switch visible="pm list features | grep -Fxq 'feature:android.software.freeform_window_management' &amp;&amp; echo 1">
             <title>自由窗口</title>
             <desc>开启（原生）系统的窗口模式，在多任务界面显示窗口化按钮</desc>
             <get>run free_form/get.sh</get>
@@ -43,7 +43,7 @@
             <get>settings get system user_rotation</get>
             <set>run rotation.sh</set>
         </picker>
-        <picker multiple="multiple" separator="," visible=". ./kr-script/common/android_n.sh">
+        <picker multiple="multiple" separator=",">
             <title>隐藏状态栏图标</title>
             <desc>设置隐藏的状态栏图标</desc>
             <options>
@@ -110,7 +110,6 @@
             <options>
                 <option value="miui">MIUI服务器</option>
                 <option value="google">Google服务器</option>
-                <option value="v2ex">V2EX服务器</option>
                 <option value="disable">禁用网络验证</option>
                 <option value="default">还原默认</option>
             </options>

@@ -172,13 +172,13 @@ class FloatTaskManager(private val context: Context) {
             val adapter = (process_list.adapter as AdapterProcessMini)
             val processInfo = adapter.getItem(position)
             if (processInfo.name.equals(context.packageName)) {
-                Toast.makeText(context, "自杀是不允许的~", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "自杀是不允许的~", Toast.LENGTH_SHORT)
                 return@setOnItemClickListener
             }
             if (current - lastTouchDown > 3000 || processInfo.pid != lastClick) {
                 lastTouchDown = System.currentTimeMillis()
                 lastClick = processInfo.pid
-                Toast.makeText(context, "如需结束进程，请再次点击", Toast.LENGTH_SHORT).show()
+                com.omarea.common.ui.AppToast.show(context, "如需结束进程，请再次点击", Toast.LENGTH_SHORT)
             } else {
                 processUtils.killProcess(processInfo)
                 adapter.removeItem(position)
@@ -190,7 +190,7 @@ class FloatTaskManager(private val context: Context) {
             locked = !locked
             if (locked) {
                 it.alpha = 1f
-                Toast.makeText(context, "已锁定悬浮窗位置，你也可以 [长按] 此图标，使悬浮窗不可操作", Toast.LENGTH_LONG).show()
+                com.omarea.common.ui.AppToast.show(context, "已锁定悬浮窗位置，你也可以 [长按] 此图标，使悬浮窗不可操作", Toast.LENGTH_LONG)
             } else {
                 it.alpha = 0.3f
             }
