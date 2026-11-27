@@ -87,16 +87,13 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public ArrayList<SceneConfigInfo> queryAppConfig(String selection, String[] selectionArgs) {
         ArrayList<SceneConfigInfo> configInfoList = new ArrayList<>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            Cursor cursor = sqLiteDatabase.query(
-                "scene_config3", new String[]{ "*" }, selection, selectionArgs, null, null, null
-            );
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.query(
+                 "scene_config3", new String[]{ "*" }, selection, selectionArgs, null, null, null
+             )) {
             while (cursor.moveToNext()) {
                 configInfoList.add(getAppConfig(cursor));
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
         }
         return configInfoList;
@@ -123,14 +120,11 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public SceneConfigInfo getAppConfig(String app) {
         SceneConfigInfo sceneConfigInfo = null;
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where id = ?", new String[]{app});
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where id = ?", new String[]{app})) {
             if (cursor.moveToNext()) {
                 sceneConfigInfo = getAppConfig(cursor);
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
         } finally {
             if (sceneConfigInfo == null) {
@@ -193,14 +187,11 @@ public class SceneConfigStore extends SQLiteOpenHelper {
 
     public ArrayList<String> getFreezeAppList() {
         ArrayList<String> list = new ArrayList<String>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where freeze == 1", null);
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select * from scene_config3 where freeze == 1", null)) {
             while (cursor.moveToNext()) {
                 list.add(cursor.getString(0));
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
         }
         return list;

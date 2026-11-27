@@ -51,18 +51,10 @@ class FloatPowercfgSelector(context: Context) {
 
         val params = LayoutParams()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (Settings.canDrawOverlays(this.mContext)) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {//6.0+
-                    params.type = LayoutParams.TYPE_APPLICATION_OVERLAY
-                } else {
-                    params.type = LayoutParams.TYPE_SYSTEM_ALERT
-                }
-            } else {
-                params.type = LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-            }
+        params.type = if (com.omarea.library.permissions.GeneralPermissions(this.mContext).ensureOverlayPermission()) {
+            LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
-            params.type = LayoutParams.TYPE_SYSTEM_ALERT
+            LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         }
 
         // 设置flag
@@ -128,7 +120,7 @@ class FloatPowercfgSelector(context: Context) {
         try {
             val pm = context.packageManager
             val packageInfo = pm.getPackageInfo(packageName, 0)
-            titleView.text = packageInfo.applicationInfo.loadLabel(pm).toString()
+            titleView.text = packageInfo.applicationInfo?.loadLabel(pm)?.toString() ?: packageName
         } catch (ex: Exception) {
             titleView.text = packageName
         }
@@ -145,17 +137,34 @@ class FloatPowercfgSelector(context: Context) {
         }
 
         val updateUI = Runnable {
-            btn_powersave.setTextColor(0x66ffffff)
-            btn_defaultmode.setTextColor(0x66ffffff)
-            btn_gamemode.setTextColor(0x66ffffff)
-            btn_fastmode.setTextColor(0x66ffffff)
-            btn_ignore.setTextColor(0x66ffffff)
+            val inactiveBg = context.getDrawable(R.drawable.bg_mode_chip_inactive)
+            val inactiveColor = 0xFF555555.toInt()
+            listOf(btn_powersave, btn_defaultmode, btn_gamemode, btn_fastmode, btn_ignore).forEach { btn ->
+                btn.background = inactiveBg?.constantState?.newDrawable()?.mutate()
+                btn.backgroundTintList = null
+                btn.setTextColor(inactiveColor)
+            }
             when (selectedMode) {
-                ModeSwitcher.BALANCE -> btn_defaultmode.setTextColor(Color.WHITE)
-                ModeSwitcher.PERFORMANCE -> btn_gamemode.setTextColor(Color.WHITE)
-                ModeSwitcher.POWERSAVE -> btn_powersave.setTextColor(Color.WHITE)
-                ModeSwitcher.FAST -> btn_fastmode.setTextColor(Color.WHITE)
-                ModeSwitcher.IGONED -> btn_ignore.setTextColor(Color.WHITE)
+                ModeSwitcher.BALANCE -> {
+                    btn_defaultmode.setBackgroundResource(R.drawable.powercfg_balance)
+                    btn_defaultmode.setTextColor(Color.WHITE)
+                }
+                ModeSwitcher.PERFORMANCE -> {
+                    btn_gamemode.setBackgroundResource(R.drawable.powercfg_performance)
+                    btn_gamemode.setTextColor(Color.WHITE)
+                }
+                ModeSwitcher.POWERSAVE -> {
+                    btn_powersave.setBackgroundResource(R.drawable.powercfg_powersave)
+                    btn_powersave.setTextColor(Color.WHITE)
+                }
+                ModeSwitcher.FAST -> {
+                    btn_fastmode.setBackgroundResource(R.drawable.powercfg_fast)
+                    btn_fastmode.setTextColor(Color.WHITE)
+                }
+                ModeSwitcher.IGONED -> {
+                    btn_ignore.setBackgroundResource(R.drawable.bg_icon_badge_accent)
+                    btn_ignore.setTextColor(Color.WHITE)
+                }
             }
         }
 
@@ -349,11 +358,11 @@ class FloatPowercfgSelector(context: Context) {
     private fun setMonitor (view: View) {
         // 性能监视悬浮窗开关
         view.findViewById<View>(R.id.fw_float_monitor).run {
-            alpha = if (FloatMonitor.show == true) 1f else 0.5f
+            alpha = if (FloatMonitor.show == true) 1f else 0.55f
             setOnClickListener {
                 if (FloatMonitor.show == true) {
                     FloatMonitor(context).hidePopupWindow()
-                    it.alpha = 0.3f
+                    it.alpha = 0.55f
                 } else {
                     FloatMonitor(context).showPopupWindow()
                     it.alpha = 1f
@@ -363,11 +372,11 @@ class FloatPowercfgSelector(context: Context) {
 
         // mini监视悬浮窗开关
         view.findViewById<View>(R.id.fw_float_monitor_mini).run {
-            alpha = if (FloatMonitorMini.show == true) 1f else 0.5f
+            alpha = if (FloatMonitorMini.show == true) 1f else 0.55f
             setOnClickListener {
                 if (FloatMonitorMini.show == true) {
                     FloatMonitorMini(context).hidePopupWindow()
-                    it.alpha = 0.3f
+                    it.alpha = 0.55f
                 } else {
                     FloatMonitorMini(context).showPopupWindow()
                     it.alpha = 1f
@@ -377,11 +386,11 @@ class FloatPowercfgSelector(context: Context) {
 
         // 进程管理器
         view.findViewById<View>(R.id.fw_float_task).run {
-            alpha = if (FloatTaskManager.show) 1f else 0.5f
+            alpha = if (FloatTaskManager.show) 1f else 0.55f
             setOnClickListener {
                 if (FloatTaskManager.show) {
                     FloatTaskManager(context).hidePopupWindow()
-                    it.alpha = 0.3f
+                    it.alpha = 0.55f
                 } else {
                     val floatTaskManager = FloatTaskManager(context)
                     if (floatTaskManager.supported) {

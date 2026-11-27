@@ -42,33 +42,50 @@
                         android:id="@+id/magisk_props"
                         android:layerType="software"
                         android:gravity="top"
-                        android:layout_marginBottom="52dp"
+                        android:layout_marginBottom="68dp"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@null"
+                        android:paddingTop="12dp"
+                        android:paddingEnd="15dp"
                         android:layout_marginStart="15dp"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
                     <LinearLayout
                         android:layout_gravity="bottom"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#33dddddd"
-                        android:padding="10dp"
-                        android:gravity="end">
+                        android:background="?cardBg"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/magisk_props_reset"
-                            android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                            style="@style/SceneButton"
-                            android:layout_width="wrap_content"
-                            android:text="撤销更改" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_magisk_btn_secondary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="撤销更改"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/magisk_props_save"
-                            style="@style/SceneButton"
-                            android:layout_width="wrap_content"
-                            android:text="保存" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_magisk_btn_primary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="保存"
+                            android:textColor="@android:color/white"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </FrameLayout>
 
@@ -92,33 +109,50 @@
                         android:id="@+id/magisk_beforestart"
                         android:layerType="software"
                         android:gravity="top"
-                        android:layout_marginBottom="52dp"
+                        android:layout_marginBottom="68dp"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@null"
+                        android:paddingTop="12dp"
+                        android:paddingEnd="15dp"
                         android:layout_marginStart="15dp"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
                     <LinearLayout
-                        android:padding="10dp"
                         android:layout_gravity="bottom"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#33dddddd"
-                        android:gravity="end">
+                        android:background="?cardBg"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/magisk_beforestart_reset"
-                            android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                            style="@style/SceneButton"
-                            android:layout_width="wrap_content"
-                            android:text="撤销更改" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_magisk_btn_secondary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="撤销更改"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/magisk_beforestart_save"
-                            style="@style/SceneButton"
-                            android:layout_width="wrap_content"
-                            android:text="保存" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_magisk_btn_primary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="保存"
+                            android:textColor="@android:color/white"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </FrameLayout>
 
@@ -131,33 +165,50 @@
                         android:id="@+id/magisk_afterstart"
                         android:layerType="software"
                         android:gravity="top"
-                        android:layout_marginBottom="52dp"
+                        android:layout_marginBottom="68dp"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@null"
+                        android:paddingTop="12dp"
+                        android:paddingEnd="15dp"
                         android:layout_marginStart="15dp"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
                     <LinearLayout
-                        android:padding="10dp"
                         android:layout_gravity="bottom"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#33dddddd"
-                        android:gravity="end">
+                        android:background="?cardBg"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/magisk_afterstart_reset"
-                            style="@style/SceneButton"
-                            android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                            android:layout_width="wrap_content"
-                            android:text="撤销更改" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_magisk_btn_secondary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="撤销更改"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/magisk_afterstart_save"
-                            style="@style/SceneButton"
-                            android:layout_width="wrap_content"
-                            android:text="保存" />
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_magisk_btn_primary"
+                            android:fontFamily="sans-serif-medium"
+                            android:stateListAnimator="@null"
+                            android:text="保存"
+                            android:textColor="@android:color/white"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </FrameLayout>
             </FrameLayout>

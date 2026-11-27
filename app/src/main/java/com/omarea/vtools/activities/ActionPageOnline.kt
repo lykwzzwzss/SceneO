@@ -29,10 +29,17 @@ import com.omarea.krscript.WebViewInjector
 import com.omarea.krscript.downloader.Downloader
 import com.omarea.krscript.ui.ParamsFileChooserRender
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_action_page_online.*
 import java.util.*
 
 class ActionPageOnline : ActivityBase() {
+    private val kr_online_root: android.widget.RelativeLayout get() = findViewById(R.id.kr_online_root)
+    private val kr_online_webview: android.webkit.WebView get() = findViewById(R.id.kr_online_webview)
+    private val kr_download_state: android.widget.LinearLayout get() = findViewById(R.id.kr_download_state)
+    private val kr_download_url: android.widget.TextView get() = findViewById(R.id.kr_download_url)
+    private val kr_download_url_copy: android.widget.ImageButton get() = findViewById(R.id.kr_download_url_copy)
+    private val kr_download_name: android.widget.TextView get() = findViewById(R.id.kr_download_name)
+    private val kr_download_name_copy: android.widget.ImageButton get() = findViewById(R.id.kr_download_name_copy)
+    private val kr_download_progress: android.widget.ProgressBar get() = findViewById(R.id.kr_download_progress)
     private val progressBarDialog = ProgressBarDialog(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,13 +82,7 @@ class ActionPageOnline : ActivityBase() {
         } else {
             window.statusBarColor = Color.WHITE
             window.navigationBarColor = Color.WHITE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                }
-            }
+            flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
         getWindow().decorView.systemUiVisibility = flags
 
@@ -126,7 +127,7 @@ class ActionPageOnline : ActivityBase() {
                     val url = extras.getString("downloadUrl")!!
                     val taskAliasId = if (extras.containsKey("taskId")) extras.getString("taskId")!! else UUID.randomUUID().toString()
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                         downloader.saveTaskStatus(taskAliasId, 0)
 
                         requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 2);
@@ -223,7 +224,7 @@ class ActionPageOnline : ActivityBase() {
     private var fileSelectedInterface: ParamsFileChooserRender.FileSelectedInterface? = null
     private val ACTION_FILE_PATH_CHOOSER = 65400
     private fun chooseFilePath(fileSelectedInterface: ParamsFileChooserRender.FileSelectedInterface): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 2);
             Toast.makeText(this, getString(R.string.kr_write_external_storage), Toast.LENGTH_LONG).show()
             return false
@@ -286,7 +287,7 @@ class ActionPageOnline : ActivityBase() {
         }
     }
 
-    var progressPolling: Timer? = null
+    private var progressPolling: Timer? = null
 
     /**
      * 监视下载进度
@@ -312,56 +313,71 @@ class ActionPageOnline : ActivityBase() {
 
         val handler = Handler(Looper.getMainLooper())
         val downloader = Downloader(this)
-        progressPolling = Timer()
-        progressPolling?.schedule(object : TimerTask() {
+        stopWatchDownloadProgress()
+        val timer = Timer()
+        progressPolling = timer
+
+        fun finishDownload(success: Boolean, path: String = "", uri: Uri? = null) {
+            timer.cancel()
+            try {
+                if (success && path.isNotEmpty()) downloader.saveTaskCompleted(downloadId, path)
+                downloader.saveTaskStatus(taskAliasId, if (success) 100 else -1)
+            } catch (error: Exception) {
+                android.util.Log.w("ActionPageOnline", "Could not save download result", error)
+            }
+            handler.post {
+                if (progressPolling !== timer || isDestroyed) return@post
+                stopWatchDownloadProgress()
+                kr_download_progress.visibility = View.GONE
+                if (success) {
+                    setTitle(R.string.kr_download_completed)
+                    setResult(0, Intent().setData(uri).putExtra("absPath", path))
+                    if (autoClose) finish()
+                } else {
+                    setTitle(R.string.kr_download_failed)
+                    setResult(RESULT_CANCELED)
+                }
+            }
+        }
+
+        timer.schedule(object : TimerTask() {
             override fun run() {
-                val cursor = downloadManager.query(query)
-                var fileName = ""
-                var absPath = ""
-                if (cursor.moveToFirst()) {
-                    val downloadBytesIdx = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                    val totalBytesIdx = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                    val totalBytes = cursor.getLong(totalBytesIdx)
-                    val downloadBytes = cursor.getLong(downloadBytesIdx)
-                    val ratio = (downloadBytes * 100 / totalBytes).toInt()
-                    if (fileName.isEmpty()) {
-                        try {
-                            val nameColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
-                            fileName = cursor.getString(nameColumn)
-                            absPath = FilePathResolver().getPath(this@ActionPageOnline, Uri.parse(fileName))
-                            if (!absPath.isEmpty()) {
-                                fileName = absPath
+                try {
+                    val found = downloadManager.query(query)?.use { cursor ->
+                        if (!cursor.moveToFirst()) return@use false
+                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val localUri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                        if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                            val uri = if (localUri.isNullOrEmpty()) downloadManager.getUriForDownloadedFile(downloadId)
+                                else Uri.parse(localUri)
+                            val path = when {
+                                uri == null -> ""
+                                uri.scheme == "file" -> uri.path.orEmpty()
+                                else -> runCatching { FilePathResolver().getPath(this@ActionPageOnline, uri) }
+                                    .getOrNull().orEmpty()
                             }
-                        } catch (ex: java.lang.Exception) {
-                        }
-                    }
-
-                    handler.post {
-                        kr_download_name.text = fileName
-                        kr_download_progress.progress = ratio
-                        kr_download_progress.isIndeterminate = false
-                        setTitle(R.string.kr_download_downloading)
-                        downloader.saveTaskStatus(taskAliasId, ratio)
-                    }
-
-                    if (ratio >= 100) {
-                        // 保存下载成功后的路径
-                        downloader.saveTaskCompleted(downloadId, absPath)
-
-                        handler.post {
-                            setTitle(R.string.kr_download_completed)
-                            kr_download_progress.visibility = View.GONE
-                            stopWatchDownloadProgress()
-
-                            val result = Intent()
-                            result.putExtra("absPath", absPath)
-                            setResult(0, result)
-
-                            if (autoClose) {
-                                finish()
+                            finishDownload(true, path, uri)
+                        } else if (status == DownloadManager.STATUS_FAILED) {
+                            finishDownload(false)
+                        } else {
+                            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            val ratio = if (total > 0) (downloaded * 100.0 / total).toInt().coerceIn(0, 99) else 0
+                            downloader.saveTaskStatus(taskAliasId, ratio)
+                            handler.post {
+                                if (progressPolling !== timer || isDestroyed) return@post
+                                kr_download_name.text = localUri.orEmpty()
+                                kr_download_progress.isIndeterminate = total <= 0
+                                kr_download_progress.progress = ratio
+                                setTitle(R.string.kr_download_downloading)
                             }
                         }
-                    }
+                        true
+                    } ?: false
+                    if (!found) finishDownload(false)
+                } catch (error: Exception) {
+                    android.util.Log.w("ActionPageOnline", "Could not read download status", error)
+                    finishDownload(false)
                 }
             }
         }, 200, 500)

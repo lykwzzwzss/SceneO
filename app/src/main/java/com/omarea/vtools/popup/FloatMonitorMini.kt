@@ -47,8 +47,8 @@ public class FloatMonitorMini(private val mContext: Context) {
         }
 
         if (!(mContext is AccessibilityService)) {
-            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(mContext)) {
-                Toast.makeText(mContext, mContext.getString(R.string.permission_float), Toast.LENGTH_LONG).show()
+            if (!com.omarea.library.permissions.GeneralPermissions(mContext).ensureOverlayPermission()) {
+                com.omarea.Scene.toast(mContext.getString(R.string.permission_float), Toast.LENGTH_LONG)
                 return false
             }
         }
@@ -60,18 +60,11 @@ public class FloatMonitorMini(private val mContext: Context) {
         val params = LayoutParams()
         val monitorStorage = mContext.getSharedPreferences("float_monitor2_storage", Context.MODE_PRIVATE)
 
-        // 类型
-        params.type = LayoutParams.TYPE_SYSTEM_ALERT
-
         // 优先使用辅助服务叠加层（如果是辅助服务Context）
-        if (mContext is AccessibilityService) {
-            params.type = LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        params.type = if (mContext is AccessibilityService) {
+            LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {//6.0+
-                params.type = LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                params.type = LayoutParams.TYPE_SYSTEM_ALERT
-            }
+            LayoutParams.TYPE_APPLICATION_OVERLAY
         }
         params.format = PixelFormat.TRANSLUCENT
 
@@ -84,9 +77,7 @@ public class FloatMonitorMini(private val mContext: Context) {
 
         params.flags = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_FULLSCREEN
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
         val navHeight = 0
         if (navHeight > 0) {

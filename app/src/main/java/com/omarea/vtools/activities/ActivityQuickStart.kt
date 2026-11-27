@@ -15,10 +15,10 @@ import com.omarea.permissions.CheckRootStatus
 import com.omarea.scene_mode.SceneMode
 import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_quick_start.*
 import java.lang.ref.WeakReference
 
 class ActivityQuickStart : Activity() {
+    private val start_state_text: android.widget.TextView get() = findViewById(R.id.start_state_text)
     lateinit var appPackageName: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,20 +28,18 @@ class ActivityQuickStart : Activity() {
         actionBar?.setDisplayHomeAsUpEnabled(true)
 
         //  得到当前界面的装饰视图
-        if (Build.VERSION.SDK_INT >= 21) {
-            val decorView = getWindow().getDecorView();
-            //让应用主题内容占用系统状态栏的空间,注意:下面两个参数必须一起使用 stable 牢固的
-            val option = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-            decorView.setSystemUiVisibility(option);
-            //设置状态栏颜色为透明
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-        }
+        val decorView = getWindow().getDecorView()
+        //让应用主题内容占用系统状态栏的空间,注意:下面两个参数必须一起使用 stable 牢固的
+        val option = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        decorView.setSystemUiVisibility(option)
+        //设置状态栏颜色为透明
+        getWindow().setStatusBarColor(Color.TRANSPARENT)
 
-        val extras = intent.extras
-        if (extras == null || !extras.containsKey("packageName")) {
+        val pkg = intent.getStringExtra("packageName")
+        if (pkg.isNullOrEmpty()) {
             start_state_text.text = "无效的快捷方式！"
         } else {
-            appPackageName = intent.getStringExtra("packageName")!!;
+            appPackageName = pkg
             val pm = packageManager
 
             var appInfo: ApplicationInfo? = null
@@ -49,8 +47,6 @@ class ActivityQuickStart : Activity() {
                 appInfo = pm.getApplicationInfo(appPackageName, 0)
             } catch (ex: Exception) {
             }
-            // SysApi Target Api28(Android P) 但普通应用无法访问
-            // val isPackageSuspended = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && pm.isPackageSuspended(appPackageName)
             if (appInfo != null && appInfo.enabled && (appInfo.flags and ApplicationInfo.FLAG_SUSPENDED) == 0) {
                 startApp()
             } else {
@@ -60,21 +56,17 @@ class ActivityQuickStart : Activity() {
     }
 
     private class CheckRootSuccess(context: ActivityQuickStart, private var appPackageName: String) : Runnable {
-        private var context: WeakReference<ActivityQuickStart>;
+        private var context: WeakReference<ActivityQuickStart> = WeakReference(context)
         override fun run() {
-            context.get()!!.start_state_text.text = "正在启动应用..."
-            context.get()!!.hasRoot = true
+            val activity = context.get() ?: return
+            activity.start_state_text.text = "正在启动应用..."
 
-            if (appPackageName.equals("com.android.vending")) {
-                GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell);
+            if (appPackageName == "com.android.vending") {
+                GAppsUtilis().enable(KeepShellPublic.secondaryKeepShell)
             } else {
                 KeepShellPublic.doCmdSync("pm unsuspend ${appPackageName}\npm unhide ${appPackageName}\npm enable ${appPackageName}\n")
             }
-            context.get()!!.startApp()
-        }
-
-        init {
-            this.context = WeakReference(context)
+            activity.startApp()
         }
     }
 
@@ -112,8 +104,6 @@ class ActivityQuickStart : Activity() {
         super.onPause()
         this.finish()
     }
-
-    private var hasRoot = false
 
     @SuppressLint("ApplySharedPref", "CommitPrefEdits")
     private fun checkRoot(next: Runnable) {

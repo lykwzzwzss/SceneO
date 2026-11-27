@@ -1,11 +1,13 @@
 package com.omarea.vtools.fragments
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.graphics.drawable.TransitionDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -16,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import com.omarea.Scene
 import com.omarea.common.shared.FilePathResolver
 import com.omarea.common.shared.FileWrite
@@ -34,17 +37,53 @@ import com.omarea.utils.AccessibleServiceHelper
 import com.omarea.vtools.R
 import com.omarea.vtools.activities.*
 import com.projectkr.shell.OpenPageHelper
-import kotlinx.android.synthetic.main.fragment_cpu_modes.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.charset.Charset
 import java.util.*
 
 class FragmentCpuModes : Fragment() {
+    private val config_author: android.widget.TextView get() = view!!.findViewById(R.id.config_author)
+    private val config_author_icon: android.widget.ImageButton get() = view!!.findViewById(R.id.config_author_icon)
+    private val cpu_config_p0: android.widget.LinearLayout get() = view!!.findViewById(R.id.cpu_config_p0)
+    private val cpu_config_p1: android.widget.LinearLayout get() = view!!.findViewById(R.id.cpu_config_p1)
+    private val cpu_config_p2: android.widget.LinearLayout get() = view!!.findViewById(R.id.cpu_config_p2)
+    private val cpu_config_p3: android.widget.LinearLayout get() = view!!.findViewById(R.id.cpu_config_p3)
+    private val nav_scene_service_not_active: android.widget.LinearLayout get() = view!!.findViewById(R.id.nav_scene_service_not_active)
+    private val dynamic_control: android.widget.Switch get() = view!!.findViewById(R.id.dynamic_control)
+    private val dynamic_control_opts: android.widget.RelativeLayout get() = view!!.findViewById(R.id.dynamic_control_opts)
+    private val dynamic_control_opts2: com.omarea.ui.UMExpandLayout get() = view!!.findViewById(R.id.dynamic_control_opts2)
+    private val first_mode: android.widget.Spinner get() = view!!.findViewById(R.id.first_mode)
+    private val sleep_mode: android.widget.Spinner get() = view!!.findViewById(R.id.sleep_mode)
+    private val strict_mode: android.widget.Switch get() = view!!.findViewById(R.id.strict_mode)
+    private val delay_switch: android.widget.Switch get() = view!!.findViewById(R.id.delay_switch)
+    private val dynamic_control_toggle: android.widget.ImageView get() = view!!.findViewById(R.id.dynamic_control_toggle)
+    private val extreme_performance: android.widget.LinearLayout get() = view!!.findViewById(R.id.extreme_performance)
+    private val extreme_performance_on: android.widget.Switch get() = view!!.findViewById(R.id.extreme_performance_on)
+    private val nav_battery_stats: android.widget.LinearLayout get() = view!!.findViewById(R.id.nav_battery_stats)
+    private val nav_app_scene: android.widget.LinearLayout get() = view!!.findViewById(R.id.nav_app_scene)
+    private val nav_skip_ad: android.widget.LinearLayout get() = view!!.findViewById(R.id.nav_skip_ad)
+    private val nav_more: android.widget.LinearLayout get() = view!!.findViewById(R.id.nav_more)
+    private val nav_thermal: android.widget.TextView get() = view!!.findViewById(R.id.nav_thermal)
+    private val nav_processes: android.widget.TextView get() = view!!.findViewById(R.id.nav_processes)
+    private val nav_freeze: android.widget.TextView get() = view!!.findViewById(R.id.nav_freeze)
     private var author: String = ""
     private var configFileInstalled: Boolean = false
+    private var confirmedMode = ""
+    private var pendingMode: String? = null
+    private var modeJob: Job? = null
+    private var refreshJob: Job? = null
+    private var pagerReady = false
+    private var initialConfigChecked = false
+    private val modeDescriptions = mutableMapOf<Int, CharSequence>()
+    private val activeCards = mutableMapOf<Int, Boolean>()
     private lateinit var modeSwitcher: ModeSwitcher
     private lateinit var globalSPF: SharedPreferences
-    private lateinit var themeMode: ThemeMode
+    private var themeMode: ThemeMode = ThemeMode()
 
     companion object {
         fun createPage(themeMode: ThemeMode): Fragment {
@@ -59,12 +98,39 @@ class FragmentCpuModes : Fragment() {
             inflater.inflate(R.layout.fragment_cpu_modes, container, false)
 
     private fun startService() {
-        AccessibleServiceHelper().stopSceneModeService(activity!!.applicationContext)
+        val act = activity ?: return
+        val appCtx = act.applicationContext
+        val helper = AccessibleServiceHelper()
+        if (CheckRootStatus.lastCheckResult) {
+            Thread {
+                helper.startSceneModeService(appCtx)
+                try {
+                    Thread.sleep(250)
+                } catch (_: InterruptedException) {
+                }
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    if (helper.serviceRunning(appCtx)) {
+                        if (view != null) updateState()
+                        Scene.toast("已通过Root自动开启辅助服务", Toast.LENGTH_SHORT)
+                    } else {
+                        openAccessibilitySettings()
+                    }
+                }
+            }.start()
+        } else {
+            openAccessibilitySettings()
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        val ctx = context ?: return
+        AccessibleServiceHelper().stopSceneModeService(ctx.applicationContext)
         Scene.toast(getString(R.string.accessibility_please_activate), Toast.LENGTH_SHORT)
         try {
             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             startActivity(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
     }
 
@@ -77,6 +143,7 @@ class FragmentCpuModes : Fragment() {
         bindMode(cpu_config_p1, ModeSwitcher.BALANCE)
         bindMode(cpu_config_p2, ModeSwitcher.PERFORMANCE)
         bindMode(cpu_config_p3, ModeSwitcher.FAST)
+        updateModeCards(animate = false)
 
         dynamic_control.setOnClickListener {
             val value = (it as Switch).isChecked
@@ -97,11 +164,8 @@ class FragmentCpuModes : Fragment() {
         }
         dynamic_control_toggle.setOnClickListener {
             dynamic_control_opts2.toggleExpand()
-            if (dynamic_control_opts2.isExpand) {
-                (it as ImageView).setImageDrawable(ContextCompat.getDrawable(context!!, R.drawable.arrow_up))
-            } else {
-                (it as ImageView).setImageDrawable(ContextCompat.getDrawable(context!!, R.drawable.arrow_down))
-            }
+            it.animate().rotation(if (dynamic_control_opts2.isExpand) 180f else 0f)
+                .setDuration(150).start()
         }
 
         strict_mode.isChecked = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
@@ -206,7 +270,7 @@ class FragmentCpuModes : Fragment() {
             if (Build.MANUFACTURER.toLowerCase(Locale.getDefault()) == "xiaomi") {
                 nav_thermal.setOnClickListener {
                     val pageNode = PageNode("").apply {
-                        title = "MUI专属"
+                        title = "MIUI专属"
                         pageConfigPath = "file:///android_asset/kr-script/miui/miui.xml"
                     }
                     OpenPageHelper(activity!!).openPage(pageNode)
@@ -216,7 +280,6 @@ class FragmentCpuModes : Fragment() {
             }
             nav_processes.setOnClickListener {
                 val intent = Intent(context, ActivityProcess::class.java)
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
             }
             nav_freeze.setOnClickListener {
@@ -232,11 +295,7 @@ class FragmentCpuModes : Fragment() {
             }
         }
 
-        if (!modeSwitcher.modeConfigCompleted() && configInstaller.dynamicSupport(context!!)) {
-            installConfig(false)
-        }
-        // 卓越性能 目前仅限888处理器开放
-        extreme_performance.visibility = if (ThermalDisguise().supported()) View.VISIBLE else View.GONE
+        extreme_performance.visibility = View.GONE
         extreme_performance_on.setOnClickListener {
             val isChecked = (it as CompoundButton).isChecked
             if (isChecked) {
@@ -305,16 +364,6 @@ class FragmentCpuModes : Fragment() {
         }
     }
 
-    private fun bindSPF(checkBox: CompoundButton, spf: SharedPreferences, prop: String, defValue: Boolean = false, restartService: Boolean = false) {
-        checkBox.isChecked = spf.getBoolean(prop, defValue)
-        checkBox.setOnCheckedChangeListener { _, isChecked ->
-            spf.edit().putBoolean(prop, isChecked).apply()
-            if (restartService) {
-                reStartService()
-            }
-        }
-    }
-
     private class ModeOnItemSelectedListener(private var globalSPF: SharedPreferences, private var runnable: Runnable) : AdapterView.OnItemSelectedListener {
         override fun onNothingSelected(parent: AdapterView<*>?) {
         }
@@ -357,69 +406,208 @@ class FragmentCpuModes : Fragment() {
     }
 
     private fun bindMode(button: View, mode: String) {
-        button.setOnClickListener {
-            if (mode == ModeSwitcher.FAST && ModeSwitcher.getCurrentSource() == ModeSwitcher.SOURCE_OUTSIDE_UPERF) {
-                DialogHelper.warning(
-                        activity!!,
-                        getString(R.string.please_notice),
-                        getString(R.string.schedule_uperf_fast),
-                        {
-                            modeSwitcher.executePowercfgMode(mode, context!!.packageName)
-                            updateState(cpu_config_p3, ModeSwitcher.FAST)
-                        }
-                )
-            } else {
-                modeSwitcher.executePowercfgMode(mode, context!!.packageName)
-                updateState(cpu_config_p0, ModeSwitcher.POWERSAVE)
-                updateState(cpu_config_p1, ModeSwitcher.BALANCE)
-                updateState(cpu_config_p2, ModeSwitcher.PERFORMANCE)
-                updateState(cpu_config_p3, ModeSwitcher.FAST)
+        button.setOnClickListener { queueMode(mode) }
+    }
+
+    private fun queueMode(mode: String) {
+        if (!pagerReady || !configFileInstalled || (pendingMode == null && confirmedMode == mode)) return
+        val owner = viewLifecycleOwner
+        val packageName = requireContext().packageName
+        pendingMode = mode
+        updateModeCards()
+        if (modeJob?.isActive == true) return
+
+        modeJob = owner.lifecycleScope.launch {
+            while (true) {
+                val requestedMode = pendingMode ?: break
+                val applied = withContext(Dispatchers.IO) {
+                    try {
+                        modeSwitcher.applyPowercfgMode(requestedMode, packageName)
+                    } catch (error: Exception) {
+                        android.util.Log.w("FragmentCpuModes", "Mode apply failed", error)
+                        false
+                    }
+                }
+                if (applied) confirmedMode = requestedMode
+                if (pendingMode != requestedMode) continue
+
+                pendingMode = null
+                if (pagerReady) {
+                    updateModeCards(animate = true)
+                    if (!applied) Scene.toast(R.string.schedule_apply_failed, Toast.LENGTH_SHORT)
+                }
             }
+            if (pagerReady) updateState()
         }
     }
+
+    internal fun setPagerReady(ready: Boolean) {
+        if (pagerReady == ready || (ready && (view == null || !isResumed))) return
+        pagerReady = ready
+        if (ready) {
+            updateModeCards()
+            updateState()
+        } else {
+            refreshJob?.cancel()
+        }
+    }
+
+    private data class TunerState(
+        val source: String,
+        val sourceName: String,
+        val installed: Boolean,
+        val mode: String,
+        val serviceRunning: Boolean,
+        val dynamic: Boolean,
+        val disableInvalidDynamic: Boolean,
+        val thermalSupported: Boolean,
+        val thermalDisabled: Boolean
+    )
 
     private fun updateState() {
-        val outsideInstalled = configInstaller.outsideConfigInstalled()
-        configFileInstalled = outsideInstalled || configInstaller.insideConfigInstalled()
-        author = ModeSwitcher.getCurrentSource()
-
-        config_author.text = ModeSwitcher.getCurrentSourceName()
-
-        updateState(cpu_config_p0, ModeSwitcher.POWERSAVE)
-        updateState(cpu_config_p1, ModeSwitcher.BALANCE)
-        updateState(cpu_config_p2, ModeSwitcher.PERFORMANCE)
-        updateState(cpu_config_p3, ModeSwitcher.FAST)
-        val serviceState = AccessibleServiceHelper().serviceRunning(context!!)
-        val dynamicControl = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
-        dynamic_control.isChecked = dynamicControl && serviceState
-        nav_scene_service_not_active.visibility = if (serviceState) View.GONE else View.VISIBLE
-
-        if (dynamicControl && !modeSwitcher.modeConfigCompleted()) {
-            globalSPF.edit().putBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, false).apply()
-            dynamic_control.isChecked = false
-            reStartService()
+        if (!pagerReady || view == null || pendingMode != null) return
+        refreshJob?.cancel()
+        val context = requireContext().applicationContext
+        val checkConfig = !initialConfigChecked
+        refreshJob = viewLifecycleOwner.lifecycleScope.launch {
+            val state = try {
+                withContext(Dispatchers.IO) { readTunerState(context, checkConfig) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("FragmentCpuModes", "Unable to refresh tuner", error)
+                return@launch
+            }
+            if (!pagerReady || pendingMode != null) return@launch
+            initialConfigChecked = true
+            val authorChanged = author.isNotEmpty() && author != state.source
+            author = state.source
+            configFileInstalled = state.installed
+            confirmedMode = state.mode
+            config_author.text = state.sourceName
+            updateModeCards()
+            dynamic_control.isChecked = state.dynamic && state.serviceRunning
+            dynamic_control_opts.visibility = if (dynamic_control.isChecked) View.VISIBLE else View.GONE
+            nav_scene_service_not_active.visibility = if (state.serviceRunning) View.GONE else View.VISIBLE
+            extreme_performance.visibility = if (state.thermalSupported) View.VISIBLE else View.GONE
+            extreme_performance_on.isChecked = state.thermalDisabled
+            if (dynamic_control.isChecked && authorChanged && !state.disableInvalidDynamic) reStartService()
         }
-        dynamic_control_opts.postDelayed({
-            dynamic_control_opts?.visibility = if (dynamic_control.isChecked) View.VISIBLE else View.GONE
-        }, 15)
-        extreme_performance_on.isChecked = ThermalDisguise().isDisabled()
     }
 
-    private fun updateState(button: View, mode: String) {
-        val isCurrent = ModeSwitcher.getCurrentPowerMode() == mode
-        button.alpha = if (configFileInstalled && isCurrent) 1f else 0.4f
+    private fun readTunerState(context: Context, checkConfig: Boolean): TunerState {
+        val root = CheckRootStatus.lastCheckResult
+        val existingSource = ModeSwitcher.getCurrentSource()
+        if (checkConfig && root && existingSource == ModeSwitcher.SOURCE_NONE &&
+            !modeSwitcher.hasCustomModes() && configInstaller.dynamicSupport(context) &&
+            configInstaller.installOfficialConfig(context, preserveCustomModes = true)
+        ) {
+            Scene.post { reStartService() }
+        }
+        val source = ModeSwitcher.getCurrentSource()
+        val installed = source == ModeSwitcher.SOURCE_OUTSIDE || configInstaller.insideConfigInstalled() ||
+                    source == ModeSwitcher.SOURCE_SCENE_CUSTOM
+        val dynamic = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
+        val invalid = root && dynamic && !modeSwitcher.modeConfigCompleted()
+        if (invalid) {
+                    globalSPF.edit().putBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, false).apply()
+                    Scene.post { reStartService() }
+        }
+        val thermal = ThermalDisguise()
+        val supported = root && thermal.supported()
+        return TunerState(
+                    source, ModeSwitcher.getCurrentSourceName(source), installed,
+                    if (root && installed) ModeSwitcher.getCurrentPowerMode() else "",
+                    AccessibleServiceHelper().serviceRunning(context), dynamic && !invalid,
+                    invalid, supported, supported && thermal.isDisabled()
+        )
     }
 
-    override fun onResume() {
-        super.onResume()
+    private fun updateModeCards(animate: Boolean = false) {
+        updateState(cpu_config_p0, ModeSwitcher.POWERSAVE, animate)
+        updateState(cpu_config_p1, ModeSwitcher.BALANCE, animate)
+        updateState(cpu_config_p2, ModeSwitcher.PERFORMANCE, animate)
+        updateState(cpu_config_p3, ModeSwitcher.FAST, animate)
+    }
+    private fun updateState(button: View, mode: String, animate: Boolean) {
+        val active = configFileInstalled && confirmedMode == mode
+        button.alpha = if (configFileInstalled) 1f else 0.45f
 
-        val currentAuthor = author
-        updateState()
-
-        // 如果开启了动态响应 并且配置作者变了，重启后台服务
-        if (dynamic_control.isChecked && !currentAuthor.isEmpty() && currentAuthor != author) {
-            reStartService()
+        val (activeBg, inactiveBg, tintColor) = when (mode) {
+            ModeSwitcher.POWERSAVE -> Triple(
+                R.drawable.powercfg_powersave,
+                R.drawable.powercfg_powersave_inactive,
+                0xFF0088CC.toInt()
+            )
+            ModeSwitcher.BALANCE -> Triple(
+                R.drawable.powercfg_balance,
+                R.drawable.powercfg_balance_inactive,
+                0xFF00A37A.toInt()
+            )
+            ModeSwitcher.PERFORMANCE -> Triple(
+                R.drawable.powercfg_performance,
+                R.drawable.powercfg_performance_inactive,
+                0xFF55A800.toInt()
+            )
+            else -> Triple(
+                R.drawable.powercfg_fast,
+                R.drawable.powercfg_fast_inactive,
+                0xFFE66F00.toInt()
+            )
         }
+
+        val wasActive = activeCards.put(button.id, active)
+        if (wasActive != active) {
+            if (animate && wasActive != null && ValueAnimator.areAnimatorsEnabled()) {
+                val previous = if (wasActive) activeBg else inactiveBg
+                val next = if (active) activeBg else inactiveBg
+                val background = TransitionDrawable(arrayOf(
+                    ContextCompat.getDrawable(button.context, previous)!!,
+                    ContextCompat.getDrawable(button.context, next)!!
+                ))
+                background.isCrossFadeEnabled = true
+                button.background = background
+                background.startTransition(150)
+            } else {
+                button.setBackgroundResource(if (active) activeBg else inactiveBg)
+            }
+        }
+        button.isSelected = active
+
+        val group = button as? ViewGroup ?: return
+        val icon = group.getChildAt(0) as? ImageView
+        val textWrap = group.getChildAt(1) as? ViewGroup
+        val titleView = textWrap?.getChildAt(0) as? TextView
+        val descView = textWrap?.getChildAt(1) as? TextView
+        if (descView != null) {
+            val description = modeDescriptions.getOrPut(button.id) { descView.text }
+            val text = if (mode == pendingMode) getText(R.string.schedule_applying) else description
+            if (descView.text != text) descView.text = text
+        }
+
+        if (active) {
+            icon?.setColorFilter(android.graphics.Color.WHITE)
+            titleView?.setTextColor(android.graphics.Color.WHITE)
+            titleView?.alpha = 1f
+            titleView?.setTypeface(null, android.graphics.Typeface.BOLD)
+            descView?.setTextColor(0xF2FFFFFF.toInt())
+            descView?.alpha = 1f
+        } else {
+            icon?.setColorFilter(tintColor)
+            titleView?.setTextColor(tintColor)
+            titleView?.alpha = 0.95f
+            titleView?.setTypeface(null, android.graphics.Typeface.NORMAL)
+            descView?.setTextColor(tintColor)
+            descView?.alpha = 0.75f
+        }
+    }
+
+    override fun onDestroyView() {
+        pagerReady = false
+        pendingMode = null
+        activeCards.clear()
+        modeDescriptions.clear()
+        super.onDestroyView()
     }
 
     private val configInstaller = CpuConfigInstaller()
@@ -573,8 +761,11 @@ class FragmentCpuModes : Fragment() {
             return
         }
 
-        configInstaller.installOfficialConfig(context!!, "", active)
-        configInstalled()
+        if (configInstaller.installOfficialConfig(requireContext(), "", active)) {
+            configInstalled()
+        } else {
+            Scene.toast(R.string.schedule_apply_failed, Toast.LENGTH_SHORT)
+        }
     }
 
     private fun configInstalled() {

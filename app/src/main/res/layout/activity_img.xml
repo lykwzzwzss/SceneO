@@ -18,6 +18,5 @@
         android:background="@drawable/krscript_item_ripple_inactive"
         android:divider="@null"
         android:dividerHeight="0dp"
-        android:listSelector="@android:color/transparent"
-        android:scrollbars="none" />
+        android:listSelector="@android:color/transparent" />
 </RelativeLayout>

@@ -25,7 +25,6 @@ import com.omarea.library.shell.BatteryUtils
 import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogNumberInput
-import kotlinx.android.synthetic.main.activity_charge_controller.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -33,6 +32,36 @@ import java.util.*
 
 
 class ActivityChargeController : ActivityBase() {
+    private val battery_capacity_chart: com.omarea.ui.BatteryView get() = findViewById(R.id.battery_capacity_chart)
+    private val battrystatus_level: android.widget.TextView get() = findViewById(R.id.battrystatus_level)
+    private val settings_step_charge: android.widget.LinearLayout get() = findViewById(R.id.settings_step_charge)
+    private val settings_step_charge_enabled: android.widget.Switch get() = findViewById(R.id.settings_step_charge_enabled)
+    private val settings_pd_support: android.widget.LinearLayout get() = findViewById(R.id.settings_pd_support)
+    private val settings_pd: android.widget.Switch get() = findViewById(R.id.settings_pd)
+    private val settings_pd_state: android.widget.TextView get() = findViewById(R.id.settings_pd_state)
+    private val settings_qc_panel: android.widget.LinearLayout get() = findViewById(R.id.settings_qc_panel)
+    private val settings_qc: android.widget.Switch get() = findViewById(R.id.settings_qc)
+    private val settings_qc_limit: android.widget.SeekBar get() = findViewById(R.id.settings_qc_limit)
+    private val settings_qc_limit_current: android.widget.TextView get() = findViewById(R.id.settings_qc_limit_current)
+    private val battery_charge_speed_ext: android.widget.LinearLayout get() = findViewById(R.id.battery_charge_speed_ext)
+    private val battery_exec_options: android.widget.Spinner get() = findViewById(R.id.battery_exec_options)
+    private val battery_night_mode: android.widget.Switch get() = findViewById(R.id.battery_night_mode)
+    private val battery_get_up: android.widget.TextView get() = findViewById(R.id.battery_get_up)
+    private val battery_sleep: android.widget.TextView get() = findViewById(R.id.battery_sleep)
+    private val bp_cardview: android.widget.LinearLayout get() = findViewById(R.id.bp_cardview)
+    private val settings_bp: android.widget.Switch get() = findViewById(R.id.settings_bp)
+    private val settings_bp_level: android.widget.SeekBar get() = findViewById(R.id.settings_bp_level)
+    private val battery_bp_level_desc: android.widget.TextView get() = findViewById(R.id.battery_bp_level_desc)
+    private val settings_qc_limit_desc: android.widget.TextView get() = findViewById(R.id.settings_qc_limit_desc)
+    private val bp_disable_charge: android.widget.Button get() = findViewById(R.id.bp_disable_charge)
+    private val bp_enable_charge: android.widget.Button get() = findViewById(R.id.bp_enable_charge)
+    private val battery_uevent: android.widget.TextView get() = findViewById(R.id.battery_uevent)
+    private val battery_usb_uevent: android.widget.TextView get() = findViewById(R.id.battery_usb_uevent)
+    private val battery_forgery: android.widget.LinearLayout get() = findViewById(R.id.battery_forgery)
+    private val battery_forgery_ratio: android.widget.TextView get() = findViewById(R.id.battery_forgery_ratio)
+    private val battery_forgery_full_now: android.widget.TextView get() = findViewById(R.id.battery_forgery_full_now)
+    private val btn_battery_history: android.widget.Button get() = findViewById(R.id.btn_battery_history)
+    private val btn_battery_history_del: android.widget.Button get() = findViewById(R.id.btn_battery_history_del)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_charge_controller)

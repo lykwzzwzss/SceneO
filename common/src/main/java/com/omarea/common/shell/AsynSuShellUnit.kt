@@ -17,17 +17,17 @@ class AsynSuShellUnit(var handler: Handler) {
 
             Thread(Runnable {
                 try {
-                    var line: String
-                    val reader = process!!.inputStream.bufferedReader()
-                    while (true) {
-                        line = reader.readLine()
-                        if (line != null) {
-                            line = line.trim()
-                            if (line.isNotEmpty())
-                                handler.sendMessage(handler.obtainMessage(1, line))
-                        } else {
-                            destroy()
-                            break
+                    process?.inputStream?.bufferedReader()?.use { reader ->
+                        while (true) {
+                            val line = reader.readLine()
+                            if (line != null) {
+                                val trimmed = line.trim()
+                                if (trimmed.isNotEmpty())
+                                    handler.sendMessage(handler.obtainMessage(1, trimmed))
+                            } else {
+                                destroy()
+                                break
+                            }
                         }
                     }
                 } catch (ex: Exception) {
@@ -36,12 +36,13 @@ class AsynSuShellUnit(var handler: Handler) {
             }).start()
             Thread(Runnable {
                 try {
-                    var line: String
-                    val reader = process!!.errorStream.bufferedReader()
-                    while (true) {
-                        line = reader.readLine().trim()
-                        if (line.isNotEmpty())
-                            handler.sendMessage(handler.obtainMessage(5, line))
+                    process?.errorStream?.bufferedReader()?.use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty())
+                                handler.sendMessage(handler.obtainMessage(5, trimmed))
+                        }
                     }
                 } catch (ex: Exception) {
                     print(ex.message)
@@ -56,12 +57,13 @@ class AsynSuShellUnit(var handler: Handler) {
 
     fun destroy() {
         try {
-            if (process != null) {
-                process!!.outputStream.close()
-                process!!.destroy()
+            process?.let {
+                it.outputStream.close()
+                it.destroy()
             }
         } catch (ex: Exception) {
-
+        } finally {
+            process = null
         }
     }
 
@@ -70,7 +72,7 @@ class AsynSuShellUnit(var handler: Handler) {
             start()
         }
         if (process == null) {
-            handler.handleMessage(handler.obtainMessage(-1))
+            handler.sendMessage(handler.obtainMessage(-1))
             return this
         }
         val outputStream = process!!.outputStream

@@ -18,15 +18,13 @@ class IconPathAnalysis {
     // 获取快捷方式的图标
     fun loadLogo(context: Context, clickableNode: ClickableNode, useDefault: Boolean): Drawable? {
         if (!clickableNode.logoPath.isEmpty()) {
-            val inputStream = PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.logoPath)
-            inputStream?.run {
-                return bitmap2Drawable(BitmapFactory.decodeStream(this)) // BitmapDrawable.createFromStream(inputStream, "")
+            PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.logoPath)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let { return bitmap2Drawable(it) }
             }
         }
         if (!clickableNode.iconPath.isEmpty()) {
-            val inputStream = PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.iconPath)
-            inputStream?.run {
-                return bitmap2Drawable(BitmapFactory.decodeStream(this)) // BitmapDrawable.createFromStream(inputStream, "")
+            PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.iconPath)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let { return bitmap2Drawable(it) }
             }
         }
         return if (useDefault) context.getDrawable(R.drawable.kr_shortcut_logo)!! else null
@@ -34,9 +32,8 @@ class IconPathAnalysis {
 
     fun loadIcon(context: Context, clickableNode: ClickableNode): Drawable? {
         if (!clickableNode.iconPath.isEmpty()) {
-            val inputStream = PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.iconPath)
-            inputStream?.run {
-                return bitmap2Drawable(BitmapFactory.decodeStream(this)) // BitmapDrawable.createFromStream(inputStream, "")
+            PathAnalysis(context, clickableNode.pageConfigDir).parsePath(clickableNode.iconPath)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let { return bitmap2Drawable(it) }
             }
         }
         return null

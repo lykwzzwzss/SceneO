@@ -17,11 +17,11 @@ import com.omarea.common.shell.RootFile
 import com.omarea.common.ui.DialogHelper
 import com.omarea.library.device.MiuiThermalAESUtil
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_miui_thermal.*
 import java.io.File
 import java.nio.charset.Charset
 
 class ActivityMiuiThermal : ActivityBase() {
+    private val thermal_config: android.widget.EditText get() = findViewById(R.id.thermal_config)
     private val REQUEST_CFG_FILE = 1
     private var currentFile = ""
     private var encrypted = true
@@ -64,9 +64,9 @@ class ActivityMiuiThermal : ActivityBase() {
     @SuppressLint("RestrictedApi")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_CFG_FILE && data != null && data.extras != null) {
-            val fileName = data.extras!!.getString("file");
-            if (!fileName!!.startsWith("thermal")) {
+        if (requestCode == REQUEST_CFG_FILE && data != null) {
+            val fileName = data.extras?.getString("file")
+            if (fileName != null && !fileName.startsWith("thermal")) {
                 currentFile = fileName
                 title = fileName
 

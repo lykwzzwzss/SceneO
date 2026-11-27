@@ -18,7 +18,8 @@ class TabIconHelper2(
         private var viewPager: ViewPager,
         private var activity: Activity,
         private val supportFragmentManager: FragmentManager,
-        private var layout: Int = R.layout.list_item_tab
+        private var layout: Int = R.layout.list_item_tab,
+        private val fadeDistantTabs: Boolean = false
 ) {
     private val fragments = ArrayList<Fragment>()
     private var views = ArrayList<View>()
@@ -64,7 +65,11 @@ class TabIconHelper2(
         fragments.add(fragment)
         adapter.notifyDataSetChanged()
 
-        tabsInited = false
+        if (fadeDistantTabs) {
+            tabLayout.addTab(tabLayout.newTab().setCustomView(layout).setContentDescription(text))
+        } else {
+            tabsInited = false
+        }
 
         return tabId
     }
@@ -75,26 +80,42 @@ class TabIconHelper2(
         return typedValue.data
     }
 
+    fun getTextColorPrimary(): Int {
+        val typedValue = TypedValue()
+        this.activity.theme.resolveAttribute(android.R.attr.textColorPrimary, typedValue, true)
+        return if (typedValue.resourceId != 0) {
+            activity.getColor(typedValue.resourceId)
+        } else {
+            typedValue.data
+        }
+    }
+
     fun updateHighlight() {
         val currentTab = tabLayout.selectedTabPosition
         if (currentTab > -1) {
+            val accent = getColorAccent()
+            val normal = getTextColorPrimary()
             for (i in 0 until tabLayout.tabCount) {
                 val tab = tabLayout.getTabAt(i)
-                tab?.customView?.alpha = (if (i == currentTab) {
-                    1f
-                } else {
-                    0.3f
-                })
+                val customView = tab?.customView
+                val selected = i == currentTab
+                customView?.alpha = if (selected) 1f else 0.45f
+                customView?.findViewById<ImageView>(R.id.ItemIcon)?.setColorFilter(if (selected) accent else normal)
+                customView?.findViewById<TextView>(R.id.ItemTitle)?.setTextColor(if (selected) accent else normal)
             }
         }
     }
 
     init {
-        tabLayout.setupWithViewPager(viewPager)
+        if (fadeDistantTabs) {
+            viewPager.addOnPageChangeListener(TabLayout.TabLayoutOnPageChangeListener(tabLayout))
+        } else {
+            tabLayout.setupWithViewPager(viewPager)
+        }
         // tabLayout.setSelectedTabIndicatorHeight(0)
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             private fun updateTab () {
-                if (!tabsInited) {
+                if (!fadeDistantTabs && !tabsInited) {
                     for (i in 0 until tabLayout.tabCount) {
                         val tab = tabLayout.getTabAt(i)
                         tab?.setCustomView(views.get(i))
@@ -106,6 +127,19 @@ class TabIconHelper2(
 
             override fun onTabSelected(tab: TabLayout.Tab?) {
                 this.updateTab()
+                val target = tab?.position ?: return
+                if (!fadeDistantTabs || target == viewPager.currentItem) return
+
+                viewPager.animate().cancel()
+                viewPager.alpha = 1f
+                val distant = kotlin.math.abs(target - viewPager.currentItem) > 1
+                if (distant && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    viewPager.alpha = 0.82f
+                    viewPager.setCurrentItem(target, false)
+                    viewPager.animate().alpha(1f).setDuration(150).start()
+                } else {
+                    viewPager.setCurrentItem(target, !distant)
+                }
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab?) {

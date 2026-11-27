@@ -20,6 +20,10 @@
             android:layout_height="wrap_content"
             android:layout_margin="5dp"
             android:textAllCaps="false"
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:textStyle="normal"
+            android:alpha="0.92"
             style="@style/textTitle" />
 
         <TextView
@@ -28,6 +32,9 @@
             android:layout_height="wrap_content"
             android:layout_marginLeft="5dp"
             android:layout_marginRight="5dp"
+            android:textSize="12sp"
+            android:alpha="0.72"
+            android:lineSpacingMultiplier="1.15"
             style="@style/textSmall" />
     </LinearLayout>
 </FrameLayout>

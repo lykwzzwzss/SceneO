@@ -44,8 +44,6 @@ public class KeepShell(private var rootMode: Boolean = true) {
         currentIsIdle = true
     }
 
-    //获取ROOT超时时间
-    private val GET_ROOT_TIMEOUT = 20000L
     private val mLock = ReentrantLock()
     private val LOCK_TIMEOUT = 10000L
     private var enterLockTime = 0L
@@ -84,11 +82,12 @@ public class KeepShell(private var rootMode: Boolean = true) {
         }
     }
 
+    @Synchronized
     private fun getRuntimeShell() {
         if (p != null) return
         val getSu = Thread(Runnable {
+            mLock.lockInterruptibly()
             try {
-                mLock.lockInterruptibly()
                 enterLockTime = System.currentTimeMillis()
                 p = if (rootMode) ShellExecutor.getSuperUserRuntime() else ShellExecutor.getRuntime()
                 out = p!!.outputStream
@@ -99,12 +98,14 @@ public class KeepShell(private var rootMode: Boolean = true) {
                         flush()
                     }
                 }
+                val proc = p
                 Thread(Runnable {
                     try {
-                        val errorReader =
-                                p!!.errorStream.bufferedReader()
-                        while (true) {
-                            Log.e("KeepShellPublic", errorReader.readLine())
+                        proc?.errorStream?.bufferedReader()?.use { errorReader ->
+                            while (true) {
+                                val errLine = errorReader.readLine() ?: break
+                                Log.e("KeepShellPublic", errLine)
+                            }
                         }
                     } catch (ex: Exception) {
                         Log.e("c", "" + ex.message)
@@ -141,26 +142,22 @@ public class KeepShell(private var rootMode: Boolean = true) {
         }
         getRuntimeShell()
 
-
+        mLock.lockInterruptibly()
         try {
-            mLock.lockInterruptibly()
             currentIsIdle = false
+            val currentReader = reader ?: return "error"
+            val currentOut = out ?: return "error"
 
-            out?.run {
-                GlobalScope.launch(Dispatchers.IO) {
-                    write(startTagBytes)
-                    write(cmd.toByteArray(Charset.defaultCharset()))
-                    write(endTagBytes)
-                    flush()
-                }
-            }
+            currentOut.write(startTagBytes)
+            currentOut.write(cmd.toByteArray(Charset.defaultCharset()))
+            currentOut.write(endTagBytes)
+            currentOut.flush()
 
+            shellOutputCache.clear()
             var unstart = true
-            while (true && reader != null) {
-                val line = reader!!.readLine()
-                if (line == null) {
-                    break
-                } else if (line.contains(endTag)) {
+            while (true) {
+                val line = currentReader.readLine() ?: break
+                if (line.contains(endTag)) {
                     shellOutputCache.append(line.substring(0, line.indexOf(endTag)))
                     break
                 } else if (line.contains(startTag)) {
@@ -172,8 +169,6 @@ public class KeepShell(private var rootMode: Boolean = true) {
                     shellOutputCache.append("\n")
                 }
             }
-            // Log.e("shell-unlock", cmd)
-            // Log.d("Shell", cmd.toString() + "\n" + "Result:"+results.toString().trim())
             return shellOutputCache.toString().trim()
         }
         catch (e: Exception) {

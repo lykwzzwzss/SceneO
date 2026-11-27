@@ -2,27 +2,14 @@ package com.omarea.vtools
 
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.content.Context
-import android.content.SharedPreferences
 import android.database.Cursor
 import android.net.Uri
-import android.util.Log
-import com.omarea.Scene
 import com.omarea.scene_mode.SceneMode
-import com.omarea.store.SceneConfigStore
-import com.omarea.store.SpfConfig
 
 class SceneFreezeProvider : ContentProvider() {
+    private val packageNamePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int {
         return 0
-    }
-
-    private var config: SharedPreferences? = null
-    private fun allowXposedOpen(): Boolean {
-        if (config == null) {
-            config = Scene.context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-        }
-        return config!!.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_XPOSED_OPEN, false)
     }
 
     private val whiteList = arrayOf(
@@ -58,15 +45,12 @@ class SceneFreezeProvider : ContentProvider() {
 
     // 解冻
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
-        if (values != null && values.containsKey("packageName") && values.containsKey("source")) {
-            val packageName = values.get("packageName").toString()
-            val source = values.get("source").toString()
-            if (whiteList.contains(source) || allowXposedOpen()) {
-                SceneMode.unfreezeApp(packageName)
-            }
-            return uri;
-        }
-        return null
+        val caller = callingPackage ?: return null
+        if (caller != context?.packageName && !whiteList.contains(caller)) return null
+        val packageName = values?.getAsString("packageName") ?: return null
+        if (!packageNamePattern.matches(packageName)) return null
+        SceneMode.unfreezeApp(packageName)
+        return uri
     }
 
     override fun onCreate(): Boolean {

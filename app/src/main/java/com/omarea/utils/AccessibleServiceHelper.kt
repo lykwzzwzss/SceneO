@@ -15,6 +15,11 @@ class AccessibleServiceHelper {
         return AccessibleServiceState().serviceRunning(context, "AccessibilityScenceMode")
     }
 
+    // 启动场景模式服务
+    fun startSceneModeService(context: Context): Boolean {
+        return AccessibilityServiceUtils().startService("${context.packageName}/${AccessibilityScenceMode::class.java.name}")
+    }
+
     // 停止场景模式服务
     fun stopSceneModeService(context: Context): Boolean {
         return AccessibilityServiceUtils().stopService("${context.packageName}/${AccessibilityScenceMode::class.java.name}")

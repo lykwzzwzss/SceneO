@@ -69,10 +69,9 @@
 
     <ListView
         android:overScrollMode="never"
-        android:background="@drawable/confirm_dialog_bg"
+        android:background="@drawable/dialog_list_bg"
         android:paddingEnd="5dp"
         android:id="@+id/item_list"
-        android:scrollbars="none"
         android:divider="@null"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />

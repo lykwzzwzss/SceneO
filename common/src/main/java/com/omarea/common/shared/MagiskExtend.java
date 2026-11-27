@@ -129,27 +129,23 @@ public class MagiskExtend {
     public static void magiskModuleInstall(Context context) {
         String moduleProp = "id=scene_systemless\n" +
                 "name=Scene的附加模块\n" +
-                "version=v1\n" +
-                "versionCode=1\n" +
+                "version=v2\n" +
+                "versionCode=2\n" +
                 "author=嘟嘟ski\n" +
-                "description=Scene提供的Magisk拓展模块，从而在不修改系统文件的情况下，更改一些参数\n" +
-                "minMagisk=17000\n";
+                "description=Scene提供的Systemless拓展模块（支持Magisk / KernelSU），可在不修改系统分区的情况下调整参数\n";
         String systemProp = "# This file will be read by resetprop\n" +
                 "# 示例: 更改 dpi\n" +
                 "# ro.sf.lcd_density=410\n" +
                 "# vendor.display.lcd_density=410\n";
         String service = "#!/system/bin/sh\n" +
-                "# 请不要硬编码/magisk/modname/...;相反，请使用$MODDIR/...\n" +
-                "# 这将使您的脚本兼容，即使Magisk以后改变挂载点\n" +
+                "# 请不要硬编码模块路径，请使用 $MODDIR/...\n" +
                 "MODDIR=${0%/*}\n" +
                 "\n" +
                 "# 该脚本将在设备开机后作为延迟服务启动\n" +
                 "\n" +
-                "# 下面，你也可以添加一些自己的代码" +
-                "\n";
+                "# 下面，你也可以添加一些自己的代码\n";
         String fsPostData = "#!/system/bin/sh\n" +
-                "# 请不要硬编码/magisk/modname/...;相反，请使用$MODDIR/...\n" +
-                "# 这将使您的脚本兼容，即使Magisk以后改变挂载点\n" +
+                "# 请不要硬编码模块路径，请使用 $MODDIR/...\n" +
                 "MODDIR=${0%/*}\n" +
                 "\n" +
                 "# 此脚本将在post-fs-data模式下执行\n";
@@ -163,35 +159,38 @@ public class MagiskExtend {
             }
 
             KeepShellPublic.INSTANCE.doCmdSync("mkdir -p /data/adb/magisk_merge_tmnt\n" +
-                    "$LOOP=`imgtool mount /data/adb/magisk_merge.img /data/adb/magisk_merge_tmnt`\n");
+                    "LOOP=`imgtool mount /data/adb/magisk_merge.img /data/adb/magisk_merge_tmnt`\n");
 
             // 写入 模块_update 目录
-            writeModuleFile(moduleProp, "module.prop", context);
-            writeModuleFile("", "auto_mount", context);
-            writeModuleFile("", "update", context);
+            writeModuleFile(moduleProp, "module.prop", context, "644");
+            writeModuleFile("", "auto_mount", context, "644");
+            writeModuleFile("", "update", context, "644");
 
             MAGISK_PATH = "/data/adb/magisk_merge_tmnt/scene_systemless/";
-            writeModuleFile("", "auto_mount", context);
-        } else {
-            writeModuleFile("", "update", context);
+            writeModuleFile("", "auto_mount", context, "644");
         }
 
         // 写入模块目录
-        writeModuleFile(moduleProp, "module.prop", context);
-        writeModuleFile(systemProp, "system.prop", context);
-        writeModuleFile(service, "service.sh", context);
-        writeModuleFile(fsPostData, "post-fs-data.sh", context);
-        // KeepShellPublic.INSTANCE.doCmdSync("imgtool umount /data/adb/magisk_merge_tmnt $LOOP");
+        writeModuleFile(moduleProp, "module.prop", context, "644");
+        if (!RootFile.INSTANCE.fileExists(MAGISK_PATH + "system.prop")) {
+            writeModuleFile(systemProp, "system.prop", context, "644");
+        }
+        if (!RootFile.INSTANCE.fileExists(MAGISK_PATH + "service.sh")) {
+            writeModuleFile(service, "service.sh", context, "755");
+        }
+        if (!RootFile.INSTANCE.fileExists(MAGISK_PATH + "post-fs-data.sh")) {
+            writeModuleFile(fsPostData, "post-fs-data.sh", context, "755");
+        }
     }
 
-    private static void writeModuleFile(String text, String name, Context context) {
+    private static void writeModuleFile(String text, String name, Context context, String mode) {
         if (!moduleInstalled()) {
-            KeepShellPublic.INSTANCE.doCmdSync("mkdir -p " + MAGISK_PATH);
+            KeepShellPublic.INSTANCE.doCmdSync("mkdir -p " + MAGISK_PATH + "\nchmod 755 " + MAGISK_PATH);
         }
         if (FileWrite.INSTANCE.writePrivateFile(text.getBytes(), name, context)) {
             String path = FileWrite.INSTANCE.getPrivateFilePath(context, name);
             String output = MAGISK_PATH + name;
-            KeepShellPublic.INSTANCE.doCmdSync("cp " + path + " " + output + "\nchmod 777 " + output);
+            KeepShellPublic.INSTANCE.doCmdSync("cp \"" + path + "\" \"" + output + "\"\nchmod " + mode + " \"" + output + "\"");
             File cache = new File(path);
             if (cache.exists()) {
                 cache.delete();
@@ -200,14 +199,14 @@ public class MagiskExtend {
     }
 
     /**
-     * 是否已经安装magisk并且版本合适
+     * 是否已经安装 Magisk / KernelSU / APatch 且支持模块
      *
-     * @return 是否已安装
+     * @return 是否已支持
      */
     public static boolean magiskSupported() {
         if (supported == -1 || MagiskVersion < 1) {
-            String magiskVersion = KeepShellPublic.INSTANCE.doCmdSync("magisk -V");
-            if (!magiskVersion.equals("error")) {
+            String magiskVersion = KeepShellPublic.INSTANCE.doCmdSync("magisk -V 2>/dev/null").trim();
+            if (!magiskVersion.isEmpty() && !magiskVersion.equals("error")) {
                 try {
                     MagiskVersion = Integer.parseInt(magiskVersion) / 1000;
                     supported = MagiskVersion >= 17 ? 1 : 0;
@@ -223,8 +222,21 @@ public class MagiskExtend {
                     }
                 } catch (Exception ignored) {
                 }
-            } else {
-                supported = 0;
+            }
+
+            if (supported != 1) {
+                boolean hasKsu = RootFile.INSTANCE.dirExists("/data/adb/ksu")
+                        || RootFile.INSTANCE.fileExists("/data/adb/ksud")
+                        || !KeepShellPublic.INSTANCE.doCmdSync("which ksud 2>/dev/null").trim().isEmpty();
+                boolean hasApatch = RootFile.INSTANCE.dirExists("/data/adb/ap")
+                        || RootFile.INSTANCE.fileExists("/data/adb/apd");
+                if (hasKsu || hasApatch) {
+                    MagiskVersion = 27;
+                    MAGISK_PATH = MAGISK_PATH_19 + "/" + MAGISK_MODULE_NAME + "/";
+                    supported = 1;
+                } else {
+                    supported = 0;
+                }
             }
         }
         return supported == 1;
@@ -236,7 +248,9 @@ public class MagiskExtend {
      * @return
      */
     public static boolean moduleInstalled() {
-        return magiskSupported() && RootFile.INSTANCE.fileExists(MAGISK_PATH + "module.prop");
+        return magiskSupported()
+                && RootFile.INSTANCE.fileExists(MAGISK_PATH + "module.prop")
+                && !RootFile.INSTANCE.fileExists(MAGISK_PATH + "remove");
     }
 
     public static boolean setSystemProp(String prop, String value) {
@@ -307,7 +321,7 @@ public class MagiskExtend {
         if (spaceValidation(getTotalSizeOfFilesInDir(new File(fromFile)))) {
             if (RootFile.INSTANCE.fileExists(fromFile)) {
                 KeepShellPublic.INSTANCE.doCmdSync("cp \"" + fromFile + "\" " + MAGISK_PATH + "system.prop\n" +
-                        "\nchmod 777 " + MAGISK_PATH + "service.sh");
+                        "chmod 644 " + MAGISK_PATH + "system.prop");
             }
             return true;
         }

@@ -33,7 +33,12 @@ class CpuConfigInstaller {
     }
 
     // 安装应用内自带的配置
-    fun installOfficialConfig(context: Context, afterCmds: String = "", active: Boolean = false): Boolean {
+    fun installOfficialConfig(
+        context: Context,
+        afterCmds: String = "",
+        active: Boolean = false,
+        preserveCustomModes: Boolean = false
+    ): Boolean {
         if (!dynamicSupport(context)) {
             return false
         }
@@ -76,7 +81,7 @@ class CpuConfigInstaller {
                         }
                         )
                 ).apply()
-                removeCustomModes(context)
+                if (!preserveCustomModes) removeCustomModes(context)
                 return true
             }
         } catch (ex: Exception) {
@@ -91,10 +96,10 @@ class CpuConfigInstaller {
             val source = config.getString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, ModeSwitcher.SOURCE_UNKNOWN)
             when (source) {
                 ModeSwitcher.SOURCE_SCENE_ACTIVE -> {
-                    installOfficialConfig(context, "", true)
+                    installOfficialConfig(context, active = true, preserveCustomModes = true)
                 }
                 ModeSwitcher.SOURCE_SCENE_CONSERVATIVE -> {
-                    installOfficialConfig(context, "", false)
+                    installOfficialConfig(context, preserveCustomModes = true)
                 }
             }
         }

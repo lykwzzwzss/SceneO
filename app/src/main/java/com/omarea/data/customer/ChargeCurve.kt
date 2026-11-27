@@ -60,6 +60,7 @@ class ChargeCurve(context: Context) : IEventReceiver {
 
     }
 
+    @Synchronized
     private fun startUpdate() {
         if (timer == null) {
             timer = Timer().apply {
@@ -93,6 +94,7 @@ class ChargeCurve(context: Context) : IEventReceiver {
         }
     }
 
+    @Synchronized
     private fun cancelUpdate() {
         timer?.run {
             cancel()

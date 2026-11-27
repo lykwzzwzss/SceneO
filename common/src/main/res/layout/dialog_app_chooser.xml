@@ -58,7 +58,6 @@
 
     <com.omarea.common.ui.OverScrollListView
         android:id="@+id/app_list"
-        android:scrollbars="none"
         android:layout_weight="1"
         android:divider="@null"
         android:layout_width="match_parent"

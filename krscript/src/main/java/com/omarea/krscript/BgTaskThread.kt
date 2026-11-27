@@ -39,7 +39,7 @@ class BgTaskThread(private var process: Process) : Thread() {
         private var STOP_CLICK_ACTION_NAME = context.packageName + ".TaskStop." + "N" + notificationID
         private val stopIntent = PendingIntent.getBroadcast(context, 0, Intent(STOP_CLICK_ACTION_NAME).apply {
             putExtra("id", notificationID)
-        }, PendingIntent.FLAG_UPDATE_CURRENT)
+        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         private val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent != null && intent.hasExtra("id")) {
@@ -51,16 +51,20 @@ class BgTaskThread(private var process: Process) : Thread() {
         }
 
         private fun updateNotification() {
-            if (notificationMessageRows.size > 8) {
-                synchronized(notificationMessageRows) {
+            val logText: String
+            val lastRow: String?
+            synchronized(notificationMessageRows) {
+                if (notificationMessageRows.size > 8) {
                     notificationMessageRows.remove(notificationMessageRows.first())
                     someIgnored = true
                 }
+                logText = notificationMessageRows.joinToString("", if (someIgnored) "……\n" else "").trim()
+                lastRow = notificationMessageRows.lastOrNull()
             }
 
             val expandView = RemoteViews(context.getPackageName(), R.layout.kr_task_notification)
             expandView.setTextViewText(R.id.kr_task_title, notificationTitle + "(" + notificationID + ")")
-            expandView.setTextViewText(R.id.kr_task_log, notificationMessageRows.joinToString("", if (someIgnored) "……\n" else "").trim())
+            expandView.setTextViewText(R.id.kr_task_log, logText)
             expandView.setProgressBar(R.id.kr_task_progress, progressTotal, progressCurrent, progressTotal < 0)
             expandView.setViewVisibility(R.id.kr_task_progress, if (progressTotal == progressCurrent) View.GONE else View.VISIBLE)
             expandView.setViewVisibility(R.id.kr_task_stop, if ((forceStop == null && !runnableNode.interruptable) || isFinished) View.GONE else View.VISIBLE)
@@ -68,46 +72,33 @@ class BgTaskThread(private var process: Process) : Thread() {
                 expandView.setOnClickPendingIntent(R.id.kr_task_stop, stopIntent)
             }
 
-            val notificationBuilder = Notification.Builder(context)
+            if (!channelCreated) {
+                val channel = NotificationChannel(channelId, context.getString(R.string.kr_script_task_notification), NotificationManager.IMPORTANCE_DEFAULT)
+                channel.enableLights(false)
+                channel.enableVibration(false)
+                channel.setSound(null, null)
+                notificationManager.createNotificationChannel(channel)
+            }
+            channelCreated = true
+
+            val notificationBuilder = Notification.Builder(context, channelId)
                     .setContentTitle("" + notificationTitle + "(" + notificationID + ")")
-                    .setContentText("" + notificationMShortMsg + " >> " + notificationMessageRows.lastOrNull())
+                    .setContentText("" + notificationMShortMsg + " >> " + lastRow)
                     .setSmallIcon(R.drawable.kr_run)
                     .setAutoCancel(true)
                     .setWhen(System.currentTimeMillis())
+                    .setCustomBigContentView(expandView)
             if (progressTotal != progressCurrent) {
                 notificationBuilder.setProgress(progressTotal, progressCurrent, progressTotal < 0)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                notificationBuilder.setCustomBigContentView(expandView)
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!channelCreated) {
-                    val channel = NotificationChannel(channelId, context.getString(R.string.kr_script_task_notification), NotificationManager.IMPORTANCE_DEFAULT)
-                    channel.enableLights(false)
-                    channel.enableVibration(false)
-                    channel.setSound(null, null)
-                    notificationManager.createNotificationChannel(channel)
-                }
-                channelCreated = true
-                notificationBuilder.setChannelId(channelId)
-            } else {
-                notificationBuilder.setSound(null)
-                notificationBuilder.setVibrate(null)
-            }
-
             val notification = notificationBuilder.build()
-
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                notification.bigContentView = expandView
-            }
 
             if (!isFinished) {
                 notification!!.flags = Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT
             }
 
-            notificationManager.notify(notificationID, notification); // 发送通知
+            notificationManager.notify(notificationID, notification) // 发送通知
         }
 
         override fun updateLog(msg: SpannableString?) {
@@ -133,7 +124,7 @@ class BgTaskThread(private var process: Process) : Thread() {
 
         override fun onExit(msg: Any?) {
             try {
-                // context.unregisterReceiver(receiver)
+                context.unregisterReceiver(receiver)
             } catch (ex: java.lang.Exception) {
             }
             isFinished = true

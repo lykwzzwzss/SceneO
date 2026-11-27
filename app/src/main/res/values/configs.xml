@@ -177,10 +177,8 @@
         <item>com.omarea.gesture</item>
         <item>com.omarea.filter</item>
         <item>com.topjohnwu.magisk</item>
-        <item>org.meowcat.edxposed.manager</item>
         <item>com.mi.android.globallauncher </item>
         <item>com.pittvandewitt.viperfx</item>
-        <item>com.omarea.vaddin</item>
     </string-array>
 
     <string name="toolkit_install_path">toolkit</string>
@@ -220,7 +218,4 @@
     <string name="power_fastboot_cmd">sync;reboot bootloader;</string>
     <string name="power_recovery_cmd">sync;reboot recovery;</string>
     <string name="power_emergency_cmd">sync;reboot edl;</string>
-
-    <string name="swap_module_target_version">3204</string>
-    <string name="swap_module_download_url">https://vtools.oss-cn-beijing.aliyuncs.com/addin/swap-controller-3.2.4.zip</string>
 </resources>

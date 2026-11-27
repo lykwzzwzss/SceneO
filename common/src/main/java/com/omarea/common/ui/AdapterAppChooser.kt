@@ -139,10 +139,13 @@ class AdapterAppChooser(
             if (icon == null && !app.notFound) {
                 try {
                     val installInfo = context.packageManager.getPackageInfo(packageName, 0)
-                    iconCaches.put(
-                            packageName,
-                            installInfo.applicationInfo.loadIcon(context.packageManager)
-                    )
+                    val appInfo = installInfo.applicationInfo
+                    if (appInfo != null) {
+                        iconCaches.put(
+                                packageName,
+                                appInfo.loadIcon(context.packageManager)
+                        )
+                    }
                 } catch (ex: Exception) {
                     app.notFound = true
                 } finally {
@@ -192,6 +195,7 @@ class AdapterAppChooser(
                 itemDesc = convertView.findViewById(R.id.ItemDesc)
                 imgView = convertView.findViewById(R.id.ItemIcon)
                 checkBox = convertView.findViewById(R.id.ItemChecBox)
+                convertView.tag = this
             }
         }
 

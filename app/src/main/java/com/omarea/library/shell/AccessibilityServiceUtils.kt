@@ -7,35 +7,34 @@ import com.omarea.common.shell.KeepShellPublic
  */
 
 class AccessibilityServiceUtils {
-    /*
-    # 使用Shell启动服务
-
-    settings put secure accessibility_enabled 0
-    services=`settings get secure enabled_accessibility_services`
-    service='com.omarea.vtools/com.omarea.vtools.AccessibilityScenceMode'
-    include=`echo "$services" | grep "$service"`
-    if [ ! -n "$services" ]; then
-      settings put secure enabled_accessibility_services "$service"
-    elif [ ! -n "$include" ]; then
-      settings put secure enabled_accessibility_services "$services:$service"
-    fi
-    settings put secure accessibility_enabled 1
-    */
+    fun startService(serviceName: String): Boolean {
+        val raw = KeepShellPublic.doCmdSync("settings get secure enabled_accessibility_services").trim()
+        val services = raw.split(":")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "null" }
+            .toMutableList()
+        if (!services.contains(serviceName)) {
+            services.add(serviceName)
+        }
+        val joined = services.joinToString(":")
+        val result = KeepShellPublic.doCmdSync(
+            "settings put secure enabled_accessibility_services '$joined'\n" +
+            "settings put secure accessibility_enabled 1"
+        )
+        return result != "error"
+    }
 
     fun stopService(serviceName: String): Boolean {
-        val servicesStr = KeepShellPublic.doCmdSync("settings get secure enabled_accessibility_services")
+        val servicesStr = KeepShellPublic.doCmdSync("settings get secure enabled_accessibility_services").trim()
         if (servicesStr.contains(serviceName)) {
-            val serviceBuilder = StringBuilder()
-            val services = servicesStr.split(":")
-            for (service in services) {
-                if (service != serviceName) {
-                    if (serviceBuilder.isNotEmpty()) {
-                        serviceBuilder.append(":")
-                    }
-                    serviceBuilder.append(service)
-                }
-            }
-            KeepShellPublic.doCmdSync("settings put secure enabled_accessibility_services $serviceBuilder\nsettings put secure accessibility_enabled 1")
+            val joined = servicesStr.split(":")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != "null" && it != serviceName }
+                .joinToString(":")
+            KeepShellPublic.doCmdSync(
+                "settings put secure enabled_accessibility_services '$joined'\n" +
+                "settings put secure accessibility_enabled 1"
+            )
         }
         return true
     }

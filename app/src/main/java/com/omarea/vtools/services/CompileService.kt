@@ -46,27 +46,19 @@ class CompileService : IntentService("vtools-compile") {
     }
 
     private fun updateNotification(title: String, text: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(NotificationChannel("vtool-compile", "后台编译", NotificationManager.IMPORTANCE_LOW))
-            nm.notify(990, NotificationCompat.Builder(this, "vtool-compile").setSmallIcon(R.drawable.process)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .build())
-        } else {
-            nm.notify(990, NotificationCompat.Builder(this).setSmallIcon(R.drawable.process).setSubText(title).setContentText(text).build())
-        }
+        nm.createNotificationChannel(NotificationChannel("vtool-compile", "后台编译", NotificationManager.IMPORTANCE_LOW))
+        nm.notify(990, NotificationCompat.Builder(this, "vtool-compile").setSmallIcon(R.drawable.process)
+                .setContentTitle(title)
+                .setContentText(text)
+                .build())
     }
 
     private fun updateNotification(title: String, text: String, total: Int, current: Int, autoCancel: Boolean = true) {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!channelCreated) {
-                nm.createNotificationChannel(NotificationChannel("vtool-compile", "后台编译", NotificationManager.IMPORTANCE_LOW))
-                channelCreated = true
-            }
-            NotificationCompat.Builder(this, "vtool-compile")
-        } else {
-            NotificationCompat.Builder(this)
+        if (!channelCreated) {
+            nm.createNotificationChannel(NotificationChannel("vtool-compile", "后台编译", NotificationManager.IMPORTANCE_LOW))
+            channelCreated = true
         }
+        val builder = NotificationCompat.Builder(this, "vtool-compile")
 
         nm.notify(990, builder
                 .setSmallIcon(R.drawable.process)
@@ -119,7 +111,7 @@ class CompileService : IntentService("vtools-compile") {
         if (compile_method == "reset") {
             val cmdBuilder = StringBuilder()
             for (packageName in packageNames) {
-                if (true) {
+                if (!compileCanceled) {
                     updateNotification(getString(R.string.dex2oat_reset_running), packageName, total, current)
                     cmdBuilder.append("am broadcast -n com.omarea.vtools/com.omarea.vtools.ReceiverCompileState --ei current $current --ei total $total --es packageName $packageName\n")
                     cmdBuilder.append("cmd package compile --reset ${packageName}\n")
@@ -139,7 +131,7 @@ class CompileService : IntentService("vtools-compile") {
             Scene.Companion.toast("重置过程中手机会有点卡，请耐心等待~", Toast.LENGTH_LONG)
         } else {
             for (packageName in packageNames) {
-                if (true) {
+                if (!compileCanceled) {
                     updateNotification(getString(R.string.dex2oat_compiling) + "[" + compile_method + "]", "[$current/$total]$packageName", total, current)
                     keepShell.doCmdSync("cmd package compile -m ${compile_method} ${packageName}")
                     current++
@@ -147,7 +139,6 @@ class CompileService : IntentService("vtools-compile") {
                     break
                 }
             }
-            keepShell.doCmdSync("cmd package compile -m ${compile_method} ${packageName}")
         }
         this.hideNotification()
         keepShell.tryExit()
@@ -156,11 +147,7 @@ class CompileService : IntentService("vtools-compile") {
 
     private fun hideNotification() {
         if (compileCanceled) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                nm.cancel(990)
-            } else {
-                nm.cancel(990)
-            }
+            nm.cancel(990)
         } else {
             updateNotification("complete!", getString(R.string.dex2oat_completed), 100, 100, true)
         }
@@ -169,7 +156,9 @@ class CompileService : IntentService("vtools-compile") {
 
     override fun onDestroy() {
         this.hideNotification()
-        mWakeLock.release()
+        if (mWakeLock.isHeld) {
+            mWakeLock.release()
+        }
 
         super.onDestroy()
     }

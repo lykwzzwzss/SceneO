@@ -46,38 +46,33 @@ public class FpsWatchStore extends SQLiteOpenHelper {
 
     // 获取总充入电量
     public int getSum() {
-        int total = 0;
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select sum(io) as total from charge_history", new String[]{});
-            while (cursor.moveToNext()) {
-                total = (int) (cursor.getLong(cursor.getColumnIndex("total")) / 3600);
-            }
-            cursor.close();
-            sqLiteDatabase.close();
-        } catch (Exception ignored) {
-
-        }
-        return total;
+        return 0;
     }
 
     // 列举会话
     public ArrayList<FpsWatchSession> sessions() {
         ArrayList<FpsWatchSession> histories = new ArrayList<>();
+        SQLiteDatabase sqLiteDatabase = null;
+        Cursor cursor = null;
         try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select * from session", new String[]{});
+            sqLiteDatabase = this.getReadableDatabase();
+            cursor = sqLiteDatabase.rawQuery("select * from session", new String[]{});
             while (cursor.moveToNext()) {
+                final Cursor c = cursor;
                 histories.add(new FpsWatchSession() {{
-                    sessionId = cursor.getLong(cursor.getColumnIndex("id"));
-                    packageName = cursor.getString(cursor.getColumnIndex("package_name"));
-                    beginTime = cursor.getLong(cursor.getColumnIndex("time_begin"));
+                    sessionId = c.getLong(c.getColumnIndex("id"));
+                    packageName = c.getString(c.getColumnIndex("package_name"));
+                    beginTime = c.getLong(c.getColumnIndex("time_begin"));
                 }});
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
-
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+            if (sqLiteDatabase != null) {
+                sqLiteDatabase.close();
+            }
         }
         return histories;
     }

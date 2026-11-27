@@ -1,166 +1,33 @@
 package com.omarea.common.ui;
 
-import android.app.Activity;
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
-import android.graphics.Matrix;
-import android.graphics.Paint;
-import android.renderscript.Allocation;
-import android.renderscript.Element;
-import android.renderscript.RenderScript;
-import android.renderscript.ScriptIntrinsicBlur;
 import android.view.View;
 
 public class FastBlurUtility {
 
-    /**
-     * 获得模糊化的背景图片
-     *
-     * @param activity 获取模糊化的背景activity
-     * @return 模糊化的背景图片
-     */
-    public static Bitmap getBlurBackgroundDrawer(Activity activity) {
-        Bitmap bmp = takeScreenShot(activity);
-        return startBlurBackground(bmp);
-
-        /*
-        Long startTime = System.currentTimeMillis();
-        Log.d("Scene", "takeScreenShot");
-        Bitmap bmp = takeScreenShot(activity);
-        Log.d("Scene", "startBlurBackground" + (System.currentTimeMillis() - startTime));
-        startBlurBackground(bmp);
-        // Bitmap bitmap = startBlurBackground(bmp);
-        Log.d("Scene", "Blur Completed！"+ (System.currentTimeMillis() - startTime));
-        Bitmap bitmap = blur(bmp, activity);
-        Log.d("Scene", "Blur Completed！"+ (System.currentTimeMillis() - startTime));
-        return bitmap;
-        */
-    }
-
-
-    // 实测RenderScript做模糊性能反而更低...
-    private static Bitmap blur(Bitmap bitmap, Context context) {
-        if (bitmap == null) {
+    static Bitmap captureDialogBackdrop(View decor) {
+        if (decor.getWidth() == 0 || decor.getHeight() == 0) return null;
+        int width = Math.max(1, Math.round(decor.getWidth() * 0.10f));
+        int height = Math.max(1, Math.round(decor.getHeight() * 0.10f));
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(bitmap);
+            canvas.scale(width / (float) decor.getWidth(), height / (float) decor.getHeight());
+            decor.draw(canvas);
             return bitmap;
-        }
-
-        //使用RenderScript对图片进行高斯模糊处理
-        Bitmap output = Bitmap.createBitmap(bitmap); // 创建输出图片
-        RenderScript rs = RenderScript.create(context); // 构建一个RenderScript对象
-        ScriptIntrinsicBlur gaussianBlue = ScriptIntrinsicBlur.create(rs, Element.U8_4(rs)); //
-        // 创建高斯模糊脚本
-        Allocation allIn = Allocation.createFromBitmap(rs, bitmap); // 开辟输入内存
-        Allocation allOut = Allocation.createFromBitmap(rs, output); // 开辟输出内存
-        float radius = 10f; //设置模糊半径
-        gaussianBlue.setRadius(radius); // 设置模糊半径，范围0f<radius<=25f
-        gaussianBlue.setInput(allIn); // 设置输入内存
-        gaussianBlue.forEach(allOut); // 模糊编码，并将内存填入输出内存
-        allOut.copyTo(output); // 将输出内存编码为Bitmap，图片大小必须注意
-        rs.destroy();
-        //rs.releaseAllContexts(); // 关闭RenderScript对象，API>=23则使用rs.releaseAllContexts()
-        return output;
-    }
-
-    /**
-     * 截屏
-     *
-     * @param activity 截屏的activity
-     * @return 截屏图片
-     */
-    private static Bitmap takeScreenShot(Activity activity) {
-        View view = activity.getWindow().getDecorView();
-        view.setDrawingCacheEnabled(true);
-        view.buildDrawingCache();
-        Bitmap b1 = view.getDrawingCache();
-
-        if (b1 != null) {
-            // 获取屏幕长和高
-            int width = activity.getResources().getDisplayMetrics().widthPixels;
-            int height = activity.getResources().getDisplayMetrics().heightPixels;
-
-            try {
-                Bitmap bmp = Bitmap.createBitmap(b1, 0, 0, width, height);
-                view.destroyDrawingCache();
-                return bmp;
-            } catch (Exception ignored) {
-            }
-        }
-        return null;
-    }
-
-    // 使图片变暗
-    public static Bitmap getDimmedBitmap(Bitmap bitmap) {
-        if (bitmap == null) {
+        } catch (RuntimeException exception) {
+            bitmap.recycle();
             return null;
         }
-
-        int width, height;
-        height = bitmap.getHeight();
-        width = bitmap.getWidth();
-        Bitmap bmpGrayscale = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(bmpGrayscale);
-        Paint paint = new Paint();
-        paint.setAntiAlias(true);
-        ColorMatrix cm = new ColorMatrix();
-        // cm.setSaturation(0);
-        float contrast = 0.95f;
-        cm.set(new float[]{
-                contrast, 0, 0, 0, 0,
-                0, contrast, 0, 0, 0,
-                0, 0, contrast, 0, 0,
-                0, 0, 0, 1, 0});
-        ColorMatrixColorFilter f = new ColorMatrixColorFilter(cm);
-        paint.setColorFilter(f);
-        c.drawBitmap(bitmap, 0, 0, paint);
-        return bmpGrayscale;
     }
 
-    private static Bitmap startBlurBackground(Bitmap bkg) {
-        if (bkg == null) {
-            return null;
-        }
-        float radius = 8; //模糊程度
-
-        Bitmap overlay = fastBlur(small(bkg), (int) radius);
-        return big(getDimmedBitmap(overlay));
+    static Bitmap blurDialogBackdrop(Bitmap bitmap) {
+        return fastBlur(bitmap, 8);
     }
 
-    /**
-     * 放大图片
-     *
-     * @param bitmap 需要放大的图片
-     * @return 放大的图片
-     */
-    private static Bitmap big(Bitmap bitmap) {
-        Matrix matrix = new Matrix();
-        matrix.postScale(4f, 4f);
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-    }
-
-    /**
-     * 缩小图片
-     *
-     * @param bitmap 需要缩小的图片
-     * @return 缩小的图片
-     */
-    private static Bitmap small(Bitmap bitmap) {
-        Matrix matrix = new Matrix();
-        matrix.postScale(0.10f, 0.10f);
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-    }
-
-    /**
-     * 将图片模糊化
-     *
-     * @param sentBitmap 需要模糊的图片
-     * @param radius     模糊程度
-     * @return 模糊后的图片
-     */
     private static Bitmap fastBlur(Bitmap sentBitmap, int radius) {
-        Bitmap bitmap = sentBitmap.copy(sentBitmap.getConfig(), true);
+        Bitmap bitmap = sentBitmap.isMutable() ? sentBitmap : sentBitmap.copy(sentBitmap.getConfig(), true);
 
         if (radius < 1) {
             return (null);

@@ -60,7 +60,7 @@ class ListItemText(private val context: Context,
                         }
 
                         override fun updateDrawState(ds: TextPaint) {
-                            ds.color = if (row.color != 1) ds.linkColor else row.color
+                            ds.color = if (row.color != -1) row.color else ds.linkColor
                             ds.isUnderlineText = row.underline
                         }
                     }, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -73,7 +73,7 @@ class ListItemText(private val context: Context,
                         }
 
                         override fun updateDrawState(ds: TextPaint) {
-                            ds.color = if (row.color != 1) ds.linkColor else row.color
+                            ds.color = if (row.color != -1) row.color else ds.linkColor
                             ds.isUnderlineText = row.underline
                         }
                     }, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -89,7 +89,7 @@ class ListItemText(private val context: Context,
                         }
 
                         override fun updateDrawState(ds: TextPaint) {
-                            ds.color = if (row.color != 1) ds.linkColor else row.color
+                            ds.color = if (row.color != -1) row.color else ds.linkColor
                             ds.isUnderlineText = row.underline
                         }
                     }, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

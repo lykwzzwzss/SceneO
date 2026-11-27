@@ -135,8 +135,9 @@ public class ScriptEnvironmen {
     private static String createShellCache(Context context, String script) {
         String md5 = md5(script);
         String outputPath = "kr-script/cache/" + md5 + ".sh";
-        if (new File(outputPath).exists()) {
-            return outputPath;
+        String absPath = FileWrite.INSTANCE.getPrivateFilePath(context, outputPath);
+        if (new File(absPath).exists()) {
+            return absPath;
         }
 
         byte[] bytes = ("#!/system/bin/sh\n\n" + script)
@@ -145,7 +146,7 @@ public class ScriptEnvironmen {
                 .replaceAll("\r", "\n")
                 .getBytes();
         if (FileWrite.INSTANCE.writePrivateFile(bytes, outputPath, context)) {
-            return FileWrite.INSTANCE.getPrivateFilePath(context, outputPath);
+            return absPath;
         }
         return "";
     }
@@ -205,7 +206,7 @@ public class ScriptEnvironmen {
             stringBuilder.append("export PAGE_CONFIG_DIR=''\n");
             stringBuilder.append("export PAGE_CONFIG_FILE=''\n");
             stringBuilder.append("export PAGE_WORK_DIR=''\n");
-            stringBuilder.append("export PAGE_WORK_DIR=''\n");
+            stringBuilder.append("export PAGE_WORK_FILE=''\n");
         }
 
         stringBuilder.append("\n\n");

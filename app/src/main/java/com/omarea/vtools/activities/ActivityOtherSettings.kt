@@ -17,9 +17,15 @@ import com.omarea.shell_utils.AppErrorLogcatUtils
 import com.omarea.store.SpfConfig
 import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_other_settings.*
 
 class ActivityOtherSettings : ActivityBase() {
+    private val settings_disable_selinux: android.widget.Switch get() = findViewById(R.id.settings_disable_selinux)
+    private val settings_black_notification: android.widget.Switch get() = findViewById(R.id.settings_black_notification)
+    private val settings_debug_layer: android.widget.Switch get() = findViewById(R.id.settings_debug_layer)
+    private val settings_help_icon: android.widget.Switch get() = findViewById(R.id.settings_help_icon)
+    private val settings_auto_exit: android.widget.Switch get() = findViewById(R.id.settings_auto_exit)
+    private val settings_logcat: android.widget.Button get() = findViewById(R.id.settings_logcat)
+    private val settings_log_content: android.widget.EditText get() = findViewById(R.id.settings_log_content)
     private lateinit var spf: SharedPreferences
     private var myHandler = Handler(Looper.getMainLooper())
 

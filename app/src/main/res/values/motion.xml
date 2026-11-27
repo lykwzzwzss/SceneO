@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <fraction name="detail_slide_distance">16%p</fraction>
+    <fraction name="detail_parallax_distance">-4%p</fraction>
+</resources>

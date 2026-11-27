@@ -1,10 +1,10 @@
 package com.omarea.data
 
 import android.util.Log
-import java.util.*
+import java.util.concurrent.CopyOnWriteArrayList
 
 object EventBus {
-    private val eventReceivers = ArrayList<IEventReceiver>()
+    private val eventReceivers = CopyOnWriteArrayList<IEventReceiver>()
 
     /**
      * 发布事件
@@ -12,21 +12,18 @@ object EventBus {
      * @param eventType 事件类型
      */
     fun publish(eventType: EventType?, data: HashMap<String, Any>? = null) {
-        if (eventReceivers.size > 0) {
-            // 复制一个副本用于循环，避免在运行过程中unsubscibe致使eventReceivers发生变化而崩溃
-            val temp = ArrayList(eventReceivers)
-            for (eventReceiver in temp) {
-                try {
-                    if (eventReceiver.eventFilter(eventType!!)) {
-                        if (eventReceiver.isAsync) {
-                            HandlerThread(eventReceiver, eventType, data).start()
-                        } else {
-                            eventReceiver.onReceive(eventType, data)
-                        }
+        if (eventType == null || eventReceivers.isEmpty()) return
+        for (eventReceiver in eventReceivers) {
+            try {
+                if (eventReceiver.eventFilter(eventType)) {
+                    if (eventReceiver.isAsync) {
+                        HandlerThread(eventReceiver, eventType, data).start()
+                    } else {
+                        eventReceiver.onReceive(eventType, data)
                     }
-                } catch (ex: Exception) {
-                    Log.e("SceneEventBus", "" + ex.message)
                 }
+            } catch (ex: Exception) {
+                Log.e("SceneEventBus", "" + ex.message)
             }
         }
     }
@@ -37,8 +34,7 @@ object EventBus {
      * @param eventReceiver 事件接收器
      */
     fun subscribe(eventReceiver: IEventReceiver) {
-        if (!eventReceivers.contains(eventReceiver)) {
-            eventReceivers.add(eventReceiver)
+        if (eventReceivers.addIfAbsent(eventReceiver)) {
             eventReceiver.onSubscribe()
         }
     }
@@ -49,15 +45,18 @@ object EventBus {
      * @param eventReceiver 事件接收器
      */
     fun unsubscribe(eventReceiver: IEventReceiver) {
-        if (eventReceivers.contains(eventReceiver)) {
-            eventReceivers.remove(eventReceiver)
+        if (eventReceivers.remove(eventReceiver)) {
             eventReceiver.onUnsubscribe()
         }
     }
 
-    internal class HandlerThread(private val eventReceiver: IEventReceiver, private val eventType: EventType?, private val data: HashMap<String, Any>?) : Thread() {
+    internal class HandlerThread(
+        private val eventReceiver: IEventReceiver,
+        private val eventType: EventType,
+        private val data: HashMap<String, Any>?
+    ) : Thread() {
         override fun run() {
-            eventReceiver.onReceive(eventType!!, data)
+            eventReceiver.onReceive(eventType, data)
         }
     }
 }

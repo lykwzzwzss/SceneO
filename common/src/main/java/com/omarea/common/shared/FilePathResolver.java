@@ -40,8 +40,9 @@ public class FilePathResolver {
                 final String type = split[0];
 
                 if ("primary".equalsIgnoreCase(type)) {
-                    return Environment.getExternalStorageDirectory() + "/"
-                            + split[1];
+                    return split.length > 1
+                            ? Environment.getExternalStorageDirectory() + "/" + split[1]
+                            : Environment.getExternalStorageDirectory().getAbsolutePath();
                 }
             }
             // DownloadsProvider
@@ -81,6 +82,9 @@ public class FilePathResolver {
                     contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
                 }
 
+                if (split.length < 2) {
+                    return null;
+                }
                 final String selection = "_id=?";
                 final String[] selectionArgs = new String[]{split[1]};
 
@@ -188,10 +192,14 @@ public class FilePathResolver {
             Cursor returnCursor = context.getContentResolver().query(uri, null,
                     null, null, null);
             if (returnCursor != null) {
-                int nameIndex = returnCursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                returnCursor.moveToFirst();
-                filename = returnCursor.getString(nameIndex);
-                returnCursor.close();
+                try {
+                    int nameIndex = returnCursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex >= 0 && returnCursor.moveToFirst()) {
+                        filename = returnCursor.getString(nameIndex);
+                    }
+                } finally {
+                    returnCursor.close();
+                }
             }
         }
 
@@ -258,16 +266,21 @@ public class FilePathResolver {
         BufferedOutputStream bos = null;
         try {
             is = context.getContentResolver().openInputStream(uri);
+            if (is == null) return;
             bos = new BufferedOutputStream(new FileOutputStream(destinationPath, false));
             byte[] buf = new byte[1024];
-            is.read(buf);
-            do {
-                bos.write(buf);
-            } while (is.read(buf) != -1);
+            int len;
+            while ((len = is.read(buf)) != -1) {
+                bos.write(buf, 0, len);
+            }
         } catch (IOException ignored) {
         } finally {
             try {
                 if (is != null) is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+            try {
                 if (bos != null) bos.close();
             } catch (IOException e) {
                 e.printStackTrace();

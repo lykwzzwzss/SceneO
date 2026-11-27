@@ -22,13 +22,40 @@ import com.omarea.store.CpuConfigStorage
 import com.omarea.store.SpfConfig
 import com.omarea.utils.AccessibleServiceHelper
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_cpu_control.*
 import java.util.*
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.collections.ArrayList
 import kotlin.collections.HashMap
 
 class ActivityCpuControl : ActivityBase() {
+    private val cpu_help_text: android.widget.LinearLayout get() = findViewById(R.id.cpu_help_text)
+    private val cpu_apply_boot: android.widget.LinearLayout get() = findViewById(R.id.cpu_apply_boot)
+    private val cpu_apply_onboot: android.widget.Switch get() = findViewById(R.id.cpu_apply_onboot)
+    private val cpuset_bg: android.widget.TextView get() = findViewById(R.id.cpuset_bg)
+    private val cpuset_system_bg: android.widget.TextView get() = findViewById(R.id.cpuset_system_bg)
+    private val cpuset_foreground: android.widget.TextView get() = findViewById(R.id.cpuset_foreground)
+    private val cpuset_top_app: android.widget.TextView get() = findViewById(R.id.cpuset_top_app)
+    private val cpu_cluster_list: android.widget.LinearLayout get() = findViewById(R.id.cpu_cluster_list)
+    private val gpu_params: android.view.View get() = findViewById(R.id.gpu_params)
+    private val gpu_min_freq: android.widget.TextView get() = findViewById(R.id.gpu_min_freq)
+    private val gpu_max_freq: android.widget.TextView get() = findViewById(R.id.gpu_max_freq)
+    private val gpu_governor: android.widget.TextView get() = findViewById(R.id.gpu_governor)
+    private val adreno_gpu_power: android.view.View get() = findViewById(R.id.adreno_gpu_power)
+    private val adreno_gpu_min_pl: android.widget.TextView get() = findViewById(R.id.adreno_gpu_min_pl)
+    private val adreno_gpu_max_pl: android.widget.TextView get() = findViewById(R.id.adreno_gpu_max_pl)
+    private val adreno_gpu_default_pl: android.widget.TextView get() = findViewById(R.id.adreno_gpu_default_pl)
+    private val qualcomm_thermal: android.view.View get() = findViewById(R.id.qualcomm_thermal)
+    private val thermal_core_control: android.widget.CheckBox get() = findViewById(R.id.thermal_core_control)
+    private val thermal_vdd: android.widget.CheckBox get() = findViewById(R.id.thermal_vdd)
+    private val thermal_paramters: android.widget.CheckBox get() = findViewById(R.id.thermal_paramters)
+    private val cpu_exynos: android.view.View get() = findViewById(R.id.cpu_exynos)
+    private val exynos_cpuhotplug: android.widget.CheckBox get() = findViewById(R.id.exynos_cpuhotplug)
+    private val exynos_hmp_up: android.widget.SeekBar get() = findViewById(R.id.exynos_hmp_up)
+    private val exynos_hmp_up_text: android.widget.TextView get() = findViewById(R.id.exynos_hmp_up_text)
+    private val exynos_hmp_down: android.widget.SeekBar get() = findViewById(R.id.exynos_hmp_down)
+    private val exynos_hmp_down_text: android.widget.TextView get() = findViewById(R.id.exynos_hmp_down_text)
+    private val exynos_hmp_booster: android.widget.CheckBox get() = findViewById(R.id.exynos_hmp_booster)
+    private val cpu_cores: android.view.ViewGroup get() = findViewById(R.id.cpu_cores)
     // 应用到指定的配置模式
     private var cpuModeName: String? = null
 

@@ -11,38 +11,21 @@ class LocationHelper {
      * 启用GPS
      */
     fun enableGPS() {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P)
         // 1:GPS      2:GPRS WIFI      3: ALL
-            KeepShellPublic.doCmdSync("settings put secure location_mode 3")
-        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-            KeepShellPublic.doCmdSync("settings put secure location_providers_allowed +gps")
-        else
-            KeepShellPublic.doCmdSync("settings put secure location_providers_allowed gps,network")
+        KeepShellPublic.doCmdSync("settings put secure location_mode 3")
     }
 
     /**
      * 禁用GPS
      */
     fun disableGPS() {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P)
-            KeepShellPublic.doCmdSync("settings put secure location_mode 0")
-        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            KeepShellPublic.doCmdSync("settings put secure location_providers_allowed -gps")
-        } else {
-            KeepShellPublic.doCmdSync("settings put secure location_providers_allowed network")
-        }
+        KeepShellPublic.doCmdSync("settings put secure location_mode 0")
     }
 
     /**
      * 禁用定位
      */
     fun disableLocation() {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P)
-            KeepShellPublic.doCmdSync("settings put secure location_mode 0")
-        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            KeepShellPublic.doCmdSync("settings put secure location_providers_allowed -gps,-network")
-        } else {
-            KeepShellPublic.doCmdSync("settings delete secure location_providers_allowed")
-        }
+        KeepShellPublic.doCmdSync("settings put secure location_mode 0")
     }
 }

@@ -14,11 +14,11 @@ import com.omarea.vtools.dialogs.DialogAddinModifyDPI
 import com.omarea.vtools.dialogs.DialogAddinModifyDevice
 import com.omarea.vtools.dialogs.DialogAddinWIFI
 import com.omarea.vtools.dialogs.DialogCustomMAC
-import kotlinx.android.synthetic.main.activity_addin.*
 import java.util.*
 
 
 class ActivityAddin : ActivityBase() {
+    private val addin_system_listview: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.addin_system_listview)
     private fun createItem(title: String, desc: String, runnable: Runnable?, wran: Boolean = true): HashMap<String, Any> {
         val item = HashMap<String, Any>()
         item.put("Title", title)
@@ -69,9 +69,7 @@ class ActivityAddin : ActivityBase() {
                     },
                     false))
 
-            if (Build.VERSION.SDK_INT > Build.VERSION_CODES.M) {
-                add(createItem(getString(R.string.addin_force_dex_compile), getString(R.string.addin_force_dex_compile_desc), { DexCompileAddin(context).run() }, false))
-            }
+            add(createItem(getString(R.string.addin_force_dex_compile), getString(R.string.addin_force_dex_compile_desc), { DexCompileAddin(context).run() }, false))
             /*
             add(createItem(getString(R.string.addin_pm_dexopt), getString(R.string.addin_pm_dexopt_desc), Runnable { DexCompileAddin(context).modifyConfig() }, false))
             */

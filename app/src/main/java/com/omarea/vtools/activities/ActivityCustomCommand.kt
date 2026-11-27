@@ -6,12 +6,15 @@ import android.widget.Toast
 import com.omarea.common.shared.FileWrite
 import com.omarea.common.ui.DialogHelper
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_custom_command.*
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.Charset
 
 class ActivityCustomCommand : ActivityBase() {
+    private val command_title: android.widget.EditText get() = findViewById(R.id.command_title)
+    private val command_script: android.widget.EditText get() = findViewById(R.id.command_script)
+    private val btn_run: android.widget.Button get() = findViewById(R.id.btn_run)
+    private val btn_confirm: android.widget.Button get() = findViewById(R.id.btn_confirm)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_custom_command)

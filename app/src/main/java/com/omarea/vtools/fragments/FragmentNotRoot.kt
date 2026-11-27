@@ -6,10 +6,10 @@ import android.view.View
 import android.view.ViewGroup
 import com.omarea.permissions.CheckRootStatus
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.fragment_not_root.*
 
 
 class FragmentNotRoot : androidx.fragment.app.Fragment() {
+    private val btn_retry: android.widget.Button get() = view!!.findViewById(R.id.btn_retry)
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?,
                               savedInstanceState: Bundle?): View? =
@@ -17,9 +17,12 @@ class FragmentNotRoot : androidx.fragment.app.Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         btn_retry.setOnClickListener {
-            CheckRootStatus(this.context!!, Runnable {
-                if (this.activity != null) {
-                    this.activity!!.recreate()
+            val ctx = context ?: return@setOnClickListener
+            CheckRootStatus(ctx, Runnable {
+                activity?.let { act ->
+                    if (!act.isDestroyed && !act.isFinishing) {
+                        act.recreate()
+                    }
                 }
             }, false, null).forceGetRoot()
         }

@@ -205,8 +205,10 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         // 获取输入法
         GlobalScope.launch(Dispatchers.IO) {
             inputMethods = InputMethodApp(applicationContext).getInputMethods()
-            skipAdIgnoredApps.addAll(LauncherApps(applicationContext).launcherApps)
-            skipAdIgnoredApps.addAll(inputMethods)
+            synchronized(skipAdIgnoredApps) {
+                skipAdIgnoredApps.addAll(LauncherApps(applicationContext).launcherApps)
+                skipAdIgnoredApps.addAll(inputMethods)
+            }
         }
     }
 
@@ -295,7 +297,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             }
 
             val packageName = event.packageName
-            if (packageName == null || skipAdIgnoredApps.contains(packageName) || event.className === "android.widget.EditText") {
+            val ignored = synchronized(skipAdIgnoredApps) { skipAdIgnoredApps.contains(packageName) }
+            if (packageName == null || ignored || event.className == "android.widget.EditText") {
                 // Log.d("@Scene", "SkipAD -> ignore")
                 return
             }
@@ -502,11 +505,17 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
                         }
 
                         logs.append("\n现在: ${GlobalStatus.lastPackageName}")
-                        floatLogView?.update(logs.toString())
+                        val logStr = logs.toString()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            floatLogView?.update(logStr)
+                        }
                     }
                 } else {
                     logs?.append("\n现在: ${GlobalStatus.lastPackageName}")
-                    floatLogView?.update(logs.toString())
+                    val logStr = logs?.toString() ?: ""
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        floatLogView?.update(logStr)
+                    }
                     return
                 }
             } catch (ex: Exception) {
@@ -549,11 +558,13 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
                 if (!windowInfo.isFocused) {
                     return@launch
                 }
-                /*
-                val node = root?.findAccessibilityNodeInfosByText("小窗应用")?.firstOrNull()
-                Log.d("Scene-MIUI", "" + node?.parent?.viewIdResourceName)
-                Log.d("Scene-MIUI", "" + node?.viewIdResourceName)
-                */
+                if (root == null) {
+                    root = try {
+                        windowInfo.root
+                    } catch (ex: Exception) {
+                        null
+                    }
+                }
                 val node = root?.findAccessibilityNodeInfosByViewId("com.miui.home:id/txtSmallWindowContainer")?.firstOrNull()
                 if (node != null) {
                     return@launch
@@ -631,6 +642,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
     }
 
     override fun onDestroy() {
+        stopActivityPolling()
         this.destroy()
+        super.onDestroy()
     }
 }

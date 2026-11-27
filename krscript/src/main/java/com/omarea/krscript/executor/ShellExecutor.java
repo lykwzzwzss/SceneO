@@ -69,18 +69,10 @@ public class ShellExecutor {
                         process.getErrorStream().close();
                     } catch (Exception ignored) {}
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        try {
-                            process.destroyForcibly();
-                        } catch (Exception ex) {
-                            Log.e("KrScriptError", "" + ex.getMessage());
-                        }
-                    } else {
-                        try {
-                            process.destroy();
-                        } catch (Exception ex) {
-                            Log.e("KrScriptError", "" + ex.getMessage());
-                        }
+                    try {
+                        process.destroyForcibly();
+                    } catch (Exception ex) {
+                        Log.e("KrScriptError", "" + ex.getMessage());
                     }
                 }
             }) : null;

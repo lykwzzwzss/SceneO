@@ -18,38 +18,58 @@ class BackupRestoreUtils(var context: Activity) {
     internal var myHandler: Handler = Handler(Looper.getMainLooper())
 
     companion object {
-        private var bootPartPath = "/dev/block/bootdevice/by-name/boot"
-        private var recPartPath = "/dev/block/bootdevice/by-name/recovery"
-        private var dtboPartPath = "/dev/block/bootdevice/by-name/dtbo"
-        private var persistPartPath = "/dev/block/bootdevice/by-name/persist"
+        private var bootPartPath = ""
+        private var recPartPath = ""
+        private var dtboPartPath = ""
+        private var persistPartPath = ""
+
+        private fun resolvePartitionPath(name: String, slotSuffix: String): String {
+            val candidates = ArrayList<String>()
+            if (slotSuffix.isNotEmpty()) {
+                candidates.add("/dev/block/bootdevice/by-name/$name$slotSuffix")
+                candidates.add("/dev/block/by-name/$name$slotSuffix")
+            }
+            candidates.add("/dev/block/bootdevice/by-name/$name")
+            candidates.add("/dev/block/by-name/$name")
+
+            for (path in candidates) {
+                if (RootFile.itemExists(path)) {
+                    return path
+                }
+            }
+
+            val patterns = if (slotSuffix.isNotEmpty()) {
+                listOf("$name$slotSuffix", name)
+            } else {
+                listOf(name)
+            }
+            for (pattern in patterns) {
+                val found = KeepShellPublic.doCmdSync(
+                    "find /dev/block/platform -type l -iname '$pattern' 2>/dev/null | head -n 1"
+                ).trim()
+                if (found.startsWith("/dev/block/") && RootFile.itemExists(found)) {
+                    return found
+                }
+            }
+            return ""
+        }
 
         fun isSupport(): Boolean {
-            if (RootFile.itemExists(bootPartPath) || RootFile.itemExists(recPartPath)) {
+            if (bootPartPath.isNotEmpty() && RootFile.itemExists(bootPartPath)) {
                 return true
             }
+            val rawSuffix = KeepShellPublic.doCmdSync("getprop ro.boot.slot_suffix").trim()
+            val slotSuffix = if (rawSuffix.startsWith("_")) rawSuffix else ""
 
-            var r = false
-            val boots = KeepShellPublic.doCmdSync("ls /dev/block/platform/*/by-name/BOOT").split("\n")
-            if (boots.isNotEmpty() && boots.first().startsWith("/dev/block/platform") && boots.first().endsWith("/by-name/BOOT")) {
-                bootPartPath = boots.first()
-                r = true
-            }
-            val recs = KeepShellPublic.doCmdSync("ls /dev/block/platform/*/by-name/RECOVERY").split("\n")
-            if (recs.isNotEmpty() && recs.first().startsWith("/dev/block/platform") && recs.first().endsWith("/by-name/RECOVERY")) {
-                recPartPath = recs.first()
-                r = true
-            }
-            val dtbos = KeepShellPublic.doCmdSync("ls /dev/block/platform/*/by-name/DTBO").split("\n")
-            if (dtbos.isNotEmpty() && dtbos.first().startsWith("/dev/block/platform") && dtbos.first().endsWith("/by-name/DTBO")) {
-                dtboPartPath = dtbos.first()
-                r = true
-            }
-            val persists = KeepShellPublic.doCmdSync("ls /dev/block/platform/*/by-name/PERSIST").split("\n")
-            if (persists.isNotEmpty() && persists.first().startsWith("/dev/block/platform") && persists.first().endsWith("/by-name/PERSIST")) {
-                persistPartPath = persists.first()
-                r = true
-            }
-            return r
+            bootPartPath = resolvePartitionPath("boot", slotSuffix)
+            recPartPath = resolvePartitionPath("recovery", slotSuffix)
+            dtboPartPath = resolvePartitionPath("dtbo", slotSuffix)
+            persistPartPath = resolvePartitionPath("persist", "")
+
+            return bootPartPath.isNotEmpty() ||
+                recPartPath.isNotEmpty() ||
+                dtboPartPath.isNotEmpty() ||
+                persistPartPath.isNotEmpty()
         }
     }
 
@@ -76,30 +96,35 @@ class BackupRestoreUtils(var context: Activity) {
 
     //刷入Boot
     fun flashBoot(path: String) {
+        isSupport()
         FlashImgThread(path, bootPartPath).start()
     }
 
     fun flashRecovery(path: String) {
+        isSupport()
         FlashImgThread(path, recPartPath).start()
     }
 
     fun flashDTBO(path: String) {
+        isSupport()
         FlashImgThread(path, dtboPartPath).start()
     }
 
     fun flashPersist(path: String) {
+        isSupport()
         FlashImgThread(path, persistPartPath).start()
     }
 
     internal inner class FlashImgThread(var inputPath: String, var outputPath: String) : Thread() {
         override fun run() {
-            if (!isSupport() || !RootFile.itemExists(outputPath)) {
-                showMsg("暂不支持您的设备！", true)
+            if (outputPath.isEmpty() || !RootFile.itemExists(outputPath)) {
+                showMsg("未找到对应分区或暂不支持您的设备！", true)
                 return
             }
             showMsg("即将刷入\n$inputPath\n请勿操作手机！", true)
             showProgressBar()
-            if (KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=$outputPath") != "error") {
+            val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outputPath\" && sync && echo __OK__")
+            if (result.contains("__OK__")) {
                 showMsg("操作成功！", true)
             } else {
                 showMsg("镜像刷入失败", true)
@@ -108,20 +133,23 @@ class BackupRestoreUtils(var context: Activity) {
         }
     }
 
-
     fun saveBoot() {
+        isSupport()
         SaveImgThread(bootPartPath, "boot").start()
     }
 
     fun saveRecovery() {
+        isSupport()
         SaveImgThread(recPartPath, "recovery").start()
     }
 
     fun saveDTBO() {
+        isSupport()
         SaveImgThread(dtboPartPath, "dtbo").start()
     }
 
     fun savePersist() {
+        isSupport()
         SaveImgThread(persistPartPath, "persist").start()
     }
 
@@ -129,12 +157,13 @@ class BackupRestoreUtils(var context: Activity) {
         override fun run() {
             val outPath = "${CommonCmds.SDCardDir}/$outputName.img"
 
-            if (!isSupport() || !RootFile.itemExists(inputPath)) {
-                showMsg("暂不支持您的设备！", true)
+            if (inputPath.isEmpty() || !RootFile.itemExists(inputPath)) {
+                showMsg("未找到对应分区或暂不支持您的设备！", true)
                 return
             }
             showProgressBar()
-            if (KeepShellPublic.doCmdSync("dd if=$inputPath of=$outPath\n") != "error") {
+            val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outPath\" && sync && echo __OK__")
+            if (result.contains("__OK__")) {
                 showMsg("分区镜像导出成功，已保存为$outPath ！", true)
             } else {
                 showMsg("分区镜像导出失败！", true)

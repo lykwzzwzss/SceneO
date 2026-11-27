@@ -23,6 +23,11 @@ if [[ "$action" == "init" ]]; then
   exit 0
 fi
 
+case "$action" in
+  powersave|balance|performance|fast) ;;
+  *) exit 2 ;;
+esac
+
 if [[ "$action" == "fast" ]]; then
   devfreq_performance
 else
@@ -36,7 +41,7 @@ if [[ "$action" = "powersave" ]]; then
   # ctl_on cpu7
   # set_ctl cpu4 65 35 20
   # set_ctl cpu7 60 30 20
-  set_cpu_freq 300000 1708800 710400 1574400 844800 1747200
+  set_cpu_freq 300000 1708800 710400 1574400 844800 1747200 || exit 1
   gpu_pl_up 0
   sched_boost 0 0
   set_hispeed_freq 1075200 710400 844800
@@ -52,7 +57,7 @@ elif [[ "$action" = "balance" ]]; then
   # ctl_on cpu7
   # set_ctl cpu4 60 30 100
   # set_ctl cpu7 60 30 100
-  set_cpu_freq 300000 1804800 710400 1862400 844800 2073600
+  set_cpu_freq 300000 1804800 710400 1862400 844800 2073600 || exit 1
   gpu_pl_up 0
   sched_boost 1 0
   set_hispeed_freq 1612800 1056000 1305600
@@ -67,7 +72,7 @@ elif [[ "$action" = "balance" ]]; then
 elif [[ "$action" = "performance" ]]; then
   # ctl_off cpu4
   # ctl_off cpu7
-  set_cpu_freq 300000 1804800 710400 2419200 825600 2841600
+  set_cpu_freq 300000 1804800 710400 2419200 825600 2841600 || exit 1
   gpu_pl_up 0
   sched_boost 1 0
   set_hispeed_freq 1612800 1766400 2073600
@@ -82,7 +87,7 @@ elif [[ "$action" = "performance" ]]; then
 elif [[ "$action" = "fast" ]]; then
   # ctl_off cpu4
   # ctl_off cpu7
-  set_cpu_freq 1248000 1804800 1478400 2600000 1516800 3200000
+  set_cpu_freq 1248000 1804800 1478400 2600000 1516800 3200000 || exit 1
   set_hispeed_freq 0 0 0
   gpu_pl_up 2
   sched_boost 1 0
@@ -97,4 +102,8 @@ fi
 
 
 adjustment_by_top_app
-renice -n -20 `pgrep com.miui.home` 2> /dev/null
+launcher_pids=$(pgrep -x com.miui.home)
+if [ -n "$launcher_pids" ]; then
+  renice -n -20 $launcher_pids >/dev/null 2>&1 || :
+fi
+exit 0

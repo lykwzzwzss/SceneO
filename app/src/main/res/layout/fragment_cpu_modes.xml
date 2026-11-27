@@ -67,11 +67,12 @@
 
                     <LinearLayout
                         android:id="@+id/cpu_config_p0"
+                        android:foreground="@drawable/powercfg_card_ripple"
                         style="@style/InCardListItem"
                         android:layout_height="match_parent"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:background="@drawable/powercfg_powersave"
+                        android:background="@drawable/powercfg_powersave_inactive"
                         android:orientation="horizontal">
 
                         <ImageView
@@ -109,11 +110,12 @@
 
                     <LinearLayout
                         android:id="@+id/cpu_config_p1"
+                        android:foreground="@drawable/powercfg_card_ripple"
                         style="@style/InCardListItem"
                         android:layout_height="match_parent"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
-                        android:background="@drawable/powercfg_balance"
+                        android:background="@drawable/powercfg_balance_inactive"
                         android:orientation="horizontal">
 
                         <ImageView
@@ -158,11 +160,12 @@
 
                     <LinearLayout
                         android:id="@+id/cpu_config_p2"
+                        android:foreground="@drawable/powercfg_card_ripple"
                         style="@style/InCardListItem"
                         android:layout_height="match_parent"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:background="@drawable/powercfg_performance"
+                        android:background="@drawable/powercfg_performance_inactive"
                         android:orientation="horizontal">
 
                         <ImageView
@@ -200,11 +203,12 @@
 
                     <LinearLayout
                         android:id="@+id/cpu_config_p3"
+                        android:foreground="@drawable/powercfg_card_ripple"
                         style="@style/InCardListItem"
                         android:layout_height="match_parent"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
-                        android:background="@drawable/powercfg_fast"
+                        android:background="@drawable/powercfg_fast_inactive"
                         android:orientation="horizontal">
 
                         <ImageView
@@ -291,17 +295,24 @@
                     android:orientation="horizontal">
 
 
-                    <ImageView
+                    <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                        android:background="@drawable/action_menu_icon_bg"
-                        android:backgroundTint="@color/colorPrimary"
-                        android:padding="11dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/auto"
-                        app:tint="#ffffff" />
+                        android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_dynamic_control"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -346,6 +357,7 @@
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
                                 <com.omarea.ui.HelpIcon
@@ -364,17 +376,17 @@
                                 <Spinner
                                     android:id="@+id/first_mode"
                                     style="@style/SceneSpinner"
-                                    android:layout_width="110dp"
+                                    android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_gravity="center_vertical|right"
-                                    android:entries="@array/default_powercfg_mode_options"
-                                    android:paddingRight="0dp" />
+                                    android:entries="@array/default_powercfg_mode_options" />
                             </LinearLayout>
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/activity_vertical_margin"
+                                android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
                                 <com.omarea.ui.HelpIcon
@@ -393,11 +405,10 @@
                                 <Spinner
                                     android:id="@+id/sleep_mode"
                                     style="@style/SceneSpinner"
-                                    android:layout_width="110dp"
+                                    android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_gravity="center_vertical|right"
-                                    android:entries="@array/sleep_powercfg_mode_options"
-                                    android:paddingRight="0dp" />
+                                    android:entries="@array/sleep_powercfg_mode_options" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -470,17 +481,24 @@
                     android:orientation="horizontal">
 
 
-                    <ImageView
+                    <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                        android:background="@drawable/action_menu_icon_bg"
-                        android:backgroundTint="#FF5252"
-                        android:padding="11dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/icon_danger"
-                        app:tint="#ffffff" />
+                        android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_danger" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/icon_danger"
+                            app:tint="#FF5252" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -520,17 +538,24 @@
                     android:background="@drawable/krscript_item_ripple"
                     android:orientation="horizontal">
 
-                    <ImageView
+                    <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                        android:background="@drawable/action_menu_icon_bg"
-                        android:backgroundTint="@color/colorPrimary"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/ic_bat_stats"
-                        app:tint="#ffffff" />
+                        android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_bat_stats"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -572,17 +597,24 @@
                     android:background="@drawable/krscript_item_ripple"
                     android:orientation="horizontal">
 
-                    <ImageView
+                    <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                        android:background="@drawable/action_menu_icon_bg"
-                        android:backgroundTint="@color/colorPrimary"
-                        android:padding="10dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/ic_menu_profile"
-                        app:tint="#ffffff" />
+                        android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_app_policy"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -624,17 +656,24 @@
                     android:background="@drawable/krscript_item_ripple"
                     android:orientation="horizontal">
 
-                    <ImageView
+                    <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                        android:background="@drawable/action_menu_icon_bg"
-                        android:backgroundTint="@color/colorPrimary"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/ic_menu_click"
-                        app:tint="#ffffff" />
+                        android:layout_marginEnd="@dimen/activity_horizontal_margin">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_auto_click"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"

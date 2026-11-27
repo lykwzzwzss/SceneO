@@ -2,11 +2,11 @@
 <resources>
     <color name="color_list_divider">@android:color/transparent</color>
 
-    <color name="window_background_light">#EBEBEB</color>
-    <color name="window_background_dark">#000000</color>
-    <color name="cardBgDark">#181818</color>
+    <color name="window_background_light">#F5F6F8</color>
+    <color name="window_background_dark">#0D0D0F</color>
+    <color name="cardBgDark">#1A1A1E</color>
     <color name="cardBgDarkTransparent">#90000000</color>
-    <color name="cardBgLight">#ffffff</color>
+    <color name="cardBgLight">#FFFFFF</color>
 
     <color name="color_powersave">#0091D5</color>
     <color name="color_balance">#00B78A</color>

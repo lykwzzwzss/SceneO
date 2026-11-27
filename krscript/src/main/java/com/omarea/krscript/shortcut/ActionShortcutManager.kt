@@ -17,7 +17,6 @@ import com.omarea.krscript.model.PageNode
 import java.util.*
 
 class ActionShortcutManager(private var context: Context) {
-    @TargetApi(Build.VERSION_CODES.O)
     public fun addShortcut(intent: Intent, drawable: Drawable, config: NodeInfoBase): Boolean {
         // 因为添加快捷方式时无法处理SerializableExtra，所以不得不通过应用本身存储pageNode信息
         if (intent.hasExtra("page")) {
@@ -26,39 +25,7 @@ class ActionShortcutManager(private var context: Context) {
             intent.removeExtra("page")
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            return createShortcutOreo(intent, drawable, config)
-        } else {
-            return addShortcutNougat(intent, drawable, config)
-        }
-    }
-
-    private fun addShortcutNougat(intent: Intent, drawable: Drawable, config: NodeInfoBase): Boolean {
-        try {
-            val shortcut = Intent("com.android.launcher.action.INSTALL_SHORTCUT")
-            val id = "addin_" + config.index
-
-            //快捷方式的名称
-            shortcut.putExtra(Intent.EXTRA_SHORTCUT_NAME, config.title)//快捷方式的名字
-            shortcut.putExtra("duplicate", false) // 是否允许重复创建
-
-            //快捷方式的图标
-            shortcut.putExtra(Intent.EXTRA_SHORTCUT_ICON, (drawable as BitmapDrawable).bitmap)
-
-            val shortcutIntent = Intent(Intent.ACTION_MAIN)
-            shortcutIntent.setClassName(context.getApplicationContext(), intent.component!!.className)
-            shortcutIntent.putExtras(intent)
-
-            shortcut.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcutIntent)
-            shortcutIntent.flags = Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-
-            context.sendBroadcast(shortcut)
-
-            return true
-        } catch (ex: Exception) {
-            return false
-        }
-
+        return createShortcutOreo(intent, drawable, config)
     }
 
     // 存储快捷方式的页面信息对象
@@ -92,7 +59,7 @@ class ActionShortcutManager(private var context: Context) {
                         .setActivity(intent.component!!) // 只有“主要”活动 - 定义过滤器Intent#ACTION_MAIN 和Intent#CATEGORY_LAUNCHER意图过滤器的活动 - 才能成为目标活动
                         .build()
 
-                val shortcutCallbackIntent = PendingIntent.getBroadcast(context, 0, Intent(), PendingIntent.FLAG_UPDATE_CURRENT)
+                val shortcutCallbackIntent = PendingIntent.getBroadcast(context, 0, Intent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 if (shortcutManager.isRequestPinShortcutSupported) {
                     val items = shortcutManager.pinnedShortcuts
                     for (item in items) {

@@ -135,41 +135,8 @@
                 style="@style/nav_item_wrap_right"
                 app:drawable="@drawable/ic_menu_hot"
                 app:text="@string/menu_miui_thermal" />
-
-            <com.omarea.ui.NavItem
-                android:id="@+id/nav_modules"
-                style="@style/nav_item_wrap"
-                android:tag="root"
-                app:drawable="@drawable/ic_menu_magisk"
-                app:text="@string/menu_modules" />
         </GridLayout>
 
-
-        <TextView
-            style="@style/textSmall"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/activity_vertical_margin"
-            android:text="Xposed功能" />
-
-        <GridLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/activity_vertical_margin"
-            android:columnCount="2">
-
-            <com.omarea.ui.NavItem
-                android:id="@+id/nav_xposed_app"
-                style="@style/nav_item_wrap"
-                app:drawable="@drawable/ic_menu_addon"
-                app:text="@string/menu_xposed_app" />
-
-            <com.omarea.ui.NavItem
-                android:id="@+id/nav_xposed_global"
-                style="@style/nav_item_wrap_right"
-                app:drawable="@drawable/ic_menu_addon"
-                app:text="@string/menu_xposed_global" />
-        </GridLayout>
 
     </LinearLayout>
 </com.omarea.common.ui.OverScrollView>

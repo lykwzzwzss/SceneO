@@ -51,15 +51,25 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FF5252"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/icon_danger"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_danger" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/icon_danger"
+                            android:tint="#FFE53935"
+                            app:tint="#FFE53935" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:orientation="vertical"

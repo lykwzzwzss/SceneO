@@ -15,10 +15,13 @@ import com.omarea.store.SpfConfig
 import com.omarea.utils.AppListHelper
 import com.omarea.utils.AutoSkipCloudData
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_auto_click.*
 
 
 class ActivityAutoClick : ActivityBase() {
+    private val settings_auto_install: android.widget.Switch get() = findViewById(R.id.settings_auto_install)
+    private val settings_skip_ad: android.widget.Switch get() = findViewById(R.id.settings_skip_ad)
+    private val settings_skip_ad_precise: android.widget.Switch get() = findViewById(R.id.settings_skip_ad_precise)
+    private val ad_skip_blacklist: android.widget.LinearLayout get() = findViewById(R.id.ad_skip_blacklist)
     private lateinit var processBarDialog: ProgressBarDialog
     private lateinit var globalSPF: SharedPreferences
     internal val myHandler: Handler = Handler(Looper.getMainLooper())

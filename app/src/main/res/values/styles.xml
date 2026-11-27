@@ -33,6 +33,10 @@
         <item name="android:seekBarStyle">@style/SceneSeekBar</item>
         <item name="android:checkboxStyle">@style/SceneCheckBox</item>
         <item name="android:radioButtonStyle">@style/SceneRadioBox</item>
+        <item name="android:scrollbarThumbVertical">@drawable/scrollbar_thumb</item>
+        <item name="android:scrollbarSize">6dp</item>
+        <item name="android:scrollbarStyle">outsideOverlay</item>
+        <item name="android:fadeScrollbars">true</item>
     </style>
 
     <style name="AppThemeNight" parent="Theme.AppCompat">
@@ -54,6 +58,10 @@
         <item name="android:seekBarStyle">@style/SceneSeekBar</item>
         <item name="android:checkboxStyle">@style/SceneCheckBox</item>
         <item name="android:radioButtonStyle">@style/SceneRadioBox</item>
+        <item name="android:scrollbarThumbVertical">@drawable/scrollbar_thumb</item>
+        <item name="android:scrollbarSize">6dp</item>
+        <item name="android:scrollbarStyle">outsideOverlay</item>
+        <item name="android:fadeScrollbars">true</item>
         <item name="android:windowAnimationStyle">@style/activityAnim</item>
     </style>
 
@@ -223,22 +231,22 @@
 
     <style name="nav_item_wrap">
         <item name="android:background">@drawable/krscript_item_ripple</item>
-        <item name="android:paddingTop">8dp</item>
-        <item name="android:paddingBottom">8dp</item>
-        <item name="android:paddingStart">@dimen/activity_horizontal_margin</item>
-        <item name="android:paddingEnd">@dimen/activity_horizontal_margin</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
         <item name="android:layout_columnWeight">1</item>
         <item name="android:layout_column">0</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">@dimen/activity_vertical_margin</item>
+        <item name="android:layout_marginTop">10dp</item>
         <item name="android:drawablePadding">10dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:drawableTint">#666666</item>
     </style>
     <style name="nav_item_wrap_right" parent="nav_item_wrap">
-        <item name="android:layout_marginLeft">@dimen/activity_horizontal_margin</item>
+        <item name="android:layout_marginLeft">10dp</item>
         <item name="android:layout_column">1</item>
     </style>
 
@@ -268,11 +276,9 @@
     </style>
 
     <style name="help_icon">
-        <item name="android:alpha">0.5</item>
-        <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:alpha">0.75</item>
         <item name="android:contentDescription">DESC</item>
         <item name="android:scaleType">centerInside</item>
-        <item name="android:tint">#888888</item>
         <item name="android:src">@drawable/icon_question</item>
         <item name="android:background">@null</item>
         <item name="android:layout_height">20dp</item>

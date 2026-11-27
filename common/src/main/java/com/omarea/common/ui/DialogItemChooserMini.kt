@@ -29,7 +29,7 @@ class DialogItemChooserMini(
                     value = title
                 }
             })
-            val selectItems = if (checkedItem > -1) {
+            val selectItems = if (checkedItem in 0 until options.size) {
                 ArrayList<SelectItem>().apply {
                     add(options[checkedItem])
                 }
@@ -112,7 +112,7 @@ class DialogItemChooserMini(
 
     private fun updateTitle() {
         view?.run {
-                findViewById<TextView?>(R.id.dialog_title).run {
+                findViewById<TextView?>(R.id.dialog_title)?.run {
                     text = title
                     visibility = if (title.isNotEmpty()) {
                         View.VISIBLE
@@ -125,7 +125,7 @@ class DialogItemChooserMini(
 
     private fun updateMessage() {
         view?.run {
-            findViewById<TextView?>(R.id.dialog_desc).run {
+            findViewById<TextView?>(R.id.dialog_desc)?.run {
                 text = message
                 visibility = if (message.isNotEmpty()) {
                     View.VISIBLE

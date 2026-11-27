@@ -60,7 +60,7 @@ open class AppInfoLoader(private val context: Context, private val cacheSize: In
             var icon: Drawable? = null
             try {
                 val installInfo = pm.getPackageInfo(packageName, 0)
-                icon = installInfo.applicationInfo.loadIcon(pm)
+                icon = installInfo.applicationInfo?.loadIcon(pm)
                 saveCache(packageName, icon)
             } catch (ex: Exception) {
             } finally {
@@ -78,8 +78,8 @@ open class AppInfoLoader(private val context: Context, private val cacheSize: In
             var name = packageName
             try {
                 val installInfo = pm.getPackageInfo(packageName, 0)
-                name = "" + installInfo.applicationInfo.loadLabel(pm)
-                icon = installInfo.applicationInfo.loadIcon(pm)
+                name = "" + (installInfo.applicationInfo?.loadLabel(pm) ?: packageName)
+                icon = installInfo.applicationInfo?.loadIcon(pm)
                 // saveCache(packageName, icon)
             } catch (ex: Exception) {
             } finally {

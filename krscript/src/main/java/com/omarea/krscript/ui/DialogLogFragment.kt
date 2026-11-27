@@ -21,10 +21,16 @@ import com.omarea.krscript.R
 import com.omarea.krscript.executor.ShellExecutor
 import com.omarea.krscript.model.RunnableNode
 import com.omarea.krscript.model.ShellHandlerBase
-import kotlinx.android.synthetic.main.kr_dialog_log.*
 
 
 class DialogLogFragment : androidx.fragment.app.DialogFragment() {
+    private val btn_hide: View get() = currentView.findViewById(R.id.btn_hide)
+    private val btn_exit: View get() = currentView.findViewById(R.id.btn_exit)
+    private val btn_copy: View get() = currentView.findViewById(R.id.btn_copy)
+    private val shell_output: TextView get() = currentView.findViewById(R.id.shell_output)
+    private val title: TextView get() = currentView.findViewById(R.id.title)
+    private val desc: TextView get() = currentView.findViewById(R.id.desc)
+    private val action_progress: ProgressBar get() = currentView.findViewById(R.id.action_progress)
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         // val view = inflater.inflate(R.layout.kr_dialog_log, container, false)
 
@@ -92,7 +98,7 @@ class DialogLogFragment : androidx.fragment.app.DialogFragment() {
             try {
                 val myClipboard: ClipboardManager = this.context!!.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val myClip: ClipData = ClipData.newPlainText("text", shell_output.text.toString())
-                myClipboard.primaryClip = myClip
+                myClipboard.setPrimaryClip(myClip)
                 Toast.makeText(context, getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
             } catch (ex: Exception) {
                 Toast.makeText(context, getString(R.string.copy_fail), Toast.LENGTH_SHORT).show()

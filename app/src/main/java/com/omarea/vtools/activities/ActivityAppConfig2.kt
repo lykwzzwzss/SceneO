@@ -28,12 +28,15 @@ import com.omarea.utils.AppListHelper
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogAppOrientation
 import com.omarea.vtools.dialogs.DialogAppPowerConfig
-import kotlinx.android.synthetic.main.activity_app_config2.*
 import java.util.*
 import kotlin.collections.ArrayList
 
 
 class ActivityAppConfig2 : ActivityBase() {
+    private val config_search_box: android.widget.EditText get() = findViewById(R.id.config_search_box)
+    private val configlist_type: android.widget.Spinner get() = findViewById(R.id.configlist_type)
+    private val configlist_modes: android.widget.Spinner get() = findViewById(R.id.configlist_modes)
+    private val scene_app_list: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.scene_app_list)
     private lateinit var processBarDialog: ProgressBarDialog
     private lateinit var spfPowercfg: SharedPreferences
     private lateinit var globalSPF: SharedPreferences
@@ -169,7 +172,7 @@ class ActivityAppConfig2 : ActivityBase() {
                 if (resultCode == AppCompatActivity.RESULT_OK) {
                     val adapter = (scene_app_list.adapter as AdapterSceneMode)
                     var index = -1
-                    val packageName = data.extras!!.getString("app")
+                    val packageName = data.extras?.getString("app") ?: return
                     for (i in 0 until displayList!!.size) {
                         if (displayList!![i].packageName == packageName) {
                             index = i

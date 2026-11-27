@@ -20,13 +20,30 @@ import com.omarea.ui.fps.AdapterSessions
 import com.omarea.ui.fps.FpsDataView
 import com.omarea.vtools.R
 import com.omarea.vtools.popup.FloatFpsWatch
-import kotlinx.android.synthetic.main.activity_fps_chart.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 
 class ActivityFpsChart : ActivityBase(), AdapterSessions.OnItemClickListener {
+    private val chart_add: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.chart_add)
+    private val chart_platform: android.widget.TextView get() = findViewById(R.id.chart_platform)
+    private val chart_phone: android.widget.TextView get() = findViewById(R.id.chart_phone)
+    private val chart_os: android.widget.TextView get() = findViewById(R.id.chart_os)
+    private val chart_sessions: androidx.recyclerview.widget.RecyclerView get() = findViewById(R.id.chart_sessions)
+    private val chart_sessions_empty: android.widget.TextView get() = findViewById(R.id.chart_sessions_empty)
+    private val chart_session_detail: android.widget.RelativeLayout get() = findViewById(R.id.chart_session_detail)
+    private val chart_session_name: android.widget.TextView get() = findViewById(R.id.chart_session_name)
+    private val chart_session_time: android.widget.TextView get() = findViewById(R.id.chart_session_time)
+    private val chart_fps_max: android.widget.TextView get() = findViewById(R.id.chart_fps_max)
+    private val chart_fps_min: android.widget.TextView get() = findViewById(R.id.chart_fps_min)
+    private val chart_fps_avg: android.widget.TextView get() = findViewById(R.id.chart_fps_avg)
+    private val chart_smooth_ratio: android.widget.TextView get() = findViewById(R.id.chart_smooth_ratio)
+    private val chart_fever_ratio: android.widget.TextView get() = findViewById(R.id.chart_fever_ratio)
+    private val chart_temp_max: android.widget.TextView get() = findViewById(R.id.chart_temp_max)
+    private val chart_right: android.widget.TextView get() = findViewById(R.id.chart_right)
+    private val chart_right_icon: android.widget.ImageView get() = findViewById(R.id.chart_right_icon)
+    private val chart_session: com.omarea.ui.fps.FpsDataView get() = findViewById(R.id.chart_session)
     private lateinit var fpsWatchStore: FpsWatchStore
     override fun onPostResume() {
         super.onPostResume()
@@ -58,19 +75,10 @@ class ActivityFpsChart : ActivityBase(), AdapterSessions.OnItemClickListener {
 
         chart_platform.text = PlatformUtils().getCPUName()
         chart_phone.text = Build.MODEL
-        chart_os.text = when (Build.VERSION.SDK_INT) {
-            31 -> "Android 12"
-            30 -> "Android 11"
-            29 -> "Android 10"
-            28 -> "Android 9"
-            27 -> "Android 8.1"
-            26 -> "Android 8.0"
-            25 -> "Android 7.0"
-            24 -> "Android 7.0"
-            23 -> "Android 6.0"
-            22 -> "Android 5.1"
-            21 -> "Android 5.0"
-            else -> "SDK(" + Build.VERSION.SDK_INT + ")"
+        chart_os.text = if (!Build.VERSION.RELEASE.isNullOrEmpty()) {
+            "Android ${Build.VERSION.RELEASE}"
+        } else {
+            "SDK(${Build.VERSION.SDK_INT})"
         }
 
         val linearLayoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
@@ -83,6 +91,7 @@ class ActivityFpsChart : ActivityBase(), AdapterSessions.OnItemClickListener {
                 it.appName = appInfo.appName
                 it.appIcon = appInfo.icon
             }
+            if (isDestroyed || isFinishing) return@launch
             if (sessions.size > 0) {
                 chart_session_detail?.visibility = View.VISIBLE
                 chart_sessions_empty?.visibility = View.GONE

@@ -7,12 +7,6 @@ import java.io.FileInputStream;
 import java.security.MessageDigest;
 
 public class FileMD5 {
-    private void getFile() {
-        String path = Environment.getExternalStorageDirectory().getAbsolutePath();
-        File file = new File(path + "/e8706cf83a2cda33dae5c40025922d75.apk");
-        String md5 = getFileMD5(file);
-    }
-
     public String getFileMD5(File file) {
         if (!file.isFile()) {
             return null;
@@ -27,10 +21,16 @@ public class FileMD5 {
             while ((len = in.read(buffer, 0, 1024)) != -1) {
                 digest.update(buffer, 0, len);
             }
-            in.close();
         } catch (Exception e) {
             e.printStackTrace();
             return null;
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
         return bytesToHexString(digest.digest());
     }

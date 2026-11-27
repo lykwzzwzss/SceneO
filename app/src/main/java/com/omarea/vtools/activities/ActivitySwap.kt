@@ -3,9 +3,7 @@ package com.omarea.vtools.activities
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +14,6 @@ import android.widget.TextView
 import android.widget.Toast
 import com.omarea.Scene
 import com.omarea.common.model.SelectItem
-import com.omarea.common.shared.MagiskExtend
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.shell.KernelProrp
 import com.omarea.common.shell.RootFile
@@ -24,25 +21,45 @@ import com.omarea.common.ui.DialogHelper
 import com.omarea.common.ui.DialogItemChooserMini
 import com.omarea.common.ui.ProgressBarDialog
 import com.omarea.library.basic.RadioGroupSimulator
-import com.omarea.library.shell.LMKUtils
 import com.omarea.library.shell.PropsUtils
-import com.omarea.library.shell.SwapModuleUtils
 import com.omarea.library.shell.SwapUtils
 import com.omarea.store.SpfConfig
 import com.omarea.ui.AdapterSwaplist
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_swap.*
 import java.util.*
 import kotlin.collections.LinkedHashMap
 
 
 class ActivitySwap : ActivityBase() {
+    private val swap_usage: com.omarea.ui.ZRamStateView get() = findViewById(R.id.swap_usage)
+    private val swap_usage_ratio: android.widget.TextView get() = findViewById(R.id.swap_usage_ratio)
+    private val swap_state: android.widget.TextView get() = findViewById(R.id.swap_state)
+    private val txt_swap_size_display: android.widget.TextView get() = findViewById(R.id.txt_swap_size_display)
+    private val txt_swap_auto_start: android.widget.TextView get() = findViewById(R.id.txt_swap_auto_start)
+    private val btn_swap_create: android.widget.Button get() = findViewById(R.id.btn_swap_create)
+    private val btn_swap_close: android.widget.Button get() = findViewById(R.id.btn_swap_close)
+    private val swap_config_zram: android.widget.LinearLayout get() = findViewById(R.id.swap_config_zram)
+    private val zram_usage: com.omarea.ui.ZRamStateView get() = findViewById(R.id.zram_usage)
+    private val zram_usage_ratio: android.widget.TextView get() = findViewById(R.id.zram_usage_ratio)
+    private val zram_state: android.widget.TextView get() = findViewById(R.id.zram_state)
+    private val txt_zram_size_display: android.widget.TextView get() = findViewById(R.id.txt_zram_size_display)
+    private val zram_compact_algorithm: android.widget.TextView get() = findViewById(R.id.zram_compact_algorithm)
+    private val txt_zram_auto_start: android.widget.TextView get() = findViewById(R.id.txt_zram_auto_start)
+    private val btn_zram_resize: android.widget.Button get() = findViewById(R.id.btn_zram_resize)
+    private val swap_swappiness_display: android.widget.TextView get() = findViewById(R.id.swap_swappiness_display)
+    private val extra_free_kbytes_display: android.widget.TextView get() = findViewById(R.id.extra_free_kbytes_display)
+    private val watermark_scale_factor_display: android.widget.TextView get() = findViewById(R.id.watermark_scale_factor_display)
+    private val swappiness_adj: android.widget.Button get() = findViewById(R.id.swappiness_adj)
+    private val list_swaps: android.widget.ListView get() = findViewById(R.id.list_swaps)
+    private val zram_stat: android.widget.LinearLayout get() = findViewById(R.id.zram_stat)
+    private val zram0_stat: android.widget.TextView get() = findViewById(R.id.zram0_stat)
+    private val txt_swap_io: android.widget.TextView get() = findViewById(R.id.txt_swap_io)
+    private val txt_mem: android.widget.TextView get() = findViewById(R.id.txt_mem)
     private lateinit var processBarDialog: ProgressBarDialog
     private val myHandler = Handler(Looper.getMainLooper())
     private lateinit var swapConfig: SharedPreferences
     private var totalMem = 2048
     private val swapUtils = SwapUtils(Scene.context)
-    private val swapModuleUtils = SwapModuleUtils()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,9 +73,6 @@ class ActivitySwap : ActivityBase() {
         activityManager.getMemoryInfo(info)
 
         totalMem = (info.totalMem / 1024 / 1024f).toInt()
-
-        // 进入界面时 加载Magisk模块的配置
-        swapModuleUtils.loadModuleConfig(swapConfig)
 
         setView()
     }
@@ -113,26 +127,6 @@ class ActivitySwap : ActivityBase() {
         val context = this
         processBarDialog = ProgressBarDialog(context)
 
-        if (swapModuleUtils.magiskModuleInstalled) {
-            swap_module_installed.visibility = View.VISIBLE
-            swap_module_uninstalled.visibility = View.GONE
-        } else {
-            swap_module_installed.visibility = View.GONE
-            swap_module_uninstalled.visibility = View.VISIBLE
-        }
-
-        if (MagiskExtend.magiskSupported()) {
-            val currentVersion = swapModuleUtils.getModuleVersion()
-            if (currentVersion < getString(R.string.swap_module_target_version).toInt()) {
-                swap_module_downloadable.visibility = View.VISIBLE
-                swap_module_downloadable.setOnClickListener {
-                    swapModuleUpdateDialog()
-                }
-            } else {
-                swap_module_downloadable.visibility = View.GONE
-            }
-        }
-
         // 关闭swap
         btn_swap_close.setOnClickListener {
             val usedSize = swapUtils.swapUsedSize
@@ -141,27 +135,10 @@ class ActivitySwap : ActivityBase() {
                         "确认重启手机？",
                         "Swap被大量使用(${usedSize}MB)，短时间内很难完成回收。\n因此需要重启手机来完成此操作，请确保你的重要数据都已保存！！！", {
                     swapConfig.edit().putBoolean(SpfConfig.SWAP_SPF_SWAP, false).apply()
-                    swapModuleUtils.saveModuleConfig(swapConfig)
                     KeepShellPublic.doCmdSync("sync\nsleep 2\nsvc power reboot || reboot")
                 })
             } else {
                 swapOffDialog()
-            }
-        }
-
-        // 自动lmk调节
-        swap_auto_lmk.setOnClickListener {
-            val checked = (it as CompoundButton).isChecked
-            swapConfig.edit().putBoolean(SpfConfig.SWAP_SPF_AUTO_LMK, checked).apply()
-            if (checked) {
-                val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val info = ActivityManager.MemoryInfo()
-                activityManager.getMemoryInfo(info)
-                val utils = LMKUtils()
-                utils.autoSetLMK(info.totalMem)
-                swap_lmk_current.text = utils.getCurrent()
-            } else {
-                Toast.makeText(context, "需要重启手机才会恢复默认的LMK参数！", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -183,28 +160,6 @@ class ActivitySwap : ActivityBase() {
 
         swappiness_adj.setOnClickListener {
             swappinessAdjDialog()
-        }
-    }
-
-    // 获取新版本模块
-    private fun swapModuleUpdateDialog () {
-        val view = layoutInflater.inflate(R.layout.dialog_swap_module, null)
-        val dialog = DialogHelper.customDialog(this, view)
-
-        view.findViewById<View>(R.id.btn_cancel).setOnClickListener {
-            dialog.dismiss()
-        }
-        view.findViewById<View>(R.id.btn_confirm).setOnClickListener {
-            dialog.dismiss()
-
-            try {
-                val intent = Intent()
-                intent.setAction(Intent.ACTION_VIEW)
-                intent.data = Uri.parse(getString(R.string.swap_module_download_url))
-                context.startActivity(intent)
-            } catch (ex: java.lang.Exception) {
-                Toast.makeText(context, "启动下载失败！", Toast.LENGTH_SHORT).show()
-            }
         }
     }
 
@@ -714,15 +669,6 @@ class ActivitySwap : ActivityBase() {
                     zram_state.text = getString(R.string.swap_state_created)
                 }
 
-                swap_auto_lmk.isChecked = swapConfig.getBoolean(SpfConfig.SWAP_SPF_AUTO_LMK, false)
-                val lmkUtils = LMKUtils()
-                if (lmkUtils.supported() && !swapModuleUtils.magiskModuleInstalled) {
-                    swap_lmk_current.text = lmkUtils.getCurrent()
-                    swap_auto_lmk_wrap.visibility = View.VISIBLE
-                } else {
-                    swap_auto_lmk_wrap.visibility = View.GONE
-                }
-
                 extra_free_kbytes_display.text = extraFreeKbytes
 
                 zram0_stat.text = zramStatus
@@ -902,10 +848,8 @@ class ActivitySwap : ActivityBase() {
         }
     }
 
-    // 离开界面时保存配置
     override fun onPause() {
         stopTimer()
-        swapModuleUtils.saveModuleConfig(swapConfig)
         super.onPause()
     }
 

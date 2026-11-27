@@ -394,6 +394,22 @@ public class CpuFrequencyUtils {
         return new File("/sys/kernel/hmp/down_threshold").exists() && new File("/sys/kernel/hmp/up_threshold").exists() && new File("/sys/kernel/hmp/boost").exists();
     }
 
+    public boolean matchesConfiguredCpuLimits(CpuStatus status) {
+        // MTK's vendor limits are written through ppm, so cpufreq is not a readback for them.
+        if (isMTK() || status.cpuClusterStatuses == null) return true;
+        for (int index = 0; index < status.cpuClusterStatuses.size(); index++) {
+            CpuClusterStatus config = status.cpuClusterStatuses.get(index);
+            if (config == null) return false;
+            if (config.min_freq != null && !config.min_freq.isEmpty() &&
+                    !config.min_freq.equals(getCurrentMinFrequency(index))) return false;
+            if (config.max_freq != null && !config.max_freq.isEmpty() &&
+                    !config.max_freq.equals(getCurrentMaxFrequency(index))) return false;
+            if (config.governor != null && !config.governor.isEmpty() &&
+                    !config.governor.equals(getCurrentScalingGovernor(index))) return false;
+        }
+        return true;
+    }
+
     public ArrayList<String> buildShell(CpuStatus cpuStatus) {
         ArrayList<String> commands = new ArrayList<>();
         if (cpuStatus != null) {

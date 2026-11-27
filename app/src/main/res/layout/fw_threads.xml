@@ -4,20 +4,17 @@
     android:layout_height="match_parent"
     android:layout_gravity="top"
     android:orientation="vertical">
-<!--
-    android:background="@drawable/shape_corner"
--->
+
     <TextView
-        android:layout_marginTop="20dp"
         android:id="@+id/fw_logs"
-        android:fontFamily="serif-monospace"
-        android:layout_width="180dp"
+        android:layout_width="190dp"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
         android:background="@drawable/shape_corner"
-        android:paddingStart="12dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp"
-        android:textColor="#ffffff"
-        android:textSize="9dp"
+        android:fontFamily="monospace"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="10dp"
+        android:textColor="#F0FFFFFF"
+        android:textSize="9.5dp"
         android:textStyle="bold" />
 </LinearLayout>

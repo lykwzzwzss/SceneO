@@ -40,11 +40,7 @@ open class DialogFullScreen(private val layout: Int, private val darkMode: Boole
     private lateinit var currentView: View
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return Dialog(activity!!, if (themeResId != 0) themeResId else R.style.dialog_full_screen_light)
-        } else {
-            return Dialog(activity!!, -1)
-        }
+        return Dialog(requireActivity(), if (themeResId != 0) themeResId else R.style.dialog_full_screen_light)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -53,10 +49,6 @@ open class DialogFullScreen(private val layout: Int, private val darkMode: Boole
         val activity = this.activity
         if (activity != null) {
             dialog?.window?.run {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                    setWindowAnimations(android.R.style.Animation_Translucent)
-                }
-
                 DialogHelper.setWindowBlurBg(this, activity)
             }
         }

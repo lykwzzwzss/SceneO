@@ -1,4 +1,6 @@
 <resources>
+    <string name="schedule_applying">应用中…</string>
+    <string name="schedule_apply_failed">调度切换失败，请检查配置后重试</string>
     <string name="require_restart_app">需要重启应用才能生效</string>
 
     <integer name="opacity">0</integer>
@@ -35,9 +37,9 @@
     <string name="share_link">你也来试试Scene吧，我觉得还不错，下载地址：\n http://vtools.omarea.com/</string>
     <!--<string name="feedback_link">mqqwpa://im/chat?chat_type=wpa&amp;uin=1191634433</string>-->
 
-    <string name="app_name">Scene5 Alpha</string>
-    <string name="app_name_short">Scene5</string>
-    <string name="app_name_mode_switch">Scene-快速切换模式</string>
+    <string name="app_name">SceneO</string>
+    <string name="app_name_short">SceneO</string>
+    <string name="app_name_mode_switch">SceneO-快速切换模式</string>
 
     <string name="backup_action_title_boot">导出Boot</string>
     <string name="backup_action_desc_boot">备份当前使用中的Boot为img，复制到/sdcard/boot.img</string>
@@ -102,12 +104,9 @@
     <string name="menu_power_utilization">耗电统计</string>
     <string name="menu_custom_command">自定义命令</string>
     <string name="menu_processes">进程管理</string>
-    <string name="menu_modules">Magisk模块</string>
     <string name="menu_fps_chart">帧率记录</string>
     <string name="menu_app_magisk">附加模块</string>
     <string name="menu_gesture">手势导航</string>
-    <string name="menu_xposed_app">应用设置</string>
-    <string name="menu_xposed_global">全局设置</string>
     <string name="menu_filter">屏幕滤镜</string>
     <string name="menu_img">备份还原</string>
     <string name="menu_qq">吹牛扯淡</string>
@@ -121,7 +120,7 @@
     <string name="accessibility_stoped">点击此处去激活辅助服务</string>
     <string name="accessibility_service_description">Scene增强服务\n你需要激活本服务，才能使用以下功能：\n\n1.动态响应（根据前台应用自动调整性能）.\n\n2.自动行为（在开关屏幕时切换网络或切换应用时回收进程）.\n\n3.自动安装（安装第三方应用时自动点击下一步）</string>
     <string name="accessibility_please_activate">请在系统设置里激活[Scene 辅助服务]选项</string>
-    <string name="accessibility_activate">未激活辅助服务，点此去激活</string>
+    <string name="accessibility_activate">未激活辅助服务，点此自动开启</string>
     <string name="accessibility_activate_desc">按应用调节性能、自动开关GPS、记录耗电速度，均需要激活此服务</string>
 
     <string name="battery_title">电池：</string>
@@ -209,14 +208,12 @@
     <string name="schedule_unofficial">你正在使用其它作者提供的调度配置~</string>
     <string name="schedule_unsupported">Scene自带的调度配置尚未适配当前SOC~</string>
     <string name="schedule_dynamic_off">你未开启[动态响应]，Scene无法根据前台应用变化调节设备性能！</string>
-    <string name="schedule_uperf_fast">Uperf调度仅提供了[卡顿/均衡/费电]三种模式，分别于Scene的[省电/均衡/性能]对应。\n而在Scene里选择[极速]模式时，实际生效为[费电]，即与选择 [性能]模式相同</string>
 
     <string name="dialog_addin_device_warn">机型信息请不要输入特殊符号！\n已兼容【应用变量】模块的机型代码，复制后重新打开此窗口即可使用！</string>
     <string name="dialog_addin_device_desc">修改后可点击“还原”->“确认”恢复修改前的机型，卸载Scene会导致备份的机型信息丢失，请务必还原后再卸载！\n\n或者，你也可以通过重新刷入完整ROM来恢复机型信息！\n\n使用DualBootPatcher多系统软件切勿使用本功能修改机型！！！</string>
     <string name="dialog_addin_device_inner">预设模板</string>
     <string name="title_activity_shortcut">快捷启动</string>
     <string name="title_activity_freeze">应用偏见</string>
-    <string name="title_activity_online">Scene-Online</string>
 
     <string name="shortcut_disabled">暂不可用</string>
     <string name="shortcut_p1">省电模式</string>
@@ -278,17 +275,11 @@
     <string name="swap_zram_equitable">与ZRAM同时使用</string>
     <string name="swap_swap_preferred">优先于ZRAM使用</string>
     <string name="swap_use_loop">挂载为回环设备</string>
-    <string name="swap_use_loop_desc">如果不开启此项也能正常使用SWAP，就没必要开。\n\n除非是无法启动SWAP，或启动SWAP后手机死机，才需要开启此选项！\n\n例如：小米的SDM845机型在Android9.0，需要勾选此项才能正常使用SWAP</string>
+    <string name="swap_use_loop_desc">如果不开启此项也能正常使用SWAP，就没必要开。\n\n除非是无法启动SWAP，或启动SWAP后手机死机，才需要开启此选项！</string>
     <string name="swap_swap_desc">说明： Swapfile类似于Windows的虚拟内存，交换效率受限于磁盘性能。请勿在小容量或空间不足的手机上使用此功能，以防闪存老化过快！</string>
     <string name="swap_auto_start">开机自启(要允许Scene自启动)</string>
     <string name="swap_auto_start_desc">注意：你需要允许Scene自启动，下次开机才会生效！</string>
     <string name="swap_zram_stat">ZRAM 状态</string>
-    <string name="swap_outside_module">外部附加(Magisk)模块</string>
-    <string name="swap_outside_module_desc">您已安装Magisk框架，建议使用附加模块最新版本增强SWAP控制的可靠性，附加主要作用如下：</string>
-    <string name="swap_outside_effect1">1.提高手机重启后还原ZRAM、Swapfile设置的速度</string>
-    <string name="swap_outside_effect2">2.根据设备RAM容量调整LMK参数，加强后台留存能力</string>
-    <string name="swap_outside_effect3">3.调整VM参数，提高ZRAM、Swapfile使用积极性</string>
-    <string name="swap_module_install_desc">模块下载后，请自行在Magisk Manager中刷入,并重启手机！</string>
     <string name="swap_zram_stat_desc">ZRAM的压缩率通常在20~45%之间</string>
     <string name="swap_zram_stat_format">数据压缩算法：%s\n原始数据大小：%s\n压缩后的大小：%s\n物理内存占用：%s\n最高内存占用：%s\n内存占用限制：%s\n压缩率　　　：%s</string>
     <string name="swap_zram_stat_format2">数据压缩算法：%s\n原始数据大小：%s\n压缩后的大小：%s\n压缩率　　　：%s</string>
@@ -480,7 +471,6 @@
     <string name="magisk_install_title">Scene附加模块</string>
     <string name="cache_recycle">回收缓存</string>
     <string name="dynamic_auto_disabled">未检测到配置文件，已自动禁用动态响应！</string>
-    <string name="app_donate">打赏</string>
     <string name="app_nav">功能</string>
     <string name="app_home">概览</string>
     <string name="app_tuner">调节</string>
@@ -523,7 +513,6 @@
     </string-array>
 
     <!--配置源-->
-    <string name="source_uperf">外部来源(Uperf)</string>
     <string name="source_outside">外部来源</string>
     <string name="source_classics">Scene-经典</string>
     <string name="source_perf">Scene-性能</string>

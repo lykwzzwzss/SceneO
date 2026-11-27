@@ -19,10 +19,6 @@ import com.omarea.vtools.services.CompileService
 
 class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
     fun isSupport(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            Toast.makeText(context, "系统版本过低，至少需要Android 7.0！", Toast.LENGTH_SHORT).show()
-            return false
-        }
         return true
     }
 
@@ -131,11 +127,6 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
     }
 
     fun modifyConfig() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            modifyConfigOld()
-            return
-        }
-
         val arr = arrayOf(
                 "不编译（优化安装速度）",
                 "编译（优化运行速度）",
@@ -183,17 +174,9 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
                             stringBuilder.append("sed -i '\$apm.dexopt.bg-dexopt=speed' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.core-app=speed' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.forced-dexopt=speed' /data/build.prop;")
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                                stringBuilder.append("sed -i '\$apm.dexopt.install=interpret-only' /data/build.prop;")
-                            } else {
-                                stringBuilder.append("sed -i '\$apm.dexopt.install=quicken' /data/build.prop;")
-                            }
+                            stringBuilder.append("sed -i '\$apm.dexopt.install=quicken' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.nsys-library=speed' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.shared-apk=speed' /data/build.prop;")
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                                stringBuilder.append("sed -i '\$adalvik.vm.image-dex2oat-filter=speed' /data/build.prop;")
-                                stringBuilder.append("sed -i '\$adalvik.vm.dex2oat-filter=speed' /data/build.prop;")
-                            }
                         }
                         1 -> {
                             stringBuilder.append("sed -i '\$apm.dexopt.bg-dexopt=speed' /data/build.prop;")
@@ -202,10 +185,6 @@ class DexCompileAddin(private var context: ActivityBase) : AddinBase(context) {
                             stringBuilder.append("sed -i '\$apm.dexopt.install=speed' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.nsys-library=speed' /data/build.prop;")
                             stringBuilder.append("sed -i '\$apm.dexopt.shared-apk=speed' /data/build.prop;")
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                                stringBuilder.append("sed -i '\$adalvik.vm.image-dex2oat-filter=speed' /data/build.prop;")
-                                stringBuilder.append("sed -i '\$adalvik.vm.dex2oat-filter=speed' /data/build.prop;")
-                            }
                         }
                     }
 

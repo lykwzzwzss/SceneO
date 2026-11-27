@@ -139,6 +139,7 @@ class AdapterItemChooser2(
         viewHolder.itemDesc = convertView.findViewById(R.id.ItemDesc)
         viewHolder.imgView = convertView.findViewById(R.id.ItemIcon)
         viewHolder.checkBox = convertView.findViewById(R.id.ItemChecBox)
+        convertView.tag = viewHolder
 
         convertView.setOnClickListener {
             if (currentSelected.contains(item)) {
@@ -161,9 +162,10 @@ class AdapterItemChooser2(
         viewHolder.itemTitle?.text = item.title
         viewHolder.itemDesc?.run {
             if (item.title.isNullOrEmpty()) {
-                text = item.title
-            } else {
                 visibility = View.GONE
+            } else {
+                visibility = View.VISIBLE
+                text = item.title
             }
         }
         viewHolder.checkBox?.isChecked = currentSelected.contains(item)

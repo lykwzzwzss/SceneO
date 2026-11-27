@@ -19,7 +19,6 @@ import com.omarea.model.TimingTaskInfo
 import com.omarea.scene_mode.TimingTaskManager
 import com.omarea.store.TimingTaskStorage
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_timing_task.*
 import java.io.File
 import java.io.FilenameFilter
 import java.net.URLDecoder
@@ -27,6 +26,23 @@ import java.util.*
 import kotlin.collections.ArrayList
 
 class ActivityTimingTask : ActivityBase() {
+    private val system_scene_task_enable: android.widget.Switch get() = findViewById(R.id.system_scene_task_enable)
+    private val taks_once: android.widget.RadioButton get() = findViewById(R.id.taks_once)
+    private val taks_repeat: android.widget.RadioButton get() = findViewById(R.id.taks_repeat)
+    private val taks_trigger_time: android.widget.TextView get() = findViewById(R.id.taks_trigger_time)
+    private val task_after_screen_off: android.widget.RadioButton get() = findViewById(R.id.task_after_screen_off)
+    private val task_before_execute_confirm: android.widget.RadioButton get() = findViewById(R.id.task_before_execute_confirm)
+    private val task_battery_capacity_require: android.widget.RadioButton get() = findViewById(R.id.task_battery_capacity_require)
+    private val task_battery_capacity: android.widget.TextView get() = findViewById(R.id.task_battery_capacity)
+    private val task_charge_only: android.widget.RadioButton get() = findViewById(R.id.task_charge_only)
+    private val task_standby_mode: android.widget.LinearLayout get() = findViewById(R.id.task_standby_mode)
+    private val task_standby_on: android.widget.RadioButton get() = findViewById(R.id.task_standby_on)
+    private val task_standby_off: android.widget.RadioButton get() = findViewById(R.id.task_standby_off)
+    private val task_zen_mode: android.widget.LinearLayout get() = findViewById(R.id.task_zen_mode)
+    private val task_zen_mode_on: android.widget.RadioButton get() = findViewById(R.id.task_zen_mode_on)
+    private val task_zen_mode_off: android.widget.RadioButton get() = findViewById(R.id.task_zen_mode_off)
+    private val task_custom_edit: android.widget.ImageButton get() = findViewById(R.id.task_custom_edit)
+    private val task_custom_actions: android.widget.TextView get() = findViewById(R.id.task_custom_actions)
     private lateinit var timingTaskInfo: TimingTaskInfo
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,9 +81,9 @@ class ActivityTimingTask : ActivityBase() {
         updateUI()
 
         // 勿扰模式
-        task_zen_mode.visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) View.VISIBLE else View.GONE
+        task_zen_mode.visibility = View.VISIBLE
         // 待机模式
-        task_standby_mode.visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) View.VISIBLE else View.GONE
+        task_standby_mode.visibility = View.VISIBLE
 
         // 自定义动作点击
         task_custom_edit.setOnClickListener {

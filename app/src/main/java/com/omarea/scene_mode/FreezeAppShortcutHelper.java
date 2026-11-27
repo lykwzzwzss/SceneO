@@ -124,18 +124,19 @@ public class FreezeAppShortcutHelper {
     private Bitmap drawableToBitmap(Drawable drawable) {
         if (drawable instanceof BitmapDrawable) {
             return ((BitmapDrawable) drawable).getBitmap();
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable instanceof AdaptiveIconDrawable) {
+        } else if (drawable instanceof AdaptiveIconDrawable) {
             Drawable backgroundDr = ((AdaptiveIconDrawable) drawable).getBackground();
             Drawable foregroundDr = ((AdaptiveIconDrawable) drawable).getForeground();
 
-            Drawable[] drr = new Drawable[2];
-            drr[0] = backgroundDr;
-            drr[1] = foregroundDr;
+            java.util.ArrayList<Drawable> layers = new java.util.ArrayList<>();
+            if (backgroundDr != null) layers.add(backgroundDr);
+            if (foregroundDr != null) layers.add(foregroundDr);
+            if (layers.isEmpty()) return null;
 
-            LayerDrawable layerDrawable = new LayerDrawable(drr);
+            LayerDrawable layerDrawable = new LayerDrawable(layers.toArray(new Drawable[0]));
 
-            int width = layerDrawable.getIntrinsicWidth();
-            int height = layerDrawable.getIntrinsicHeight();
+            int width = Math.max(layerDrawable.getIntrinsicWidth(), 1);
+            int height = Math.max(layerDrawable.getIntrinsicHeight(), 1);
 
             Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
 
@@ -144,6 +145,14 @@ public class FreezeAppShortcutHelper {
             layerDrawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
             layerDrawable.draw(canvas);
 
+            return bitmap;
+        } else if (drawable != null) {
+            int width = Math.max(drawable.getIntrinsicWidth(), 1);
+            int height = Math.max(drawable.getIntrinsicHeight(), 1);
+            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+            drawable.draw(canvas);
             return bitmap;
         }
         return null;
@@ -165,12 +174,14 @@ public class FreezeAppShortcutHelper {
 
                 Bitmap icon = drawableToBitmap(applicationInfo.loadIcon(packageManager));
 
-                final ShortcutInfo info = new ShortcutInfo.Builder(context, packageName)
-                        .setIcon(Icon.createWithBitmap(icon))
+                final ShortcutInfo.Builder infoBuilder = new ShortcutInfo.Builder(context, packageName)
                         .setShortLabel(prefix + applicationInfo.loadLabel(packageManager))
                         .setIntent(shortcutIntent)
-                        .setActivity(new ComponentName(context, ActivityQuickStart.class)) // 只有“主要”活动 - 定义过滤器Intent#ACTION_MAIN 和Intent#CATEGORY_LAUNCHER意图过滤器的活动 - 才能成为目标活动
-                        .build();
+                        .setActivity(new ComponentName(context, ActivityQuickStart.class)); // 只有“主要”活动 - 定义过滤器Intent#ACTION_MAIN 和Intent#CATEGORY_LAUNCHER意图过滤器的活动 - 才能成为目标活动
+                if (icon != null) {
+                    infoBuilder.setIcon(Icon.createWithBitmap(icon));
+                }
+                final ShortcutInfo info = infoBuilder.build();
 
                 //当添加快捷方式的确认弹框弹出来时，将被回调
                 Intent callback = new Intent(context, ReceiverShortcut.class);
@@ -178,7 +189,7 @@ public class FreezeAppShortcutHelper {
                 callback.putExtra("packageName", packageName);
 
                 requestCount++;
-                PendingIntent shortcutCallbackIntent = PendingIntent.getBroadcast(context, requestCount, callback, PendingIntent.FLAG_CANCEL_CURRENT);
+                PendingIntent shortcutCallbackIntent = PendingIntent.getBroadcast(context, requestCount, callback, PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 // shortcutManager.removeAllDynamicShortcuts();
                 if (shortcutManager.isRequestPinShortcutSupported()) {
                     List<ShortcutInfo> items = shortcutManager.getPinnedShortcuts();

@@ -12,6 +12,7 @@ import com.omarea.vtools.R
 
 class HelpIcon : RelativeLayout {
     private fun init(context: Context?, attrs: AttributeSet?) {
+        gravity = android.view.Gravity.CENTER_VERTICAL
         val view: View = View.inflate(context, R.layout.layout_help_icon, this) as View
         val config = context?.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
         config?.run {

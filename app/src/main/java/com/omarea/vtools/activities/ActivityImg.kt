@@ -15,12 +15,12 @@ import com.omarea.common.ui.DialogHelper
 import com.omarea.shell_utils.BackupRestoreUtils
 import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_img.*
 import java.io.File
 import java.util.*
 
 
 class ActivityImg : ActivityBase() {
+    private val img_action_listview: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.img_action_listview)
     private fun createItem(title: String, desc: String, key: String): HashMap<String, Any> {
         val item = HashMap<String, Any>()
         item.put("Title", title)
@@ -171,15 +171,39 @@ class ActivityImg : ActivityBase() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode == Activity.RESULT_OK && data != null) {
             if (Build.VERSION.SDK_INT >= 30) {
-                val absPath = FilePathResolver().getPath(this, data.data)
-                if (absPath != null) {
-                    if (absPath.endsWith(".img")) {
+                val uri = data.data
+                if (uri == null) {
+                    Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val absPath = FilePathResolver().getPath(this, uri)
+                if (absPath != null && File(absPath).exists()) {
+                    if (absPath.endsWith(".img", ignoreCase = true)) {
                         flash(absPath, requestCode)
                     } else {
                         Toast.makeText(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT).show()
                     }
-                } else {
-                    Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val displayName = getDisplayName(uri)
+                if (displayName != null && !displayName.endsWith(".img", ignoreCase = true)) {
+                    Toast.makeText(this, "选择的文件无效（应当是.img文件）！", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val tempFile = File(cacheDir, "flash_tmp.img")
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        tempFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (tempFile.exists() && tempFile.length() > 0) {
+                        flash(tempFile.absolutePath, requestCode)
+                    } else {
+                        Toast.makeText(this, "所选的文件没找到！", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (_: Exception) {
+                    Toast.makeText(this, "读取所选文件失败！", Toast.LENGTH_SHORT).show()
                 }
             } else {
                 if (data.extras?.containsKey("file") == true) {
@@ -190,5 +214,15 @@ class ActivityImg : ActivityBase() {
                 }
             }
         }
+    }
+
+    private fun getDisplayName(uri: android.net.Uri): String? {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return cursor.getString(idx)
+            }
+        }
+        return uri.lastPathSegment
     }
 }

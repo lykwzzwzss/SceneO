@@ -2,10 +2,9 @@ package com.omarea.scene_mode
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Log
 import com.omarea.Scene
 import com.omarea.common.shared.FileWrite
-import com.omarea.common.shell.KeepShellPublic
+import com.omarea.common.shell.ShellExecutor
 import com.omarea.library.shell.PropsUtils
 import com.omarea.store.CpuConfigStorage
 import com.omarea.store.SpfConfig
@@ -24,7 +23,6 @@ open class ModeSwitcher {
         const val SOURCE_SCENE_IMPORT = "SOURCE_SCENE_IMPORT"
         const val SOURCE_SCENE_ONLINE = "SOURCE_SCENE_ONLINE"
         const val SOURCE_OUTSIDE = "SOURCE_OUTSIDE"
-        const val SOURCE_OUTSIDE_UPERF = "SOURCE_OUTSIDE_UPERF"
         const val SOURCE_NONE = "SOURCE_NONE"
         // 安装在 数据目录的配置文件
         const val PROVIDER_INSIDE = "PROVIDER_INSIDE"
@@ -51,8 +49,7 @@ open class ModeSwitcher {
             return SOURCE_NONE
         }
 
-        fun getCurrentSourceName(): String {
-            val source = getCurrentSource()
+        fun getCurrentSourceName(source: String = getCurrentSource()): String {
             return (when (source) {
                 "SOURCE_OUTSIDE" -> {
                     "外部来源"
@@ -107,7 +104,9 @@ open class ModeSwitcher {
             }
         }
 
-        private var currentPowercfg: String = ""
+        @Volatile private var currentPowercfg: String = ""
+        private val modeLock = Any()
+        private val packageNamePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
         private var currentPowercfgApp: String = ""
 
         public fun getCurrentPowerMode(): String {
@@ -163,13 +162,17 @@ open class ModeSwitcher {
         return this
     }
 
-    private fun keepShellExec(cmd: String) {
-        KeepShellPublic.secondaryKeepShell.doCmdSync(cmd)
+    private fun keepShellExec(cmd: String): Boolean {
+        return ShellExecutor.runBoundedRootCommand(cmd)
     }
 
-    // init
-    // TODO:看什么时候清空缓存
-    internal fun initPowerCfg(): ModeSwitcher {
+    internal fun initPowerCfg(): ModeSwitcher = synchronized(modeLock) {
+        initProvider()
+        if (inited) setCurrentPowercfg("")
+        this
+    }
+
+    private fun initProvider() {
         val installer = CpuConfigInstaller()
         if (installer.outsideConfigInstalled()) {
             configProvider = OUTSIDE_POWER_CFG_PATH
@@ -183,100 +186,59 @@ open class ModeSwitcher {
             lastInitProvider = PROVIDER_INSIDE
             configProvider = FileWrite.getPrivateFilePath(Scene.context, "powercfg.sh")
         }
-
-        if (configProvider.isNotEmpty()) {
-            keepShellExec("sh $configProvider $INIT > /dev/null 2>&1")
-            setCurrentPowercfg("")
-
-            inited = true
-        }
-        return this
+        inited = configProvider.isNotEmpty()
+        if (inited) keepShellExec("sh \"$configProvider\" $INIT > /dev/null 2>&1")
     }
 
-    // 切换模式
-    private fun executeMode(mode: String, packageName: String): ModeSwitcher {
-        // TODO: mode == IGONED 的处理
-        if (mode != IGONED) {
-            val source = getCurrentSource()
-            when (source) {
-                SOURCE_SCENE_CUSTOM -> {
-                    val cpuConfigStorage = CpuConfigStorage(Scene.context)
-                    if (cpuConfigStorage.exists(mode)) {
-                        cpuConfigStorage.applyCpuConfig(Scene.context, mode)
-                        setCurrentPowercfg(mode)
-                    } else {
-                        Log.e("Scene", "" + mode + "Profile lost!")
-                    }
-                }
-                SOURCE_OUTSIDE -> {
-                    if (!inited || lastInitProvider != PROVIDER_OUTSIDE) {
-                        initPowerCfg()
-                    }
+    private fun executeMode(mode: String, packageName: String): Boolean {
+        if (mode == IGONED) return true
 
-                    if (configProvider.isNotEmpty()) {
-                        val dynamic = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
-                        val strictMode = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
-                        if (dynamic && strictMode) {
-                            keepShellExec(
-                                    "export top_app=$packageName\n" +
-                                            "sh $configProvider '$mode' > /dev/null 2>&1"
-                            )
-                        } else {
-                            keepShellExec(
-                                    "export top_app=\n" +
-                                        "sh $configProvider '$mode' > /dev/null 2>&1"
-                            )
-                        }
-                        setCurrentPowercfg(mode)
-                    } else {
-                        Log.e("Scene", "" + mode + "Profile lost!")
-                    }
-                }
-                else -> {
-                    if (!inited || lastInitProvider != PROVIDER_INSIDE) {
-                        initPowerCfg()
-                    }
+        val source = getCurrentSource()
+        val applied = if (source == SOURCE_SCENE_CUSTOM) {
+            CpuConfigStorage(Scene.context).applyModeConfig(mode)
+        } else {
+            val provider = if (source == SOURCE_OUTSIDE) PROVIDER_OUTSIDE else PROVIDER_INSIDE
+            if (!inited || lastInitProvider != provider) initProvider()
+            if (!inited || configProvider.isEmpty()) return false
 
-                    if (configProvider.isNotEmpty()) {
-                        val dynamic = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
-                        val strictMode = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
-                        if (dynamic && strictMode) {
-                            val currentTime = SystemClock.elapsedRealtime()
-                            keepShellExec(
-                                    "export top_app=$packageName\n" +
-                                            "sh $configProvider '$mode' 'task$currentTime' > /dev/null 2>&1"
-                            )
-                        } else {
-                            keepShellExec(
-                                    "export top_app=''\n" +
-                                            "sh $configProvider '$mode' > /dev/null 2>&1"
-                            )
-                        }
-                        setCurrentPowercfg(mode)
-                    } else {
-                        Log.e("Scene", "" + mode + "Profile lost!")
-                    }
-                }
+            val dynamic = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
+            val strictMode = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
+            val topApp = if (dynamic && strictMode) packageName else ""
+            val task = if (provider == PROVIDER_INSIDE && dynamic && strictMode) {
+                " 'task${SystemClock.elapsedRealtime()}'"
+            } else {
+                ""
             }
+            keepShellExec("export top_app='$topApp'\nsh \"$configProvider\" '$mode'$task > /dev/null 2>&1")
         }
-
-        return this
+        if (applied) setCurrentPowercfg(mode)
+        return applied
     }
 
     internal fun executePowercfgMode(mode: String, app: String): ModeSwitcher {
-        if (app != Scene.thisPackageName) {
-            executeMode(mode, app)
-            setCurrentPowercfgApp(app)
-        } else {
-            executeMode(mode, "")
-            setCurrentPowercfgApp("")
-        }
+        applyPowercfgMode(mode, app)
         return this
+    }
+
+    internal fun applyPowercfgMode(mode: String, app: String): Boolean = synchronized(modeLock) {
+        if (mode != POWERSAVE && mode != BALANCE && mode != PERFORMANCE && mode != FAST && mode != IGONED) {
+            return@synchronized false
+        }
+        if (app.isNotEmpty() && !packageNamePattern.matches(app)) return@synchronized false
+        val target = if (app == Scene.thisPackageName) "" else app
+        if (!executeMode(mode, target)) return@synchronized false
+        setCurrentPowercfgApp(target)
+        true
     }
 
     // 是否已经完成指定模式的自定义
     public fun modeReplaced(mode: String): Boolean {
         return CpuConfigStorage(Scene.context).exists(mode)
+    }
+
+    internal fun hasCustomModes(): Boolean {
+        val storage = CpuConfigStorage(Scene.context)
+        return listOf(POWERSAVE, BALANCE, PERFORMANCE, FAST).any { storage.exists(it) }
     }
 
     // 是否已完成四个模式的配置

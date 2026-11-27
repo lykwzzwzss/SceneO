@@ -15,13 +15,23 @@ import com.omarea.library.shell.BatteryUtils
 import com.omarea.store.ChargeSpeedStore
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogElectricityUnit
-import kotlinx.android.synthetic.main.activity_charge.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.util.*
 
 class ActivityCharge : ActivityBase() {
+    private val battery_capacity_chart: com.omarea.ui.BatteryView get() = findViewById(R.id.battery_capacity_chart)
+    private val battery_size: android.widget.TextView get() = findViewById(R.id.battery_size)
+    private val battrystatus_level: android.widget.TextView get() = findViewById(R.id.battrystatus_level)
+    private val charge_state: android.widget.TextView get() = findViewById(R.id.charge_state)
+    private val battery_status: android.widget.TextView get() = findViewById(R.id.battery_status)
+    private val view_speed: com.omarea.ui.charge.ChargeCurveView get() = findViewById(R.id.view_speed)
+    private val view_time: com.omarea.ui.charge.ChargeTimeView get() = findViewById(R.id.view_time)
+    private val view_temperature: com.omarea.ui.charge.ChargeTempView get() = findViewById(R.id.view_temperature)
+    private val electricity_adj_unit: android.widget.TextView get() = findViewById(R.id.electricity_adj_unit)
+    private val more_battery_stats: android.widget.TextView get() = findViewById(R.id.more_battery_stats)
+    private val charge_controller: android.widget.TextView get() = findViewById(R.id.charge_controller)
     private lateinit var storage: ChargeSpeedStore
     private var timer: Timer? = null
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,7 +49,9 @@ class ActivityCharge : ActivityBase() {
             startActivity(intent)
         }
         GlobalScope.launch(Dispatchers.Main) {
-            if (BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()) {
+            val supported = BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()
+            if (isDestroyed || isFinishing) return@launch
+            if (supported) {
                 charge_controller.visibility = View.VISIBLE
                 charge_controller.setOnClickListener {
                     val intent = Intent(context, ActivityChargeController::class.java)
@@ -82,6 +94,7 @@ class ActivityCharge : ActivityBase() {
         val batteryMAH = BatteryCapacity().getBatteryCapacity(this).toInt().toString() + "mAh" + "   "
         val voltage = GlobalStatus.batteryVoltage
         hander.post {
+            if (isDestroyed || isFinishing) return@post
             view_speed.invalidate()
             view_time.invalidate()
             view_temperature.invalidate()

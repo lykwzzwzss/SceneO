@@ -11,10 +11,10 @@ import com.omarea.common.ui.ProgressBarDialog
 import com.omarea.ui.AdapterFileSelector
 import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_file_selector.*
 import java.io.File
 
 class ActivityFileSelector : ActivityBase() {
+    private val file_selector_list: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.file_selector_list)
     companion object {
         val MODE_FILE = 0
         val MODE_FOLDER = 1

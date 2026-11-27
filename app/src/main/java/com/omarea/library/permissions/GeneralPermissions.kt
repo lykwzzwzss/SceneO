@@ -7,14 +7,24 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.PermissionChecker
 import com.omarea.common.shell.KeepShellPublic
+import com.omarea.permissions.CheckRootStatus
 
 class GeneralPermissions(private val context: Context) {
     private fun checkPermission(permission: String): Boolean = PermissionChecker.checkSelfPermission(context, permission) == PermissionChecker.PERMISSION_GRANTED
 
-    //启动Activity让用户授权
-    // Toast.makeText(context, "Scene未获得显示悬浮窗权限", Toast.LENGTH_SHORT).show()
-    // val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.getPackageName()));
-    // context.startActivity(intent);
+    /**
+     * 检查并在具备 Root 权限时自动授予悬浮窗权限
+     */
+    fun ensureOverlayPermission(): Boolean {
+        if (Settings.canDrawOverlays(context)) {
+            return true
+        }
+        if (CheckRootStatus.lastCheckResult || KeepShellPublic.checkRoot()) {
+            KeepShellPublic.doCmdSync("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+            return Settings.canDrawOverlays(context)
+        }
+        return false
+    }
 
 
     fun grantPermissions() {
@@ -37,35 +47,21 @@ class GeneralPermissions(private val context: Context) {
                     shellStr.append("appops set --uid ${context.packageName} MANAGE_EXTERNAL_STORAGE allow\n")
                 }
             } else if (it == Manifest.permission.SYSTEM_ALERT_WINDOW) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    if (!Settings.canDrawOverlays(context)) {
-                        val option = it.substring("android.permission.".length)
-                        shellStr.append("appops set ${context.packageName} ${option} allow\n")
-                    }
-                } else {
-                    if (!checkPermission(it)) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            val option = it.substring("android.permission.".length)
-                            shellStr.append("appops set ${context.packageName} ${option} allow\n")
-                        }
-                        shellStr.append("pm grant ${context.packageName} $it\n")
-                    }
+                if (!Settings.canDrawOverlays(context)) {
+                    val option = it.substring("android.permission.".length)
+                    shellStr.append("appops set ${context.packageName} ${option} allow\n")
                 }
             } else {
                 if (!checkPermission(it)) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        val option = it.substring("android.permission.".length)
-                        shellStr.append("appops set ${context.packageName} ${option} allow\n")
-                    }
+                    val option = it.substring("android.permission.".length)
+                    shellStr.append("appops set ${context.packageName} ${option} allow\n")
                     shellStr.append("pm grant ${context.packageName} $it\n")
                 }
             }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!checkPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)) {
-                shellStr.append("dumpsys deviceidle whitelist +${context.packageName};\n")
-            }
+        if (!checkPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)) {
+            shellStr.append("dumpsys deviceidle whitelist +${context.packageName};\n")
         }
 
         /*

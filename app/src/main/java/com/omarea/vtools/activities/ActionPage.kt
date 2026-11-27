@@ -29,9 +29,9 @@ import com.omarea.krscript.ui.PageMenuLoader
 import com.omarea.krscript.ui.ParamsFileChooserRender
 import com.omarea.vtools.R
 import com.projectkr.shell.OpenPageHelper
-import kotlinx.android.synthetic.main.activity_action_page.*
 
 class ActionPage : ActivityBase() {
+    private val action_page_fab: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.action_page_fab)
     private val progressBarDialog = ProgressBarDialog(this)
     private var actionsLoaded = false
     private var handler = Handler(Looper.getMainLooper())
@@ -76,16 +76,6 @@ class ActionPage : ActivityBase() {
                         if (TryOpenActivity(this, page.activity).tryOpen()) {
                             finish()
                             return
-                        }
-                    }
-
-                    if (page.onlineHtmlPage.isNotEmpty()) {
-                        try {
-                            startActivity(Intent(this, ActionPageOnline::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                putExtra("config", page.onlineHtmlPage)
-                            })
-                        } catch (ex: Exception) {
                         }
                     }
 

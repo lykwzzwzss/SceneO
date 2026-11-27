@@ -18,10 +18,15 @@ import com.omarea.ui.AdapterProcess
 import com.omarea.utils.AppListHelper
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogSingleAppOptions
-import kotlinx.android.synthetic.main.activty_process.*
 import java.util.*
 
 class ActivityProcess : ActivityBase() {
+    private val process_view: android.widget.LinearLayout get() = findViewById(R.id.process_view)
+    private val process_search: android.widget.EditText get() = findViewById(R.id.process_search)
+    private val process_sort_mode: android.widget.Spinner get() = findViewById(R.id.process_sort_mode)
+    private val process_filter: android.widget.Spinner get() = findViewById(R.id.process_filter)
+    private val process_list: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.process_list)
+    private val process_unsupported: android.widget.TextView get() = findViewById(R.id.process_unsupported)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activty_process)
@@ -164,7 +169,7 @@ class ActivityProcess : ActivityBase() {
             try {
                 val name = if (item.name.contains(":")) item.name.substring(0, item.name.indexOf(":")) else item.name
                 val installInfo = pm!!.getPackageInfo(name, 0)
-                icon = installInfo.applicationInfo.loadIcon(pm)
+                icon = installInfo.applicationInfo?.loadIcon(pm)
             } catch (ex: Exception) {
             } finally {
                 if (icon != null) {

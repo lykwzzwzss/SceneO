@@ -33,9 +33,28 @@ import com.omarea.vtools.dialogs.DialogAppBoostPolicy
 import com.omarea.vtools.dialogs.DialogAppCGroupMem
 import com.omarea.vtools.dialogs.DialogAppOrientation
 import com.omarea.vtools.dialogs.DialogAppPowerConfig
-import kotlinx.android.synthetic.main.activity_app_details.*
 
 class ActivityAppDetails : ActivityBase() {
+    private val app_details_icon: android.widget.ImageView get() = findViewById(R.id.app_details_icon)
+    private val app_details_name: android.widget.TextView get() = findViewById(R.id.app_details_name)
+    private val app_details_packagename: android.widget.TextView get() = findViewById(R.id.app_details_packagename)
+    private val scene_mode_allow: android.widget.Switch get() = findViewById(R.id.scene_mode_allow)
+    private val scene_mode_config: android.widget.LinearLayout get() = findViewById(R.id.scene_mode_config)
+    private val app_details_perf: android.widget.LinearLayout get() = findViewById(R.id.app_details_perf)
+    private val app_details_dynamic: android.widget.TextView get() = findViewById(R.id.app_details_dynamic)
+    private val app_details_cgroup_mem: android.widget.TextView get() = findViewById(R.id.app_details_cgroup_mem)
+    private val app_details_cgroup_mem2: android.widget.TextView get() = findViewById(R.id.app_details_cgroup_mem2)
+    private val app_details_boost_mem: android.widget.TextView get() = findViewById(R.id.app_details_boost_mem)
+    private val app_details_auto: android.widget.LinearLayout get() = findViewById(R.id.app_details_auto)
+    private val app_details_aloowlight: android.widget.Switch get() = findViewById(R.id.app_details_aloowlight)
+    private val app_details_gps: android.widget.Switch get() = findViewById(R.id.app_details_gps)
+    private val scene_orientation: android.widget.TextView get() = findViewById(R.id.scene_orientation)
+    private val app_details_assist: android.widget.LinearLayout get() = findViewById(R.id.app_details_assist)
+    private val app_details_hidenav: android.widget.Switch get() = findViewById(R.id.app_details_hidenav)
+    private val app_details_hidestatus: android.widget.Switch get() = findViewById(R.id.app_details_hidestatus)
+    private val app_details_hidenotice: android.widget.Switch get() = findViewById(R.id.app_details_hidenotice)
+    private val app_monitor: android.widget.Switch get() = findViewById(R.id.app_monitor)
+    private val app_details_freeze: android.widget.Switch get() = findViewById(R.id.app_details_freeze)
     var app = ""
     lateinit var immersivePolicyControl: ImmersivePolicyControl
     lateinit var sceneConfigInfo: SceneConfigInfo
@@ -217,18 +236,14 @@ class ActivityAppDetails : ActivityBase() {
 
         sceneConfigInfo = SceneConfigStore(this).getAppConfig(app)
 
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.LOLLIPOP) {
-            app_details_hidenotice.isEnabled = false
-        } else {
-            app_details_hidenotice.setOnClickListener {
-                if (!NotificationListener().getPermission(this)) {
-                    NotificationListener().setPermission(this)
-                    Toast.makeText(applicationContext, getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT).show()
-                    (it as Switch).isChecked = !it.isChecked
-                    return@setOnClickListener
-                }
-                sceneConfigInfo.disNotice = (it as Switch).isChecked
+        app_details_hidenotice.setOnClickListener {
+            if (!NotificationListener().getPermission(this)) {
+                NotificationListener().setPermission(this)
+                Toast.makeText(applicationContext, getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT).show()
+                (it as Switch).isChecked = !it.isChecked
+                return@setOnClickListener
             }
+            sceneConfigInfo.disNotice = (it as Switch).isChecked
         }
         scene_orientation.setOnClickListener {
             DialogAppOrientation(this, sceneConfigInfo.screenOrientation, object : DialogAppOrientation.IResultCallback {
@@ -305,7 +320,10 @@ class ActivityAppDetails : ActivityBase() {
             finish()
             return
         }
-        val applicationInfo = packageInfo.applicationInfo
+        val applicationInfo = packageInfo.applicationInfo ?: run {
+            finish()
+            return
+        }
         app_details_name.text = applicationInfo.loadLabel(packageManager)
         app_details_packagename.text = packageInfo.packageName
         app_details_icon.setImageDrawable(applicationInfo.loadIcon(packageManager))

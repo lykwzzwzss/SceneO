@@ -20,13 +20,14 @@ import com.omarea.library.basic.UninstalledApp
 import com.omarea.model.AppInfo
 import com.omarea.ui.AdapterAppList
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_app_retrieve.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 class ActivityAppRetrieve : ActivityBase() {
+    private val hidden_app: com.omarea.common.ui.OverScrollListView get() = findViewById(R.id.hidden_app)
+    private val fab_confirm: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.fab_confirm)
     private lateinit var progressBarDialog: ProgressBarDialog
     private var adapterAppList: WeakReference<AdapterAppList>? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -116,9 +117,7 @@ class ActivityAppRetrieve : ActivityBase() {
             for (app in items) {
                 cmds.append("pm unhide ${app.packageName}\n")
                 cmds.append("pm enable ${app.packageName}\n")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    cmds.append("pm unsuspend ${app.packageName}\n")
-                }
+                cmds.append("pm unsuspend ${app.packageName}\n")
             }
 
             progressBarDialog.showDialog(getString(R.string.please_wait))

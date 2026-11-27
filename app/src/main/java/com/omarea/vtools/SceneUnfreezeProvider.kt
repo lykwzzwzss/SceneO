@@ -34,14 +34,6 @@ class SceneUnfreezeProvider : ContentProvider() {
         return 0
     }
 
-    private var config: SharedPreferences? = null
-    private fun allowXposedOpen(): Boolean {
-        if (config == null) {
-            config = Scene.context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-        }
-        return config!!.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_XPOSED_OPEN, false)
-    }
-
     private val whiteList = arrayOf(
             "android",
             "com.android.quicksearchbox", // 搜索
@@ -78,7 +70,7 @@ class SceneUnfreezeProvider : ContentProvider() {
         if (values != null && values.containsKey("packageName") && values.containsKey("source")) {
             val packageName = values.get("packageName").toString()
             val source = values.get("source").toString()
-            if (whiteList.contains(source) || allowXposedOpen()) {
+            if (whiteList.contains(source)) {
                 SceneMode.unfreezeApp(packageName)
             }
             return uri;

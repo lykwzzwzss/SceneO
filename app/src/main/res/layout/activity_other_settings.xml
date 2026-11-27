@@ -169,11 +169,14 @@
                     <Button
                         android:id="@+id/settings_logcat"
                         style="@style/SceneButton"
-                        android:layout_gravity="center_vertical"
-                        android:layout_marginLeft="10dp"
                         android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="12dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
                         android:text="@string/settings_logcat_title"
-                        android:textSize="11dp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <EditText

@@ -57,12 +57,7 @@ class FloatTaskManager(private val context: Context) {
 
         val params = WindowManager.LayoutParams()
         // 类型
-        params.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {//6.0+
-            params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            params.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
-        }
+        params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         params.format = PixelFormat.TRANSLUCENT
 
         params.width = WindowManager.LayoutParams.WRAP_CONTENT // dp2px(context,180f)
@@ -74,9 +69,7 @@ class FloatTaskManager(private val context: Context) {
 
         params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_FULLSCREEN
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
         mWindowManager.addView(mView, params)
 

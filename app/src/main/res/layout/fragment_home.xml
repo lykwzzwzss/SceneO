@@ -10,8 +10,7 @@
         android:id="@+id/home_root"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:scrollbars="none">
+        android:layout_weight="1">
 
         <LinearLayout
             android:id="@+id/home_mainview"
@@ -90,12 +89,13 @@
                             android:id="@+id/home_memory_clear"
                             android:layout_marginStart="8dp"
                             android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
                             style="@style/SceneButton"
-                            android:padding="6dp"
+                            android:padding="7dp"
                             android:src="@drawable/icon_clear"
                             android:scaleType="centerInside"
-                            android:layout_width="25dp"
-                            android:layout_height="25dp" />
+                            android:layout_width="28dp"
+                            android:layout_height="28dp" />
                     </RelativeLayout>
                     <RelativeLayout
                         android:layout_marginTop="8dp"
@@ -130,12 +130,13 @@
                             android:id="@+id/home_memory_compact"
                             android:layout_marginStart="8dp"
                             android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
                             style="@style/SceneButton"
-                            android:padding="6dp"
+                            android:padding="7dp"
                             android:src="@drawable/icon_harddisk"
                             android:scaleType="centerInside"
-                            android:layout_width="25dp"
-                            android:layout_height="25dp" />
+                            android:layout_width="28dp"
+                            android:layout_height="28dp" />
                     </RelativeLayout>
 
                     <LinearLayout
@@ -364,40 +365,49 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:background="@drawable/krscript_item_ripple"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginStart="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/ic_power_supply"
-                            app:tint="#ff888888" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_power_supply"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/home_battery_now"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:textSize="13dp" />
 
                         <ImageView
                             android:id="@+id/home_battery_edit"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginRight="-6dp"
-                            android:background="@android:color/transparent"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="-4dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
                             android:padding="5dp"
                             android:scaleType="centerInside"
                             android:src="@drawable/edit"
@@ -406,55 +416,69 @@
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageView
-                            android:id="@+id/home_battery_settings"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginLeft="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/ic_capacity"
-                            app:tint="#ff888888" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:id="@+id/home_battery_settings"
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_capacity"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/home_battery_capacity"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:textSize="13dp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageButton
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginLeft="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/ic_temperature"
-                            app:tint="#ff888888" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_temperature"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/home_battery_temperature"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:textSize="13dp" />
 
@@ -467,96 +491,120 @@
                     android:layout_marginLeft="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/krscript_item_ripple_inactive"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginStart="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/icon_android"
-                            app:tint="#ff888888" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/icon_android"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/home_device_name"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
-                            android:text="Andorid"
-                            android:textColor="#ff888888" />
+                            android:text="Android"
+                            android:textSize="13dp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginStart="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/ic_clock"
-                            app:tint="#ff888888" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_clock"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:text="已开机"
-                            android:textColor="#ff888888" />
+                            android:textSize="13dp" />
 
                         <TextView
                             android:id="@+id/home_running_time"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="6dp"
                             android:text="0s"
-                            android:textColor="#ff888888" />
+                            android:textSize="13dp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/home_help"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
+                        android:background="?attr/selectableItemBackground"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp">
 
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_marginStart="-4dp"
-                            android:background="@android:color/transparent"
-                            android:padding="5dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/icon_global"
-                            app:tint="?android:colorAccent" />
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp">
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:alpha="0.12"
+                                android:background="@drawable/bg_icon_badge_accent_sm" />
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/icon_global"
+                                app:tint="?android:colorAccent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:text="访问Scene官网"
-                            android:textColor="#ff888888" />
+                            android:textSize="13dp" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <com.omarea.common.ui.OverScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -20,279 +19,327 @@
 
             <TextView
                 android:id="@+id/confirm_title"
-                android:paddingStart="@dimen/activity_horizontal_margin"
-                android:paddingTop="@dimen/activity_vertical_margin"
                 style="@style/textTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingStart="@dimen/activity_horizontal_margin"
+                android:paddingTop="@dimen/activity_vertical_margin"
                 android:text="使用监视器" />
+
             <TextView
                 android:id="@+id/confirm_message"
+                style="@style/textSmall"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/activity_horizontal_margin"
                 android:layout_marginBottom="@dimen/activity_vertical_margin"
-                android:paddingTop="8dp"
-                android:text="选择要显示的监视器悬浮窗"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:paddingTop="6dp"
+                android:text="选择要显示的监视器悬浮窗" />
 
             <TextView
-                android:layout_marginHorizontal="@dimen/activity_horizontal_margin"
-                android:background="@drawable/in_card_item"
-                android:padding="@dimen/activity_vertical_margin"
-                android:layout_marginBottom="@dimen/activity_vertical_margin"
                 style="@style/textSmall"
-                android:text="说明：负载监视器窗口可单击[展开/折叠]详情，双击关闭"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/activity_horizontal_margin"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/in_card_item_inactive"
+                android:padding="12dp"
+                android:text="说明：负载监视器窗口可单击[展开/折叠]详情，双击关闭" />
 
             <LinearLayout
-                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/activity_horizontal_margin"
                 android:layout_marginEnd="@dimen/activity_horizontal_margin"
                 android:layout_marginBottom="@dimen/activity_vertical_margin"
-                android:background="@drawable/in_card_item"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:background="@drawable/in_card_item_inactive"
+                android:orientation="vertical"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="70dp"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:padding="6dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FB8C00"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/fw_float_monitor"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/fw_float_monitor"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
-                        android:orientation="vertical"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:orientation="vertical">
                         <TextView
+                            style="@style/textDefault"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="负载监视器" />
                         <TextView
-                            style="@style/textSecondary"
+                            style="@style/textSmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="2dp"
                             android:text="显示CPU、GPU、RAM和电池状态" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/monitor_perf"
-                        android:enabled="true"
-                        android:checked="false"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:checked="false"
+                        android:enabled="true" />
                 </LinearLayout>
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="70dp"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:padding="6dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#7CB342"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/ic_processes"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_processes"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
-                        android:orientation="vertical"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:orientation="vertical">
                         <TextView
+                            style="@style/textDefault"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="进程监视器" />
                         <TextView
-                            style="@style/textSecondary"
+                            style="@style/textSmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="2dp"
                             android:text="显示运行中的进程，按CPU占用排序" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/monitor_proc"
-                        android:enabled="true"
-                        android:checked="false"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:checked="false"
+                        android:enabled="true" />
                 </LinearLayout>
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="70dp"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:padding="6dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#41B0B5"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/ic_processes"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_threads"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
-                        android:orientation="vertical"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:orientation="vertical">
                         <TextView
+                            style="@style/textDefault"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="线程监视器" />
                         <TextView
-                            style="@style/textSecondary"
+                            style="@style/textSmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="2dp"
                             android:text="监测当前应用消耗CPU资源最多的线程" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/monitor_threads"
-                        android:enabled="true"
-                        android:checked="false"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:checked="false"
+                        android:enabled="true" />
                 </LinearLayout>
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="70dp"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:padding="6dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#5E35B1"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/fw_float_monitor"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/fw_float_monitor_mini"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
-                        android:orientation="vertical"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:orientation="vertical">
                         <TextView
+                            style="@style/textDefault"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="迷你监视器" />
                         <TextView
-                            style="@style/textSecondary"
+                            style="@style/textSmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="2dp"
                             android:text="显示CPU、GPU负载和电池温度" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/monitor_game"
-                        android:enabled="true"
-                        android:checked="false"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:checked="false"
+                        android:enabled="true" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="70dp"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:padding="6dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FF4646"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/fw_float_fps"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.12"
+                            android:background="@drawable/bg_icon_badge_accent" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/fw_float_fps"
+                            app:tint="?android:colorAccent" />
+                    </FrameLayout>
 
                     <LinearLayout
-                        android:orientation="vertical"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:orientation="vertical">
                         <TextView
+                            style="@style/textDefault"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="帧率录制器" />
                         <TextView
-                            style="@style/textSecondary"
+                            style="@style/textSmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="2dp"
                             android:text="显示用于分析游戏帧率的录制工具" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/monitor_watch"
-                        android:enabled="true"
-                        android:checked="false"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:checked="false"
+                        android:enabled="true" />
                 </LinearLayout>
             </LinearLayout>
 
         </LinearLayout>
 
         <LinearLayout
-            android:layout_marginTop="@dimen/activity_vertical_margin"
-            android:orientation="horizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btn_cancel"
-                style="@style/dialogCancelBtn"
+                style="@style/dialogConfirmBtn"
+                android:layout_marginStart="0dp"
                 android:text="@string/btn_confirm" />
         </LinearLayout>
 

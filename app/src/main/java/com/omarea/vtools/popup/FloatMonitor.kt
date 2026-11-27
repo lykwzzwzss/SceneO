@@ -51,8 +51,8 @@ class FloatMonitor(private val mContext: Context) {
             batteryManager = mContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         }
 
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(mContext)) {
-            Toast.makeText(mContext, mContext.getString(R.string.permission_float), Toast.LENGTH_LONG).show()
+        if (!com.omarea.library.permissions.GeneralPermissions(mContext).ensureOverlayPermission()) {
+            com.omarea.Scene.toast(mContext.getString(R.string.permission_float), Toast.LENGTH_LONG)
             return false
         }
 
@@ -66,12 +66,7 @@ class FloatMonitor(private val mContext: Context) {
         val monitorStorage = mContext.getSharedPreferences("float_monitor_storage", Context.MODE_PRIVATE)
 
         // 类型
-        params.type = LayoutParams.TYPE_SYSTEM_ALERT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {//6.0+
-            params.type = LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            params.type = LayoutParams.TYPE_SYSTEM_ALERT
-        }
+        params.type = LayoutParams.TYPE_APPLICATION_OVERLAY
         params.format = PixelFormat.TRANSLUCENT
 
         params.width = LayoutParams.WRAP_CONTENT
@@ -83,9 +78,7 @@ class FloatMonitor(private val mContext: Context) {
 
         params.flags = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_FULLSCREEN
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
         val navHeight = 0
         if (navHeight > 0) {

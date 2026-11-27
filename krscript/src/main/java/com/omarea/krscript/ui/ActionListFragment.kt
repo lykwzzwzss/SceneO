@@ -451,7 +451,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                     val itemSplit = item.split("\\|".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
                     options.add(SelectItem().apply {
                         var descText = itemSplit[0]
-                        if (itemSplit.size > 0) {
+                        if (itemSplit.size > 1) {
                             descText = itemSplit[1]
                         }
                         title = descText

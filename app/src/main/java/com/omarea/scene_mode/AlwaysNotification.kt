@@ -46,7 +46,7 @@ internal class AlwaysNotification(
 
     private fun getAppName(packageName: String): CharSequence? {
         try {
-            return context.packageManager.getPackageInfo(packageName, 0).applicationInfo.loadLabel(context.packageManager)
+            return context.packageManager.getPackageInfo(packageName, 0).applicationInfo?.loadLabel(context.packageManager) ?: packageName
         } catch (ex: Exception) {
             return packageName
         }
@@ -88,21 +88,20 @@ internal class AlwaysNotification(
             return
         }
 
-        var batteryImage: Bitmap? = null
-        var batteryIO: String? = ""
+        var batteryIcon = R.drawable.b_4
+        var batteryIO = ""
         var batteryTemp = ""
-        var modeImage = BitmapFactory.decodeResource(context.resources, getModImage(mode))
+        val modeIcon = getModImage(mode)
 
         try {
             batteryIO = "${GlobalStatus.batteryCurrentNow}mA"
             batteryTemp = "${GlobalStatus.temperatureCurrent}°C"
 
-            if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
-                batteryImage = BitmapFactory.decodeResource(context.resources, getBatteryIcon(GlobalStatus.batteryCapacity))
+            batteryIcon = if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
+                getBatteryIcon(GlobalStatus.batteryCapacity)
             } else {
-                batteryImage = BitmapFactory.decodeResource(context.resources, R.drawable.b_4)
+                R.drawable.b_4
             }
-            modeImage = BitmapFactory.decodeResource(context.resources, getModImage(mode))
         } catch (ex: Exception) {
         }
 
@@ -110,32 +109,24 @@ internal class AlwaysNotification(
             setTextViewText(R.id.notify_title, getAppName(packageName))
             setTextViewText(R.id.notify_text, getModName(mode))
             setTextViewText(R.id.notify_battery_text, "$batteryIO ${GlobalStatus.batteryCapacity}% $batteryTemp")
-            if (modeImage != null) {
-                setImageViewBitmap(R.id.notify_mode, modeImage)
-            }
-            if (batteryImage != null) {
-                setImageViewBitmap(R.id.notify_battery_icon, batteryImage)
-            }
+            setImageViewResource(R.id.notify_mode, modeIcon)
+            setImageViewResource(R.id.notify_battery_icon, batteryIcon)
         }
 
         val clickIntent = PendingIntent.getBroadcast(
                 context,
                 0,
                 Intent(context, ReceiverSceneMode::class.java).putExtra("packageName", packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT)
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
         val icon = getModIcon(mode)
         notificationManager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (notificationManager!!.getNotificationChannel("vtool-long-time") == null) {
-                notificationManager!!.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
-            }
-            NotificationCompat.Builder(context, "vtool-long-time")
-        } else {
-            NotificationCompat.Builder(context)
+        if (notificationManager!!.getNotificationChannel("vtool-long-time") == null) {
+            notificationManager!!.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
         }
+        val builder = NotificationCompat.Builder(context, "vtool-long-time")
         notification =
-                builder.setSmallIcon(if (false) R.drawable.fanbox else icon)
+                builder.setSmallIcon(icon)
                         .setContent(remoteViews)
                         .setWhen(System.currentTimeMillis())
                         .setAutoCancel(true)

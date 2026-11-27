@@ -33,13 +33,14 @@ import com.omarea.ui.AdapterFreezeApp
 import com.omarea.ui.UMExpandLayout
 import com.omarea.utils.AppListHelper
 import com.omarea.vtools.R
-import com.omarea.xposed.XposedCheck
-import kotlinx.android.synthetic.main.activity_freeze_apps.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 
 class ActivityFreezeApps : ActivityBase() {
+    private val freeze_apps_search: android.widget.EditText get() = findViewById(R.id.freeze_apps_search)
+    private val freeze_apps: com.omarea.common.ui.OverScrollGridView get() = findViewById(R.id.freeze_apps)
+    private val freeze_menu: android.widget.ImageButton get() = findViewById(R.id.freeze_menu)
     private lateinit var processBarDialog: ProgressBarDialog
     private var freezeApps = java.util.ArrayList<String>()
     private var handler: Handler = Handler(Looper.getMainLooper())
@@ -494,33 +495,17 @@ class ActivityFreezeApps : ActivityBase() {
             }
         }
 
-        useSuspendMode = config.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-        val launcherHook = view.findViewById<CompoundButton>(R.id.freeze_any_unfreeze)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val freeze_suspend_mode = view.findViewById<CompoundButton>(R.id.freeze_suspend_mode)
-            freeze_suspend_mode.run {
-                isEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                isChecked = useSuspendMode
-                setOnClickListener {
-                    val checked = (it as CompoundButton).isChecked
-                    switchSuspendMode()
-
-                    useSuspendMode = checked
-                    config.edit().putBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, useSuspendMode).apply()
-
-                    launcherHook.isEnabled = checked && XposedCheck.xposedIsRunning()
-                }
-            }
-        } else {
-            view.findViewById<View>(R.id.freeze_suspend).visibility = View.GONE
-            view.findViewById<View>(R.id.freeze_suspend_xposed).visibility = View.GONE
-        }
-
-        launcherHook.run {
-            isEnabled = useSuspendMode && XposedCheck.xposedIsRunning()
-            isChecked = XposedCheck.xposedIsRunning() && config.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_XPOSED_OPEN, false)
+        useSuspendMode = config.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, true)
+        val freeze_suspend_mode = view.findViewById<CompoundButton>(R.id.freeze_suspend_mode)
+        freeze_suspend_mode.run {
+            isEnabled = true
+            isChecked = useSuspendMode
             setOnClickListener {
-                config.edit().putBoolean(SpfConfig.GLOBAL_SPF_FREEZE_XPOSED_OPEN, (it as CompoundButton).isChecked).apply()
+                val checked = (it as CompoundButton).isChecked
+                switchSuspendMode()
+
+                useSuspendMode = checked
+                config.edit().putBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, useSuspendMode).apply()
             }
         }
 

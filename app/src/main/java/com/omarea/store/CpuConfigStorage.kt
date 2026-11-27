@@ -3,6 +3,7 @@ package com.omarea.store
 import android.content.Context
 import com.omarea.common.shared.ObjectStorage
 import com.omarea.common.shell.KeepShellPublic
+import com.omarea.common.shell.ShellExecutor
 import com.omarea.library.shell.CpuFrequencyUtils
 import com.omarea.model.CpuStatus
 import java.io.File
@@ -30,17 +31,26 @@ class CpuConfigStorage(private val context: Context) : ObjectStorage<CpuStatus>(
     // 应用CPU配置参数
     fun applyCpuConfig(context: Context, configFile: String? = null) {
         val name = if (configFile == null) defaultFile else configFile
+        val cache = prepareScript(name) ?: return
+        KeepShellPublic.doCmdSync("sh \"$cache\"")
+    }
 
+    internal fun applyModeConfig(name: String): Boolean {
+        val status = load(name) ?: return false
+        val cache = prepareScript(name, status) ?: return false
+        val completed = ShellExecutor.runBoundedRootCommand("sh \"$cache\"")
+        return completed && CpuFrequencyUtils().matchesConfiguredCpuLimits(status)
+    }
+
+    private fun prepareScript(name: String, savedStatus: CpuStatus? = null): String? {
         val cacheName = getCacheName(name)
-        if (File(cacheName).exists()) {
-            KeepShellPublic.doCmdSync(cacheName)
-        } else if (exists(name)) {
-            load(name)?.run {
-                val commands = CpuFrequencyUtils().buildShell(this).joinToString("\n")
-                saveCache(commands, name)
-                KeepShellPublic.doCmdSync(commands)
-            }
+        if (!File(cacheName).exists()) {
+            val status = savedStatus ?: load(name) ?: return null
+            val commands = CpuFrequencyUtils().buildShell(status).joinToString("\n")
+            if (commands.isBlank()) return null
+            saveCache(commands, name)
         }
+        return cacheName
     }
 
     private fun removeCache(name: String) {

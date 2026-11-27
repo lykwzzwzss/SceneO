@@ -30,7 +30,6 @@ import com.omarea.ui.AdapterProcessMini
 import com.omarea.vtools.R
 import com.omarea.vtools.activities.*
 import com.omarea.vtools.dialogs.DialogElectricityUnit
-import kotlinx.android.synthetic.main.fragment_home.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -42,6 +41,37 @@ import kotlin.collections.ArrayList
 import kotlin.collections.HashMap
 
 class FragmentHome : androidx.fragment.app.Fragment() {
+    private val home_root: com.omarea.common.ui.OverScrollView get() = view!!.findViewById(R.id.home_root)
+    private val home_memory: android.widget.LinearLayout get() = view!!.findViewById(R.id.home_memory)
+    private val home_memory_total: com.omarea.ui.MemoryChartView get() = view!!.findViewById(R.id.home_memory_total)
+    private val home_ramstat: com.omarea.ui.RamBarView get() = view!!.findViewById(R.id.home_ramstat)
+    private val home_raminfo_text: android.widget.TextView get() = view!!.findViewById(R.id.home_raminfo_text)
+    private val home_memory_clear: android.widget.ImageButton get() = view!!.findViewById(R.id.home_memory_clear)
+    private val home_swapstat: com.omarea.ui.RamBarView get() = view!!.findViewById(R.id.home_swapstat)
+    private val home_zramsize_text: android.widget.TextView get() = view!!.findViewById(R.id.home_zramsize_text)
+    private val home_memory_compact: android.widget.ImageButton get() = view!!.findViewById(R.id.home_memory_compact)
+    private val home_swap_cached: android.widget.TextView get() = view!!.findViewById(R.id.home_swap_cached)
+    private val home_dirty: android.widget.TextView get() = view!!.findViewById(R.id.home_dirty)
+    private val home_gpu_chat: com.omarea.ui.CpuChartView get() = view!!.findViewById(R.id.home_gpu_chat)
+    private val home_gpu: android.widget.LinearLayout get() = view!!.findViewById(R.id.home_gpu)
+    private val home_gpu_info: android.widget.FrameLayout get() = view!!.findViewById(R.id.home_gpu_info)
+    private val home_gpu_freq: android.widget.TextView get() = view!!.findViewById(R.id.home_gpu_freq)
+    private val home_gpu_load: android.widget.TextView get() = view!!.findViewById(R.id.home_gpu_load)
+    private val home_gpu_info_text: android.widget.TextView get() = view!!.findViewById(R.id.home_gpu_info_text)
+    private val home_process_list: android.widget.ListView get() = view!!.findViewById(R.id.home_process_list)
+    private val home_cpu: android.widget.RelativeLayout get() = view!!.findViewById(R.id.home_cpu)
+    private val home_cpu_chat: com.omarea.ui.CpuBigBarView get() = view!!.findViewById(R.id.home_cpu_chat)
+    private val cpu_soc_platform: android.widget.TextView get() = view!!.findViewById(R.id.cpu_soc_platform)
+    private val cpu_core_total_load: android.widget.TextView get() = view!!.findViewById(R.id.cpu_core_total_load)
+    private val cpu_core_list: com.omarea.common.ui.OverScrollGridView get() = view!!.findViewById(R.id.cpu_core_list)
+    private val home_battery: android.widget.LinearLayout get() = view!!.findViewById(R.id.home_battery)
+    private val home_battery_now: android.widget.TextView get() = view!!.findViewById(R.id.home_battery_now)
+    private val home_battery_edit: android.widget.ImageView get() = view!!.findViewById(R.id.home_battery_edit)
+    private val home_battery_capacity: android.widget.TextView get() = view!!.findViewById(R.id.home_battery_capacity)
+    private val home_battery_temperature: android.widget.TextView get() = view!!.findViewById(R.id.home_battery_temperature)
+    private val home_device_name: android.widget.TextView get() = view!!.findViewById(R.id.home_device_name)
+    private val home_running_time: android.widget.TextView get() = view!!.findViewById(R.id.home_running_time)
+    private val home_help: android.widget.LinearLayout get() = view!!.findViewById(R.id.home_help)
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?,
                               savedInstanceState: Bundle?): View? {
         return inflater.inflate(R.layout.fragment_home, container, false)
@@ -50,12 +80,12 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     private var CpuFrequencyUtil = CpuFrequencyUtils()
     private lateinit var globalSPF: SharedPreferences
     private var timer: Timer? = null
+    @Volatile private var samplingGeneration = 0
 
     private lateinit var spf: SharedPreferences
     private var myHandler = Handler(Looper.getMainLooper())
     private var cpuLoadUtils = CpuLoadUtils()
     private val memoryUtils = MemoryUtils()
-    private var mGpuInfo: GpuInfo? = null
 
     private suspend fun forceKSWAPD(mode: Int): String {
         return withContext(Dispatchers.Default) {
@@ -137,12 +167,12 @@ class FragmentHome : androidx.fragment.app.Fragment() {
             }
         }
 
-        GlobalScope.launch(Dispatchers.Main) {
-            // 获取GPU信息
-            GpuInfo.getGpuInfo(home_gpu_info) { gpuInfo ->
-                home_gpu.removeView(home_gpu_info)
-                mGpuInfo = gpuInfo
-            }
+        staticInfoBound = false
+        val gpuInfoView = home_gpu_info
+        GpuInfo.getGpuInfo(gpuInfoView) gpu@{ gpuInfo ->
+            if (this.view !== view) return@gpu
+            home_gpu.removeView(gpuInfoView)
+            home_gpu_info_text.text = "${gpuInfo.glVendor} ${gpuInfo.glRender}\n${gpuInfo.glVersion}"
         }
 
         // 进程列表
@@ -161,27 +191,17 @@ class FragmentHome : androidx.fragment.app.Fragment() {
             setOnItemClickListener { parent, _, index, _ ->
                 val item = parent.getItemAtPosition(index) as ProcessInfo?
                 val intent = Intent(context, ActivityProcess::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     putExtra("name", item?.name)
                 }
                 startActivity(intent)
             }
         }
 
-        home_device_name.text = when (Build.VERSION.SDK_INT) {
-            31 -> "Android 12"
-            30 -> "Android 11"
-            29 -> "Android 10"
-            28 -> "Android 9"
-            27 -> "Android 8.1"
-            26 -> "Android 8.0"
-            25 -> "Android 7.0"
-            24 -> "Android 7.0"
-            23 -> "Android 6.0"
-            22 -> "Android 5.1"
-            21 -> "Android 5.0"
-            else -> "SDK(" + Build.VERSION.SDK_INT + ")"
-        } // (Build.MANUFACTURER + " " + Build.MODEL + " (SDK" + Build.VERSION.SDK_INT + ")").trim()
+        home_device_name.text = if (!Build.VERSION.RELEASE.isNullOrEmpty()) {
+            "Android ${Build.VERSION.RELEASE}"
+        } else {
+            "SDK(${Build.VERSION.SDK_INT})"
+        }
 
         // 点击内存信息
         home_memory.setOnClickListener {
@@ -208,14 +228,20 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         }
         activity!!.title = getString(R.string.app_name)
 
-        maxFreqList.clear()
-        minFreqList.clear()
-        stopTimer()
+    }
+
+    internal fun setPagerReady(ready: Boolean) {
+        if (!ready) {
+            stopTimer()
+            return
+        }
+        if (timer != null || view == null || !isResumed) return
+        val generation = ++samplingGeneration
         updateTick = 0
         timer = Timer().apply {
             schedule(object : TimerTask() {
                 override fun run() {
-                    updateInfo()
+                    if (generation == samplingGeneration) updateInfo(generation)
                 }
             }, 0, 1500)
         }
@@ -241,7 +267,7 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     }
 
     @SuppressLint("SetTextI18n")
-    private fun updateRamInfo() {
+    private fun updateRamInfo(generation: Int) {
         try {
             val info = ActivityManager.MemoryInfo().apply {
                 activityManager.getMemoryInfo(this)
@@ -264,17 +290,23 @@ class FragmentHome : androidx.fragment.app.Fragment() {
             }
 
             myHandler.post {
-                home_raminfo_text?.text = "${((totalMem - availMem) * 100 / totalMem)}% (${totalMem / 1024 + 1}GB)"
+                if (!canRender(generation)) return@post
+                if (totalMem > 0) {
+                    home_raminfo_text?.text = "${((totalMem - availMem) * 100 / totalMem)}% (${totalMem / 1024 + 1}GB)"
+                } else {
+                    home_raminfo_text?.text = "--"
+                }
                 home_ramstat?.setData(totalMem.toFloat(), availMem.toFloat())
                 home_swapstat?.setData(swapTotal.toFloat(), (swapTotal - swapUsed).toFloat())
                 home_memory_total?.setData(
                         (totalMem + swapTotal).toFloat(), availMem + (swapTotal - swapUsed).toFloat(), totalMem.toFloat()
                 )
+                val swapPct = if (swapTotal > 0) (swapUsed * 100.0 / swapTotal).toInt() else 0
                 home_zramsize_text?.text = (
                         if (swapTotal > 99) {
-                            "${(swapUsed * 100.0 / swapTotal).toInt()}% (${formatNumber(swapTotal / 1024.0)}GB)"
+                            "${swapPct}% (${formatNumber(swapTotal / 1024.0)}GB)"
                         } else {
-                            "${(swapUsed * 100.0 / swapTotal).toInt()}% (${swapTotal}MB)"
+                            "${swapPct}% (${swapTotal}MB)"
                         }
                         )
             }
@@ -296,11 +328,12 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     }
 
     private var updateTick = 0
+    private var staticInfoBound = false
 
     private var batteryCurrentNow = 0L
 
     @SuppressLint("SetTextI18n")
-    private fun updateInfo() {
+    private fun updateInfo(generation: Int = samplingGeneration) {
         val cores = ArrayList<CpuCoreInfo>()
         for (coreIndex in 0 until coreCount) {
             val core = CpuCoreInfo(coreIndex)
@@ -336,19 +369,22 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         // 电池温度
         val temperature = GlobalStatus.updateBatteryTemperature()
 
-        updateRamInfo()
+        updateRamInfo(generation)
         val memInfo = memoryUtils.memoryInfo
         val platform = platformUtils.getCPUName()
         if (updateTick == 0 || updateTick == 3) {
             GlobalScope.launch(Dispatchers.IO) {
                 val processList = processUtils.allProcess
                 myHandler.post {
-                    (home_process_list?.adapter as AdapterProcessMini?)?.setList(processList)
+                    if (canRender(generation)) {
+                        (home_process_list.adapter as AdapterProcessMini?)?.setList(processList)
+                    }
                 }
             }
         }
 
         myHandler.post {
+            if (!canRender(generation)) return@post
             try {
                 home_swap_cached.text = "" + (memInfo.swapCached / 1024) + "MB"
                 home_dirty.text = "" + (memInfo.dirty / 1024) + "MB"
@@ -388,10 +424,10 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 } else {
                     (cpu_core_list.adapter as AdapterCpuCores).setData(cores)
                 }
-                mGpuInfo?.run {
-                    home_gpu_info_text.text = "$glVendor $glRender\n$glVersion"
+                if (!staticInfoBound) {
+                    cpu_soc_platform?.text = platform.toUpperCase(Locale.getDefault()) + " (" + coreCount + " Cores)"
+                    staticInfoBound = true
                 }
-                cpu_soc_platform?.text = platform.toUpperCase(Locale.getDefault()) + " (" + coreCount + " Cores)"
             } catch (ex: Exception) {
 
             }
@@ -406,11 +442,15 @@ class FragmentHome : androidx.fragment.app.Fragment() {
 
     private fun stopTimer() {
         if (this.timer != null) {
+            samplingGeneration++
             updateTick = 0
             timer!!.cancel()
             timer = null
         }
     }
+
+    private fun canRender(generation: Int): Boolean =
+        generation == samplingGeneration && timer != null && isAdded && view != null
 
     // 选择开关核心
     private fun setCpuOnline() {
@@ -428,8 +468,10 @@ class FragmentHome : androidx.fragment.app.Fragment() {
             DialogItemChooser(activity.themeMode.isDarkMode, options, true, object : DialogItemChooser.Callback {
                 override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
                     if (status.isNotEmpty() && status.find { it } != null) {
-                        status.forEachIndexed { index, b ->
-                            CpuFrequencyUtil.setCoreOnlineState(index, b)
+                        GlobalScope.launch(Dispatchers.IO) {
+                            status.forEachIndexed { index, b ->
+                                CpuFrequencyUtil.setCoreOnlineState(index, b)
+                            }
                             updateInfo()
                         }
                     } else {

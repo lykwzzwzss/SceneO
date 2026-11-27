@@ -38,63 +38,50 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
     // 获取总充入电量
     public int getSum() {
         int total = 0;
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select sum(io) as total from charge_history", new String[]{});
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select sum(io) as total from charge_history", new String[]{})) {
             while (cursor.moveToNext()) {
                 total = (int) (cursor.getLong(cursor.getColumnIndex("total")) / 3600);
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
-
         }
         return total;
     }
 
     public ArrayList<ChargeSpeedHistory> statistics() {
         ArrayList<ChargeSpeedHistory> histories = new ArrayList<>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select capacity, avg(io) as io from charge_history group by capacity order by capacity", new String[]{});
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, avg(io) as io from charge_history group by capacity order by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeSpeedHistory() {{
                     capacity = cursor.getInt(cursor.getColumnIndex("capacity"));
                     io = cursor.getLong(cursor.getColumnIndex("io"));
                 }});
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
-
         }
         return histories;
     }
 
     public ArrayList<ChargeSpeedHistory> getTemperature() {
         ArrayList<ChargeSpeedHistory> histories = new ArrayList<>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select capacity, max(temperature) as temperature from charge_history group by capacity", new String[]{});
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, max(temperature) as temperature from charge_history group by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeSpeedHistory() {{
                     capacity = cursor.getInt(cursor.getColumnIndex("capacity"));
                     temperature = cursor.getLong(cursor.getColumnIndex("temperature"));
                 }});
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
-
         }
         return histories;
     }
 
     public ArrayList<ChargeTimeHistory> chargeTime() {
         ArrayList<ChargeTimeHistory> histories = new ArrayList<>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select capacity, min(time) as start_time, max(time) as end_time from charge_history group by capacity", new String[]{});
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery("select capacity, min(time) as start_time, max(time) as end_time from charge_history group by capacity", new String[]{})) {
             while (cursor.moveToNext()) {
                 histories.add(new ChargeTimeHistory() {{
                     startTime = cursor.getLong(cursor.getColumnIndex("start_time"));
@@ -102,8 +89,6 @@ public class ChargeSpeedStore extends SQLiteOpenHelper {
                     capacity = cursor.getInt(cursor.getColumnIndex("capacity"));
                 }});
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ex) {
             ex.getMessage();
         }

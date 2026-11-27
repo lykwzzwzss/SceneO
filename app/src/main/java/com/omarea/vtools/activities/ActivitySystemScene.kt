@@ -27,9 +27,19 @@ import com.omarea.ui.SceneTriggerItem
 import com.omarea.ui.TabIconHelper
 import com.omarea.utils.AppListHelper
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_system_scene.*
 
 class ActivitySystemScene : ActivityBase() {
+    private val configlist_tabhost: android.widget.TabHost get() = findViewById(R.id.configlist_tabhost)
+    private val system_scene_bp: android.widget.LinearLayout get() = findViewById(R.id.system_scene_bp)
+    private val system_scene_bp_gt: android.widget.TextView get() = findViewById(R.id.system_scene_bp_gt)
+    private val system_scene_bp_lt: android.widget.TextView get() = findViewById(R.id.system_scene_bp_lt)
+    private val system_scene_next_content: android.widget.FrameLayout get() = findViewById(R.id.system_scene_next_content)
+    private val system_scene_task_list: android.widget.LinearLayout get() = findViewById(R.id.system_scene_task_list)
+    private val system_scene_add_task: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.system_scene_add_task)
+    private val system_scene_trigger_list: android.widget.LinearLayout get() = findViewById(R.id.system_scene_trigger_list)
+    private val system_scene_add_trigger: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.system_scene_add_trigger)
+    private val system_scene_standby_apps: android.widget.LinearLayout get() = findViewById(R.id.system_scene_standby_apps)
+    private val system_scene_command: android.widget.LinearLayout get() = findViewById(R.id.system_scene_command)
     private lateinit var processBarDialog: ProgressBarDialog
     private lateinit var globalSPF: SharedPreferences
     private lateinit var chargeConfig: SharedPreferences
@@ -118,13 +128,9 @@ class ActivitySystemScene : ActivityBase() {
             startActivity(intent)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            system_scene_standby_apps.visibility = View.VISIBLE
-            system_scene_standby_apps.setOnClickListener {
-                standbyAppConfig()
-            }
-        } else {
-            system_scene_standby_apps.visibility = View.GONE
+        system_scene_standby_apps.visibility = View.VISIBLE
+        system_scene_standby_apps.setOnClickListener {
+            standbyAppConfig()
         }
 
         system_scene_command.setOnClickListener {

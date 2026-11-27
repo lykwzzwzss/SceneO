@@ -20,7 +20,6 @@ import com.omarea.store.BatteryHistoryStore
 import com.omarea.ui.power.AdapterBatteryStats
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogElectricityUnit
-import kotlinx.android.synthetic.main.activity_power_utilization.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -28,6 +27,23 @@ import java.util.*
 import kotlin.math.abs
 
 class ActivityPowerUtilization : ActivityBase() {
+    private val battery_max_temperature: com.omarea.ui.CpuChartView get() = findViewById(R.id.battery_max_temperature)
+    private val battery_max_temperature_text: android.widget.TextView get() = findViewById(R.id.battery_max_temperature_text)
+    private val battery_max_output: com.omarea.ui.CpuChartView get() = findViewById(R.id.battery_max_output)
+    private val battery_max_output_text: android.widget.TextView get() = findViewById(R.id.battery_max_output_text)
+    private val battery_max_intput: com.omarea.ui.CpuChartView get() = findViewById(R.id.battery_max_intput)
+    private val battery_max_intput_text: android.widget.TextView get() = findViewById(R.id.battery_max_intput_text)
+    private val view_time_title: android.widget.TextView get() = findViewById(R.id.view_time_title)
+    private val battery_capacity: android.widget.TextView get() = findViewById(R.id.battery_capacity)
+    private val view_time: com.omarea.ui.power.PowerTimeView get() = findViewById(R.id.view_time)
+    private val battery_size: android.widget.TextView get() = findViewById(R.id.battery_size)
+    private val battery_temperature: android.widget.TextView get() = findViewById(R.id.battery_temperature)
+    private val battery_voltage: android.widget.TextView get() = findViewById(R.id.battery_voltage)
+    private val battery_status: android.widget.TextView get() = findViewById(R.id.battery_status)
+    private val battery_stats: androidx.recyclerview.widget.RecyclerView get() = findViewById(R.id.battery_stats)
+    private val electricity_adj_unit: android.widget.TextView get() = findViewById(R.id.electricity_adj_unit)
+    private val more_charge: android.widget.TextView get() = findViewById(R.id.more_charge)
+    private val charge_controller: android.widget.TextView get() = findViewById(R.id.charge_controller)
     private lateinit var storage: BatteryHistoryStore
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

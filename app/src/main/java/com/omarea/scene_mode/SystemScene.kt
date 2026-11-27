@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import com.omarea.common.shell.KeepShellAsync
@@ -24,25 +23,6 @@ class SystemScene(private var context: Context) {
     // 是否开启飞行模式
     private fun isAirModeOn(): Boolean {
         return Settings.System.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
-    }
-
-    private fun isWifiApOpen(context: Context): Boolean {
-        try {
-            val manager = context.getApplicationContext().getSystemService(Context.WIFI_SERVICE) as WifiManager
-            //通过放射获取 getWifiApState()方法
-            val method = manager.javaClass.getDeclaredMethod("getWifiApState")
-            //调用getWifiApState() ，获取返回值
-            val state = method.invoke(manager) as Int
-            //通过放射获取 WIFI_AP的开启状态属性
-            val field = manager.javaClass.getDeclaredField("WIFI_AP_STATE_ENABLED")
-            //获取属性值
-            val value = field.get(manager) as Int
-            //判断是否开启
-            return state == value
-        } catch (e: Exception) {
-        }
-
-        return false
     }
 
     private fun onScreenOffDisableNetwork() {
@@ -71,9 +51,7 @@ class SystemScene(private var context: Context) {
             KeepShellPublic.doCmdSync("dumpsys deviceidle unforce\ndumpsys deviceidle enable all\n")
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || !isWifiApOpen(context)) {
-            onScreenOnEnableNetwork()
-        }
+        onScreenOnEnableNetwork()
 
         if (spfAutoConfig.getBoolean(SpfConfig.NFC + SpfConfig.ON, false))
             KeepShellPublic.doCmdSync("svc nfc enable")
@@ -89,9 +67,7 @@ class SystemScene(private var context: Context) {
     }
 
     fun onScreenOff() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || !isWifiApOpen(context)) {
-            onScreenOffDisableNetwork()
-        }
+        onScreenOffDisableNetwork()
 
         if (spfAutoConfig.getBoolean(SpfConfig.NFC + SpfConfig.OFF, false))
             KeepShellPublic.doCmdSync("svc nfc disable")

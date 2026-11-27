@@ -12,15 +12,17 @@ class ReceiverBoot : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (bootCompleted) {
+        if (bootCompleted || (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+                intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED)) {
             return
         }
-        bootCompleted = true
 
         try {
             val service = Intent(context, BootService::class.java)
-            context.startService(service)
+            context.startForegroundService(service)
+            bootCompleted = true
         } catch (ex: Exception) {
+            android.util.Log.w("ReceiverBoot", "Unable to start boot service", ex)
         }
     }
 }

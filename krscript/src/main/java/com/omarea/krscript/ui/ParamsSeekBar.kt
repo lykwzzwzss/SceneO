@@ -14,7 +14,6 @@ class ParamsSeekBar(private var actionParamInfo: ActionParamInfo, private var co
         val layout = LayoutInflater.from(context).inflate(R.layout.kr_param_seekbar, null)
         val seekbar = layout.findViewById<SeekBar>(R.id.kr_param_seekbar)
 
-        seekbar.max = actionParamInfo.max
         seekbar.max = actionParamInfo.max - actionParamInfo.min
 
         try {

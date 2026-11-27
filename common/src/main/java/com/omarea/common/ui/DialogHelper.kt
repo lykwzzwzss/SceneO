@@ -1,16 +1,20 @@
 package com.omarea.common.ui
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.LightingColorFilter
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.util.Log
 import android.view.*
+import android.view.animation.DecelerateInterpolator
+import java.util.concurrent.Executors
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
@@ -72,6 +76,10 @@ class DialogHelper {
 
         fun animDialog(dialog: AlertDialog?): DialogWrap? {
             if (dialog != null && !dialog.isShowing) {
+                val ctx = dialog.context
+                if (ctx is Activity && (ctx.isFinishing || ctx.isDestroyed)) {
+                    return DialogWrap(dialog)
+                }
                 dialog.window?.run {
                     setWindowAnimations(R.style.windowAnim)
                 }
@@ -363,6 +371,8 @@ class DialogHelper {
             return dialog
         }
 
+        private val blurExecutor = Executors.newSingleThreadExecutor()
+
         fun customDialog(context: Context, view: View, cancelable: Boolean = true): DialogWrap {
             val useBlur = (
                         context is Activity &&
@@ -376,6 +386,15 @@ class DialogHelper {
             }).setView(view).setCancelable(cancelable).create()
 
             if (context is Activity) {
+                if (context.isFinishing || context.isDestroyed) {
+                    return DialogWrap(dialog)
+                }
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    view.scaleX = 0.97f
+                    view.scaleY = 0.97f
+                    view.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(165).setInterpolator(DecelerateInterpolator()).start()
+                }
                 dialog.show()
                 dialog.window?.run {
                     setWindowBlurBg(this, context)
@@ -430,55 +449,49 @@ class DialogHelper {
         }
 
         fun setWindowBlurBg(window: Window, activity: Activity) {
-            // 是否使用了动态壁纸
-            val wallpaperMode = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER != 0
+            val wallpaperMode = activity.window.attributes.flags and
+                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER != 0
+            val backgroundColor = runCatching { getWindowBackground(activity) }.getOrDefault(Color.TRANSPARENT)
+            val solidColor = when {
+                backgroundColor != Color.TRANSPARENT -> backgroundColor
+                window.isFloating -> Color.TRANSPARENT
+                wallpaperMode || isNightMode(activity) -> Color.rgb(18, 18, 18)
+                else -> Color.rgb(245, 245, 245)
+            }
+            window.setBackgroundDrawable(ColorDrawable(solidColor))
+            val originalDim = window.attributes.dimAmount
+            if (solidColor == Color.TRANSPARENT && window.isFloating) window.setDimAmount(0.9f)
+            if (disableBlurBg || wallpaperMode) return
 
-            window.run {
-                // TODO:处理模糊背景
-                // BlurBackground(activity).setScreenBgLight(dialog)
-
-                // val attrs = attributes
-                // attrs.alpha = 0.1f
-                // attributes =attrs
-                // decorView.setPadding(0, 0, 0, 0)
-
-                val blurBitmap = if (disableBlurBg || wallpaperMode) {
-                    null
-                } else {
-                    FastBlurUtility.getBlurBackgroundDrawer(activity)
-                }
-
-                // window.setDimAmount(0f)
-                if (blurBitmap != null) {
-                    setBackgroundDrawable(BitmapDrawable(activity.resources, blurBitmap))
-                } else {
-                    // setBackgroundDrawableResource(android.R.color.transparent)
-                    try {
-                        val bg = getWindowBackground(activity)
-                        if (bg == Color.TRANSPARENT) {
-
-                            if (isFloating) {
-                                val d = ColorDrawable(bg)
-                                setBackgroundDrawable(d)
-                                setDimAmount(0.9f)
-                                return
-                            } else {
-                                if (wallpaperMode || isNightMode(context)) {
-                                    val d = ColorDrawable(Color.argb(255, 18, 18, 18))
-                                    setBackgroundDrawable(d)
+            val dialogDecor = window.decorView
+            dialogDecor.postOnAnimation {
+                dialogDecor.postOnAnimation capture@{
+                    if (!dialogDecor.isAttachedToWindow || activity.isDestroyed || activity.isFinishing) return@capture
+                    val snapshot = FastBlurUtility.captureDialogBackdrop(activity.window.decorView) ?: return@capture
+                    blurExecutor.execute {
+                        val blurred = runCatching { FastBlurUtility.blurDialogBackdrop(snapshot) }.getOrNull()
+                        if (blurred !== snapshot) snapshot.recycle()
+                        if (blurred != null) activity.runOnUiThread {
+                            if (dialogDecor.isAttachedToWindow && !activity.isDestroyed && !activity.isFinishing) {
+                                val drawable = BitmapDrawable(activity.resources, blurred)
+                                drawable.gravity = Gravity.FILL
+                                drawable.setFilterBitmap(true)
+                                drawable.colorFilter = LightingColorFilter(0xFFF2F2F2.toInt(), 0)
+                                window.setDimAmount(originalDim)
+                                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                                    val transition = android.graphics.drawable.TransitionDrawable(
+                                        arrayOf(ColorDrawable(solidColor), drawable)
+                                    )
+                                    transition.isCrossFadeEnabled = true
+                                    window.setBackgroundDrawable(transition)
+                                    transition.startTransition(140)
                                 } else {
-                                    val d = ColorDrawable(Color.argb(255, 245, 245, 245))
-                                    setBackgroundDrawable(d)
+                                    window.setBackgroundDrawable(drawable)
                                 }
+                            } else {
+                                blurred.recycle()
                             }
-
-                        } else {
-                            val d = ColorDrawable(bg)
-                            setBackgroundDrawable(d)
                         }
-                    } catch (ex: java.lang.Exception) {
-                        val d = ColorDrawable(Color.argb(255, 245, 245, 245))
-                        setBackgroundDrawable(d)
                     }
                 }
             }

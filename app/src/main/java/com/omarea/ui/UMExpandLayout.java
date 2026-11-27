@@ -1,10 +1,13 @@
 package com.omarea.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.RelativeLayout;
 
 public class UMExpandLayout extends RelativeLayout {
@@ -22,26 +25,22 @@ public class UMExpandLayout extends RelativeLayout {
         initView();
     }
 
-    private View layoutView;
-    private int viewHeight;
     private boolean isExpand;
     private long animationDuration;
+    private ValueAnimator heightAnimator;
 
     private void initView() {
-        layoutView = this;
         isExpand = true;
-        animationDuration = 300;
-        setViewDimensions();
+        animationDuration = 150;
     }
 
     /**
      * @param isExpand 初始状态是否折叠
      */
     public void initExpand(boolean isExpand) {
+        cancelAnimation();
         this.isExpand = isExpand;
-        if (!isExpand) {
-            animateToggle(10);
-        }
+        setViewHeight(this, isExpand ? ViewGroup.LayoutParams.WRAP_CONTENT : 0);
     }
 
     /**
@@ -53,45 +52,56 @@ public class UMExpandLayout extends RelativeLayout {
         this.animationDuration = animationDuration;
     }
 
-    /**
-     * 获取 subView 的总高度
-     * View.post() 的 runnable 对象中的方法会在 View 的 measure、layout 等事件后触发
-     */
-    private void setViewDimensions() {
-        layoutView.post(new Runnable() {
-            @Override
-            public void run() {
-                if (viewHeight <= 0) {
-                    viewHeight = layoutView.getMeasuredHeight();
-                }
-            }
-        });
-    }
-
     public static void setViewHeight(View view, int height) {
         final ViewGroup.LayoutParams params = view.getLayoutParams();
+        if (params == null || params.height == height) return;
         params.height = height;
         view.requestLayout();
     }
 
-    /**
-     * 切换动画实现
-     */
-    private void animateToggle(long animationDuration) {
-        ValueAnimator heightAnimation = isExpand ?
-                ValueAnimator.ofFloat(0f, viewHeight) : ValueAnimator.ofFloat(viewHeight, 0f);
-        heightAnimation.setDuration(animationDuration / 2);
-        heightAnimation.setStartDelay(animationDuration / 2);
+    private void cancelAnimation() {
+        ValueAnimator running = heightAnimator;
+        heightAnimator = null;
+        if (running != null) running.cancel();
+    }
 
-        heightAnimation.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+    private void animateToggle() {
+        final ViewGroup.LayoutParams params = getLayoutParams();
+        if (params == null) return;
+        final int from = params.height >= 0 ? params.height : getHeight();
+        cancelAnimation();
+        if (!ValueAnimator.areAnimatorsEnabled() || getWidth() == 0) {
+            setViewHeight(this, isExpand ? ViewGroup.LayoutParams.WRAP_CONTENT : 0);
+            return;
+        }
+
+        int to = 0;
+        if (isExpand) {
+            measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            to = getMeasuredHeight();
+        }
+        ValueAnimator animation = ValueAnimator.ofInt(from, to);
+        heightAnimator = animation;
+        animation.setDuration(animationDuration);
+        animation.setInterpolator(new DecelerateInterpolator());
+        animation.addUpdateListener(frame -> setViewHeight(this, (int) frame.getAnimatedValue()));
+        animation.addListener(new AnimatorListenerAdapter() {
             @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-            float val = (float) animation.getAnimatedValue();
-            setViewHeight(layoutView, (int) val);
+            public void onAnimationEnd(Animator completed) {
+                if (heightAnimator != completed) return;
+                heightAnimator = null;
+                setViewHeight(UMExpandLayout.this, isExpand ? ViewGroup.LayoutParams.WRAP_CONTENT : 0);
             }
         });
+        animation.start();
+    }
 
-        heightAnimation.start();
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelAnimation();
+        setViewHeight(this, isExpand ? ViewGroup.LayoutParams.WRAP_CONTENT : 0);
+        super.onDetachedFromWindow();
     }
 
     public boolean isExpand() {
@@ -103,7 +113,7 @@ public class UMExpandLayout extends RelativeLayout {
      */
     public void collapse() {
         isExpand = false;
-        animateToggle(animationDuration);
+        animateToggle();
     }
 
     /**
@@ -111,7 +121,7 @@ public class UMExpandLayout extends RelativeLayout {
      */
     public void expand() {
         isExpand = true;
-        animateToggle(animationDuration);
+        animateToggle();
     }
 
     public void toggleExpand() {

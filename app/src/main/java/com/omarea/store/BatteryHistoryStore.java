@@ -65,91 +65,96 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
     }
 
     public int getMaxTemperature() {
-        SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        SQLiteDatabase database = getReadableDatabase();
+        Cursor cursor = null;
         try {
-            Cursor cursor = database.rawQuery("select max(temperature) AS io from battery_io", new String[]{});
-            ArrayList<BatteryAvgStatus> data = new ArrayList<>();
+            cursor = database.rawQuery("select max(temperature) AS io from battery_io", new String[]{});
             int temperature = 0;
-            while (cursor.moveToNext()) {
+            if (cursor.moveToNext()) {
                 temperature = cursor.getInt(0);
             }
-            cursor.close();
             return temperature;
         } catch (Exception ignored) {
         } finally {
-            database.endTransaction();
+            if (cursor != null) {
+                cursor.close();
+            }
         }
         return 0;
     }
 
     public int lastCapacity() {
+        SQLiteDatabase sqLiteDatabase = null;
+        Cursor cursor = null;
         try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery("select TOP(1) capacity from battery_io order by time desc", new String[]{});
-            try {
-                if (cursor.moveToNext()) {
-                    return cursor.getInt(0);
-                }
-            } finally {
-                cursor.close();
-                sqLiteDatabase.close();
+            sqLiteDatabase = this.getReadableDatabase();
+            cursor = sqLiteDatabase.rawQuery("select capacity from battery_io order by time desc limit 1", new String[]{});
+            if (cursor.moveToNext()) {
+                return cursor.getInt(0);
             }
         } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+            if (sqLiteDatabase != null) {
+                sqLiteDatabase.close();
+            }
         }
         return 0;
     }
 
     public int getMaxIO(int batteryStatus) {
-        SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        SQLiteDatabase database = getReadableDatabase();
+        Cursor cursor = null;
         try {
-            Cursor cursor = database.rawQuery("select max(io) AS io from battery_io where status = ? ", new String[]{
+            cursor = database.rawQuery("select max(io) AS io from battery_io where status = ? ", new String[]{
                     "" + batteryStatus
             });
             int io = 0;
-            while (cursor.moveToNext()) {
+            if (cursor.moveToNext()) {
                 io = cursor.getInt(0);
             }
-            cursor.close();
             return io;
         } catch (Exception ignored) {
         } finally {
-            database.endTransaction();
+            if (cursor != null) {
+                cursor.close();
+            }
         }
         return 0;
     }
 
     public int getMinIO(int batteryStatus) {
-        SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        SQLiteDatabase database = getReadableDatabase();
+        Cursor cursor = null;
         try {
-            Cursor cursor = database.rawQuery("select min(io) AS io from battery_io where status = ? ", new String[]{
+            cursor = database.rawQuery("select min(io) AS io from battery_io where status = ? ", new String[]{
                     "" + batteryStatus
             });
             int io = 0;
-            while (cursor.moveToNext()) {
+            if (cursor.moveToNext()) {
                 io = cursor.getInt(0);
             }
-            cursor.close();
             return io;
         } catch (Exception ignored) {
         } finally {
-            database.endTransaction();
+            if (cursor != null) {
+                cursor.close();
+            }
         }
         return 0;
     }
 
     public ArrayList<BatteryAvgStatus> getAvgData() {
-        try {
-            SQLiteDatabase sqLiteDatabase = getReadableDatabase();
-            Cursor cursor = sqLiteDatabase.rawQuery(
-                "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io) from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
-                new String[]{
-                    "" + BatteryManager.BATTERY_STATUS_DISCHARGING,
-                    "" + BatteryManager.BATTERY_STATUS_NOT_CHARGING,
-                    ""
-                });
+        try (SQLiteDatabase sqLiteDatabase = getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery(
+                 "select * from (select avg(io) AS io, avg(temperature) as avg, min(temperature) as min, max(temperature) as max, package, mode, count(io) from battery_io where status in (?, ?) and package != ? group by package, mode) r order by io",
+                 new String[]{
+                     "" + BatteryManager.BATTERY_STATUS_DISCHARGING,
+                     "" + BatteryManager.BATTERY_STATUS_NOT_CHARGING,
+                     ""
+                 })) {
             ArrayList<BatteryAvgStatus> data = new ArrayList<>();
             while (cursor.moveToNext()) {
                 BatteryAvgStatus batteryAvgStatus = new BatteryAvgStatus();
@@ -162,7 +167,6 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
                 batteryAvgStatus.count = cursor.getInt(6);
                 data.add(batteryAvgStatus);
             }
-            cursor.close();
             return data;
         } catch (Exception ignored) {
         }
@@ -171,12 +175,11 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
 
     public ArrayList<PowerHistory> getCurve() {
         ArrayList<PowerHistory> histories = new ArrayList<>();
-        try {
-            SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
-            final Cursor cursor = sqLiteDatabase.rawQuery(
-                "select time, capacity, screen_on, status from battery_io",
-                new String[]{}
-            );
+        try (SQLiteDatabase sqLiteDatabase = this.getReadableDatabase();
+             Cursor cursor = sqLiteDatabase.rawQuery(
+                 "select time, capacity, screen_on, status from battery_io",
+                 new String[]{}
+             )) {
             PowerHistory prev = null;
             while (cursor.moveToNext()) {
                 PowerHistory row = new PowerHistory() {{
@@ -198,8 +201,6 @@ public class BatteryHistoryStore extends SQLiteOpenHelper {
             if (prev != null) {
                 histories.add(prev);
             }
-            cursor.close();
-            sqLiteDatabase.close();
         } catch (Exception ignored) {
         }
         return histories;

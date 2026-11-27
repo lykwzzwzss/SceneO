@@ -18,7 +18,7 @@
             style="@style/SceneTabLayout"
             android:layout_width="wrap_content"
             android:background="@null"
-            android:minWidth="140dp" />
+            android:minWidth="168dp" />
 
         <View
             android:layout_width="0dp"
@@ -26,40 +26,37 @@
             android:layout_weight="1" />
 
         <ImageButton
-            android:alpha="0.7"
             android:id="@+id/action_graph"
             style="?android:buttonBarButtonStyle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginRight="10dp"
-            android:background="@null"
-            android:padding="5dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_top_action_btn"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/graph"
             android:tint="?android:textColorPrimary" />
 
         <ImageButton
-            android:alpha="0.7"
             android:id="@+id/action_power"
             style="?android:buttonBarButtonStyle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginRight="10dp"
-            android:background="@null"
-            android:padding="5dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_top_action_btn"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_power"
             android:tint="?android:textColorPrimary" />
 
         <ImageButton
-            android:alpha="0.7"
             android:id="@+id/action_settings"
             style="?android:buttonBarButtonStyle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginRight="10dp"
-            android:background="@null"
-            android:padding="5dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="14dp"
+            android:background="@drawable/bg_top_action_btn"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/settings"
             android:tint="?android:textColorPrimary" />

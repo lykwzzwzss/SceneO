@@ -29,26 +29,4 @@ public class MiuiThermalAESUtil {
         cipher.init(Cipher.DECRYPT_MODE, skeySpec, iv);
         return cipher.doFinal(buffer);
     }
-
-    private static byte[] decryptFile(String path) throws Exception {
-        FileInputStream input = new FileInputStream(path);
-        byte[] buffer = new byte[input.available()];
-        input.read(buffer);
-
-        return decrypt(buffer);
-    }
-
-    private static void encryptFile(String path) throws Exception {
-        FileInputStream input = new FileInputStream(path);
-        byte[] buffer = new byte[input.available()];
-        input.read(buffer);
-
-        byte[] result = encrypt(buffer);
-
-        String outputPath = path.replace("_decrypted.conf", "");
-        System.out.println(outputPath);
-        input.close();
-        FileOutputStream outputStream = new FileOutputStream(outputPath);
-        outputStream.write(result);
-    }
 }

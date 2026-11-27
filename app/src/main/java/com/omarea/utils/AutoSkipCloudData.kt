@@ -23,15 +23,11 @@ class AutoSkipCloudData {
                 connection.connectTimeout = 15000
                 // 设置读取远程返回的数据时间：60000毫秒
                 connection.readTimeout = 20000
-                val bufferedReader = BufferedReader(InputStreamReader(connection.getInputStream()))
                 val stringBuilder = StringBuilder()
-                while (true) {
-                    val line = bufferedReader.readLine()
-                    if (line != null) {
-                        stringBuilder.append(line)
-                        stringBuilder.append("\n")
-                    } else {
-                        break
+                BufferedReader(InputStreamReader(connection.getInputStream())).use { bufferedReader ->
+                    while (true) {
+                        val line = bufferedReader.readLine() ?: break
+                        stringBuilder.append(line).append("\n")
                     }
                 }
                 val data = JSONArray(stringBuilder.toString().trim { it <= ' ' })

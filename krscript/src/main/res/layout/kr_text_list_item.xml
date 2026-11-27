@@ -13,6 +13,10 @@
         android:id="@id/kr_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:textSize="14.5sp"
+        android:fontFamily="sans-serif-medium"
+        android:textStyle="normal"
+        android:alpha="0.92"
         style="@style/textTitle" />
 
     <TextView
@@ -20,6 +24,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:textSize="12sp"
+        android:alpha="0.72"
+        android:lineSpacingMultiplier="1.15"
         style="@style/textSmall"  />
 
     <TextView
@@ -27,6 +34,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:textSize="12sp"
         android:textColor="?android:colorAccent"
         style="@style/textSmall" />
 

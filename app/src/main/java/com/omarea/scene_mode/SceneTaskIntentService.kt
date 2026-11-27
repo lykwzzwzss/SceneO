@@ -11,8 +11,13 @@ import com.omarea.data.GlobalStatus
 import com.omarea.data.IEventReceiver
 import com.omarea.library.basic.ScreenState
 import com.omarea.store.TimingTaskStorage
+import java.util.concurrent.ConcurrentHashMap
 
 class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
+    companion object {
+        private val waitingForScreenOff = ConcurrentHashMap.newKeySet<String>()
+    }
+
     override fun onHandleIntent(intent: Intent?) {
         intent?.run {
             val taskId = if (intent.hasExtra("taskId")) intent.getStringExtra("taskId") else null
@@ -23,33 +28,42 @@ class SceneTaskIntentService : IntentService("SceneTaskIntentService") {
     }
 
     private fun executeTask(taskId: String) {
-        val context = this
-        val timingTask = TimingTaskStorage(context).load(taskId)
-        timingTask?.run {
-            if (timingTask.expireDate > 0 && timingTask.expireDate <= System.currentTimeMillis()) {
-                this.enabled = false
-                TimingTaskManager(this@SceneTaskIntentService).setTask(this)
-            } else {
-                TimingTaskManager(this@SceneTaskIntentService).setTask(this)
-            }
+        val task = TimingTaskStorage(this).load(taskId) ?: return
+        if (!task.enabled) return
 
-            if (chargeOnly && GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
-                Toast.makeText(context, "未在充电状态，跳过定时任务", Toast.LENGTH_LONG).show()
-            } else if (batteryCapacityRequire > 0 && GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && GlobalStatus.batteryCapacity < batteryCapacityRequire) {
-                Toast.makeText(context, "电量低于" + batteryCapacityRequire + "%，跳过定时任务", Toast.LENGTH_LONG).show()
-            } else if (afterScreenOff && ScreenState(context).isScreenOn()) {
-                // 如果是个要求屏幕关闭后执行的任务，且现在屏幕还在点亮状态，放到息屏事件观测队列中
-                EventBus.subscribe(ScreenDelayTaskReceiver(taskId, context.applicationContext))
-            } else {
-                TaskActionsExecutor(this.taskActions, this.customTaskActions, context).run()
-            }
+        val discharging = GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING
+        val skipMessage = when {
+            task.chargeOnly && discharging -> "未在充电状态，跳过定时任务"
+            task.batteryCapacityRequire > 0 && discharging &&
+                GlobalStatus.batteryCapacity < task.batteryCapacityRequire ->
+                "电量低于${task.batteryCapacityRequire}%，跳过定时任务"
+            else -> null
         }
+        val manager = TimingTaskManager(this)
+        val oneShot = task.expireDate > 0
+        if (skipMessage == null && task.afterScreenOff && ScreenState(this).isScreenOn()) {
+            if (!oneShot) manager.setTask(task)
+            if (waitingForScreenOff.add(taskId)) {
+                EventBus.subscribe(ScreenDelayTaskReceiver(taskId, applicationContext))
+            }
+            return
+        }
+
+        if (oneShot) {
+            task.enabled = false
+            manager.setTaskAndSave(task)
+        } else {
+            manager.setTask(task)
+        }
+        if (skipMessage != null) Toast.makeText(this, skipMessage, Toast.LENGTH_LONG).show()
+        else TaskActionsExecutor(task.taskActions, task.customTaskActions, this).run()
     }
 
     // 屏幕关闭后才执行的任务
     class ScreenDelayTaskReceiver(private val taskId: String, private val context: Context, override val isAsync: Boolean = false) : IEventReceiver {
         override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
             EventBus.unsubscribe(this)
+            if (!waitingForScreenOff.remove(taskId)) return
             val taskIntent = Intent(context, SceneTaskIntentService::class.java)
             taskIntent.putExtra("taskId", taskId)
             taskIntent.action = taskId

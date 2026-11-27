@@ -2,6 +2,7 @@ package com.omarea.vtools.services
 
 import android.app.ActivityManager
 import android.app.IntentService
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -16,7 +17,6 @@ import com.omarea.common.shell.KernelProrp
 import com.omarea.data.EventBus
 import com.omarea.data.EventType
 import com.omarea.library.shell.BatteryUtils
-import com.omarea.library.shell.LMKUtils
 import com.omarea.library.shell.PropsUtils
 import com.omarea.library.shell.SwapUtils
 import com.omarea.scene_mode.ModeSwitcher
@@ -34,43 +34,33 @@ import com.omarea.vtools.R
 class BootService : IntentService("vtools-boot") {
     private lateinit var swapConfig: SharedPreferences
     private lateinit var globalConfig: SharedPreferences
-    private var isFirstBoot = true
-    private var bootCancel = false
+    @Volatile private var bootSucceeded = false
     private lateinit var nm: NotificationManager
 
-    private lateinit var mPowerManager: PowerManager
-    private lateinit var mWakeLock: PowerManager.WakeLock
-    override fun onHandleIntent(intent: Intent?) {
-        mPowerManager = getSystemService(Context.POWER_SERVICE) as PowerManager;
-        /*
-            标记值                   CPU  屏幕  键盘
-            PARTIAL_WAKE_LOCK       开启  关闭  关闭
-            SCREEN_DIM_WAKE_LOCK    开启  变暗  关闭
-            SCREEN_BRIGHT_WAKE_LOCK 开启  变亮  关闭
-            FULL_WAKE_LOCK          开启  变亮  变亮
-        */
-        mWakeLock = mPowerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "scene:BootService");
-        mWakeLock.acquire(10 * 60 * 1000) // 默认限制10分钟
-
+    override fun onCreate() {
+        super.onCreate()
         nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        swapConfig = this.getSharedPreferences(SpfConfig.SWAP_SPF, Context.MODE_PRIVATE)
-        globalConfig = getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+        nm.createNotificationChannel(NotificationChannel("vtool-boot", getString(R.string.notice_channel_boot), NotificationManager.IMPORTANCE_LOW))
+        startForeground(900, notification(getString(R.string.boot_script_running)))
+    }
 
-        if (globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_START_DELAY, false)) {
-            Thread.sleep(25 * 1000)
-        } else {
-            Thread.sleep(2000)
+    override fun onHandleIntent(intent: Intent?) {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "scene:BootService")
+        wakeLock.acquire(10 * 60 * 1000L)
+        try {
+            swapConfig = getSharedPreferences(SpfConfig.SWAP_SPF, Context.MODE_PRIVATE)
+            globalConfig = getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+            val delay = if (globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_START_DELAY, false)) 25_000L else 2_000L
+            Thread.sleep(delay)
+            if (PropsUtils.getProp("vtools.boot").isNotEmpty()) return
+
+            EventBus.publish(EventType.BOOT_COMPLETED)
+            autoBoot()
+            bootSucceeded = true
+        } finally {
+            if (wakeLock.isHeld) wakeLock.release()
         }
-        val r = PropsUtils.getProp("vtools.boot")
-        if (!r.isEmpty()) {
-            isFirstBoot = false
-            bootCancel = true
-            this.hideNotification()
-            return
-        }
-        updateNotification(getString(R.string.boot_script_running))
-        EventBus.publish(EventType.BOOT_COMPLETED)
-        autoBoot()
     }
 
     private fun autoBoot() {
@@ -120,46 +110,35 @@ class BootService : IntentService("vtools-boot") {
             }
         }
 
-        // 如果没有单独安装Magisk模块来处理虚拟内存，则在Scene的自启动中控制
-        if (!keepShell.doCmdSync("getprop vtools.swap.controller").equals("magisk")) {
-            if (swapConfig.getBoolean(SpfConfig.SWAP_SPF_SWAP, false)) {
-                enableSwap(keepShell, context)
-            }
+        // 由 Scene 自启动控制虚拟内存与 VM 参数
+        if (swapConfig.getBoolean(SpfConfig.SWAP_SPF_SWAP, false)) {
+            enableSwap(keepShell, context)
+        }
 
-            if (swapConfig.getBoolean(SpfConfig.SWAP_SPF_ZRAM, false)) {
-                val sizeVal = swapConfig.getInt(SpfConfig.SWAP_SPF_ZRAM_SIZE, 0)
-                val algorithm = swapConfig.getString(SpfConfig.SWAP_SPF_ALGORITHM, "")
+        if (swapConfig.getBoolean(SpfConfig.SWAP_SPF_ZRAM, false)) {
+            val sizeVal = swapConfig.getInt(SpfConfig.SWAP_SPF_ZRAM_SIZE, 0)
+            val algorithm = swapConfig.getString(SpfConfig.SWAP_SPF_ALGORITHM, "")
 
-                updateNotification(getString(R.string.boot_resize_zram))
-                resizeZram(sizeVal, algorithm!!, keepShell, true)
-            }
+            updateNotification(getString(R.string.boot_resize_zram))
+            resizeZram(sizeVal, algorithm!!, keepShell, true)
+        }
 
-            if (swapConfig.contains(SpfConfig.SWAP_SPF_SWAPPINESS)) {
-                keepShell.doCmdSync("echo 65 > /proc/sys/vm/swappiness\n")
-                keepShell.doCmdSync("echo " + swapConfig.getInt(SpfConfig.SWAP_SPF_SWAPPINESS, 65) + " > /proc/sys/vm/swappiness\n")
-            }
+        if (swapConfig.contains(SpfConfig.SWAP_SPF_SWAPPINESS)) {
+            keepShell.doCmdSync("echo 65 > /proc/sys/vm/swappiness\n")
+            keepShell.doCmdSync("echo " + swapConfig.getInt(SpfConfig.SWAP_SPF_SWAPPINESS, 65) + " > /proc/sys/vm/swappiness\n")
+        }
 
-            if (swapConfig.contains(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES)) {
-                keepShell.doCmdSync("echo ${swapConfig.getInt(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, 29615)} > /proc/sys/vm/extra_free_kbytes\n")
-            }
+        if (swapConfig.contains(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES)) {
+            keepShell.doCmdSync("echo ${swapConfig.getInt(SpfConfig.SWAP_SPF_EXTRA_FREE_KBYTES, 29615)} > /proc/sys/vm/extra_free_kbytes\n")
+        }
 
-            if (swapConfig.contains(SpfConfig.SWAP_SPF_WATERMARK_SCALE)) {
-                keepShell.doCmdSync("echo ${swapConfig.getInt(SpfConfig.SWAP_SPF_WATERMARK_SCALE, 100)} > /proc/sys/vm/watermark_scale_factor\n")
-            }
-
-            if (swapConfig.getBoolean(SpfConfig.SWAP_SPF_AUTO_LMK, false)) {
-                updateNotification(getString(R.string.boot_lmk))
-
-                val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val info = ActivityManager.MemoryInfo()
-                activityManager.getMemoryInfo(info)
-                LMKUtils().autoSetLMK(info.totalMem, keepShell)
-            }
+        if (swapConfig.contains(SpfConfig.SWAP_SPF_WATERMARK_SCALE)) {
+            keepShell.doCmdSync("echo ${swapConfig.getInt(SpfConfig.SWAP_SPF_WATERMARK_SCALE, 100)} > /proc/sys/vm/watermark_scale_factor\n")
         }
 
         updateNotification(getString(R.string.boot_freeze))
         val launchedFreezeApp = SceneMode.getCurrentInstance()?.getLaunchedFreezeApp()
-        val suspendMode = globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        val suspendMode = globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, true)
         for (item in SceneConfigStore(context).freezeAppList) {
             if (launchedFreezeApp == null || !launchedFreezeApp.contains(item)) {
                 if (suspendMode) {
@@ -171,7 +150,6 @@ class BootService : IntentService("vtools-boot") {
         }
 
         keepShell.tryExit()
-        hideNotification()
     }
 
     /**
@@ -249,37 +227,17 @@ class BootService : IntentService("vtools-boot") {
         }
     }
 
-    private var channelCreated = false
-    private fun updateNotification(text: String) {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!channelCreated) {
-                nm.createNotificationChannel(NotificationChannel("vtool-boot", getString(R.string.notice_channel_boot), NotificationManager.IMPORTANCE_LOW))
-                channelCreated = true
-            }
-            NotificationCompat.Builder(this, "vtool-boot")
-        } else {
-            NotificationCompat.Builder(this)
-        }
-        nm.notify(900, builder.setSmallIcon(R.drawable.ic_menu_digital).setContentTitle(getString(R.string.notice_channel_boot)).setContentText(text).build())
-    }
+    private fun notification(text: String): Notification = NotificationCompat.Builder(this, "vtool-boot")
+        .setSmallIcon(R.drawable.ic_menu_digital)
+        .setContentTitle(getString(R.string.notice_channel_boot))
+        .setContentText(text)
+        .build()
 
-    private fun hideNotification() {
-        if (bootCancel) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                nm.cancel(900)
-            } else {
-                nm.cancel(900)
-            }
-        } else {
-            updateNotification(getString(R.string.boot_success))
-        }
-        // System.exit(0)
-    }
+    private fun updateNotification(text: String) = nm.notify(900, notification(text))
 
     override fun onDestroy() {
-        hideNotification()
-        mWakeLock.release()
-
+        stopForeground(if (bootSucceeded) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
+        if (bootSucceeded) updateNotification(getString(R.string.boot_success))
         super.onDestroy()
     }
 }

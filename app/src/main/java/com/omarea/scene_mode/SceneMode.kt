@@ -35,7 +35,7 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
     // 是否使用suspend命令冻结应用，不隐藏图标
     private val suspendMode: Boolean
         get() {
-            return config.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            return config.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, true)
         }
 
     private val floatScreenRotation = FloatScreenRotation(context)
@@ -52,7 +52,7 @@ class SceneMode private constructor(private val context: AccessibilityScenceMode
         override fun run() {
             val globalConfig = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
             val launchedFreezeApp = if (ignoreState) null else getCurrentInstance()?.getLaunchedFreezeApp()
-            val suspendMode = globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            val suspendMode = globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, true)
             val targetApps = ArrayList<String>()
             for (item in SceneConfigStore(context).freezeAppList) {
                 if (launchedFreezeApp == null || !launchedFreezeApp.contains(item)) {

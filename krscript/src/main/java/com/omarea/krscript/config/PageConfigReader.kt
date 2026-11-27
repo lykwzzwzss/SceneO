@@ -51,11 +51,10 @@ class PageConfigReader {
         } else {
             try {
                 val pathAnalysis = PathAnalysis(context, parentDir)
-                pathAnalysis.parsePath(pageConfig).run {
-                    val fileInputStream = this ?: return ArrayList()
+                pathAnalysis.parsePath(pageConfig)?.use { fileInputStream ->
                     pageConfigAbsPath = pathAnalysis.getCurrentAbsPath()
                     return readConfigXml(fileInputStream)
-                }
+                } ?: return ArrayList()
             } catch (ex: Exception) {
                 Handler(Looper.getMainLooper()).post {
                     Toast.makeText(context, "Page configuration parsing error!\n" + ex.message, Toast.LENGTH_LONG).show()
@@ -623,12 +622,8 @@ class PageConfigReader {
                     }
                     "align" -> {
                         when (attrValue) {
-                            "left" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                textRow.align = Layout.Alignment.ALIGN_LEFT
-                            }
-                            "right" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                textRow.align = Layout.Alignment.ALIGN_RIGHT
-                            }
+                            "left" -> textRow.align = Layout.Alignment.ALIGN_NORMAL
+                            "right" -> textRow.align = Layout.Alignment.ALIGN_OPPOSITE
                             "center" -> textRow.align = Layout.Alignment.ALIGN_CENTER
                             "normal" -> textRow.align = Layout.Alignment.ALIGN_NORMAL
                         }

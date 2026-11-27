@@ -22,12 +22,11 @@ open class ObjectStorage<T : Serializable>(private val context: Context) {
             } catch (ex: Exception) {
             } finally {
                 try {
-                    if (objectInputStream != null) {
-                        objectInputStream.close()
-                    }
-                    if (fileInputStream != null) {
-                        fileInputStream.close()
-                    }
+                    objectInputStream?.close()
+                } catch (ex: Exception) {
+                }
+                try {
+                    fileInputStream?.close()
                 } catch (ex: Exception) {
                 }
             }
@@ -50,16 +49,17 @@ open class ObjectStorage<T : Serializable>(private val context: Context) {
                 objectOutputStream.writeObject(obj)
                 return true
             } catch (ex: Exception) {
-                Toast.makeText(context, "存储配置失败！", Toast.LENGTH_SHORT).show()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(context, "存储配置失败！", Toast.LENGTH_SHORT).show()
+                }
                 return false
             } finally {
                 try {
-                    if (objectOutputStream != null) {
-                        objectOutputStream.close()
-                    }
-                    if (fileOutputStream != null) {
-                        fileOutputStream.close()
-                    }
+                    objectOutputStream?.close()
+                } catch (ex: Exception) {
+                }
+                try {
+                    fileOutputStream?.close()
                 } catch (ex: Exception) {
                 }
             }

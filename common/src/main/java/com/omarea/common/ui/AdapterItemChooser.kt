@@ -139,6 +139,7 @@ class AdapterItemChooser(private val context: Context, private var items: ArrayL
         viewHolder.itemDesc = convertView.findViewById(R.id.ItemDesc)
         viewHolder.imgView = convertView.findViewById(R.id.ItemIcon)
         viewHolder.checkBox = convertView.findViewById(R.id.ItemChecBox)
+        convertView.tag = viewHolder
 
         convertView.setOnClickListener {
             if (multiple) {
@@ -160,9 +161,10 @@ class AdapterItemChooser(private val context: Context, private var items: ArrayL
         viewHolder.itemTitle?.text = item.title
         viewHolder.itemDesc?.run{
             if (item.title.isNullOrEmpty()) {
-                text = item.title
-            } else {
                 visibility = View.GONE
+            } else {
+                visibility = View.VISIBLE
+                text = item.title
             }
         }
         viewHolder.checkBox?.isChecked = item.selected

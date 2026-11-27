@@ -10,9 +10,10 @@ import com.omarea.data.EventType
 import com.omarea.model.TaskAction
 import com.omarea.model.TriggerInfo
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.list_scene_task_item.view.*
 
 class SceneTriggerItem : LinearLayout {
+    private val system_scene_task_time: TextView get() = findViewById(R.id.system_scene_task_time)
+    private val system_scene_task_content: TextView get() = findViewById(R.id.system_scene_task_content)
     constructor(context: Context) : super(context) {
         setLayout(context)
     }

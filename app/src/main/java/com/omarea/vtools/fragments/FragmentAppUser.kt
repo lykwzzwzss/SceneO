@@ -20,13 +20,14 @@ import com.omarea.utils.AppListHelper
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogAppOptions
 import com.omarea.vtools.dialogs.DialogSingleAppOptions
-import kotlinx.android.synthetic.main.fragment_app_list.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 class FragmentAppUser(private val myHandler: Handler) : androidx.fragment.app.Fragment() {
+    private val fab_apps: com.google.android.material.floatingactionbutton.FloatingActionButton get() = view!!.findViewById(R.id.fab_apps)
+    private val app_list: com.omarea.common.ui.OverScrollListView get() = view!!.findViewById(R.id.app_list)
     private lateinit var processBarDialog: ProgressBarDialog
     private lateinit var appListHelper: AppListHelper
     private var appList: ArrayList<AppInfo>? = null
@@ -83,8 +84,8 @@ class FragmentAppUser(private val myHandler: Handler) : androidx.fragment.app.Fr
         GlobalScope.launch(Dispatchers.Main) {
             appList = appListHelper.getUserAppList()
             processBarDialog.hideDialog()
-            app_list?.run {
-                setListData(appList, this)
+            if (isAdded && view != null) {
+                setListData(appList, app_list)
             }
         }
     }

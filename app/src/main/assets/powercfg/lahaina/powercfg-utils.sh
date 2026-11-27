@@ -202,14 +202,39 @@ set_input_boost_freq() {
   fi
 }
 
+set_policy_limits() {
+  local policy="$1" min="$2" max="$3"
+  local dir="/sys/devices/system/cpu/cpufreq/policy$policy"
+  local hardware_min hardware_max current_min actual_min actual_max
+  read -r hardware_min < "$dir/cpuinfo_min_freq" || return 1
+  read -r hardware_max < "$dir/cpuinfo_max_freq" || return 1
+  read -r current_min < "$dir/scaling_min_freq" || return 1
+
+  if [ "$min" -lt "$hardware_min" ]; then min="$hardware_min"; fi
+  if [ "$min" -gt "$hardware_max" ]; then min="$hardware_max"; fi
+  if [ "$max" -lt "$hardware_min" ]; then max="$hardware_min"; fi
+  if [ "$max" -gt "$hardware_max" ]; then max="$hardware_max"; fi
+
+  if [ "$max" -lt "$current_min" ]; then
+    printf '%s\n' "$min" > "$dir/scaling_min_freq" || return 1
+    printf '%s\n' "$max" > "$dir/scaling_max_freq" || return 1
+  else
+    printf '%s\n' "$max" > "$dir/scaling_max_freq" || return 1
+    printf '%s\n' "$min" > "$dir/scaling_min_freq" || return 1
+  fi
+  read -r actual_min < "$dir/scaling_min_freq" || return 1
+  read -r actual_max < "$dir/scaling_max_freq" || return 1
+  [ "$actual_min" -ge "$min" ] && [ "$actual_max" -le "$max" ] && [ "$actual_min" -le "$actual_max" ]
+}
+
 set_cpu_freq() {
-  echo "0:$2 1:$2 2:$2 3:$2 4:$4 5:$4 6:$4 7:$6" > /sys/module/msm_performance/parameters/cpu_max_freq
-  echo $1 > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq
-  echo $2 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq
-  echo $3 > /sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq
-  echo $4 > /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq
-  echo $5 > /sys/devices/system/cpu/cpufreq/policy7/scaling_min_freq
-  echo $6 > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq
+  local msm_limit="/sys/module/msm_performance/parameters/cpu_max_freq"
+  if [ -w "$msm_limit" ]; then
+    printf '%s\n' "0:$2 1:$2 2:$2 3:$2 4:$4 5:$4 6:$4 7:$6" > "$msm_limit" || :
+  fi
+  set_policy_limits 0 "$1" "$2" &&
+  set_policy_limits 4 "$3" "$4" &&
+  set_policy_limits 7 "$5" "$6"
 }
 
 sched_config() {

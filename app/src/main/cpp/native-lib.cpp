@@ -1,39 +1,32 @@
 #include <jni.h>
-#include <string>
-
-// @ https://blog.csdn.net/xlxxcc/article/details/51106721
-
-/*
-jstring charTojstring(JNIEnv* env, const char* pat) {
-    //定义java String类 strClass
-    jclass strClass = (env)->FindClass("Ljava/lang/String;");
-    //获取String(byte[],String)的构造器,用于将本地byte[]数组转换为一个新String
-    jmethodID ctorID = (env)->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
-    //建立byte数组
-    jbyteArray bytes = (env)->NewByteArray(strlen(pat));
-    //将char* 转换为byte数组
-    (env)->SetByteArrayRegion(bytes, 0, strlen(pat), (jbyte*) pat);
-    // 设置String, 保存语言类型,用于byte数组转换至String时的参数
-    jstring encoding = (env)->NewStringUTF("GB2312");
-    //将byte数组转换为java String,并输出
-    return (jstring) (env)->NewObject(strClass, ctorID, bytes, encoding);
-}
-*/
+#include <cstdlib>
+#include <cstring>
+#include <cstdio>
 
 char* jstringToChar(JNIEnv* env, jstring jstr) {
-    char* rtn = NULL;
+    if (jstr == nullptr) {
+        return nullptr;
+    }
     jclass clsstring = env->FindClass("java/lang/String");
-    jstring strencode = env->NewStringUTF("GB2312");
+    if (clsstring == nullptr) return nullptr;
     jmethodID mid = env->GetMethodID(clsstring, "getBytes", "(Ljava/lang/String;)[B");
+    if (mid == nullptr) return nullptr;
+    jstring strencode = env->NewStringUTF("GB2312");
+    if (strencode == nullptr) return nullptr;
     jbyteArray barr = (jbyteArray) env->CallObjectMethod(jstr, mid, strencode);
+    if (barr == nullptr) {
+        return nullptr;
+    }
     jsize alen = env->GetArrayLength(barr);
+    if (alen == 0) return nullptr;
     jbyte* ba = env->GetByteArrayElements(barr, JNI_FALSE);
-    if (alen > 0) {
-        rtn = (char*) malloc(alen + 1);
-        memcpy(rtn, ba, alen);
+    if (ba == nullptr) return nullptr;
+    char* rtn = static_cast<char*>(std::malloc(static_cast<size_t>(alen) + 1));
+    if (rtn != nullptr) {
+        std::memcpy(rtn, ba, alen);
         rtn[alen] = 0;
     }
-    env->ReleaseByteArrayElements(barr, ba, 0);
+    env->ReleaseByteArrayElements(barr, ba, JNI_ABORT);
     return rtn;
 }
 
@@ -43,17 +36,21 @@ Java_com_omarea_vtools_SceneJNI_getKernelPropLong(
         JNIEnv *env,
         jobject,
         jstring path) {
-    // std::string hello = "Hello from C++";
-    // return env->NewStringUTF(hello.c_str());
-
     // 读取路径 /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq
     char* charData = jstringToChar(env, path);
-
-    FILE *kernelProp = fopen(charData, "r");
-    if (kernelProp == nullptr)
+    if (charData == nullptr) {
         return -1;
-    long freq;
-    fscanf(kernelProp,"%ld",&freq);
-    fclose(kernelProp);
+    }
+
+    std::FILE *kernelProp = std::fopen(charData, "r");
+    std::free(charData);
+    if (kernelProp == nullptr) {
+        return -1;
+    }
+    long freq = -1;
+    if (std::fscanf(kernelProp, "%ld", &freq) != 1) {
+        freq = -1;
+    }
+    std::fclose(kernelProp);
     return freq;
 }

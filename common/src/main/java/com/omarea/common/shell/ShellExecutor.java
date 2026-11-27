@@ -1,8 +1,10 @@
 package com.omarea.common.shell;
 
 import java.io.IOException;
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.TimeUnit;
 
 public class ShellExecutor {
     private static String extraEnvPath = "";
@@ -72,6 +74,34 @@ public class ShellExecutor {
 
     public static Process getSuperUserRuntime() throws IOException {
         return getProcess("su");
+    }
+
+    private static String quote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    public static boolean runBoundedRootCommand(String command) {
+        String path = extraEnvPath;
+        String script = "[ \"$(id -u)\" = 0 ] || exit 1\n";
+        if (path != null && !path.isEmpty()) {
+            script += "export PATH=\"$PATH\":" + quote(path) + "\n";
+        }
+        script += "exec /system/bin/toybox timeout -k 2 12 /system/bin/sh -c " + quote(command);
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", script)
+                    .redirectErrorStream(true)
+                    .redirectOutput(new File("/dev/null"))
+                    .start();
+            return process.waitFor(16, TimeUnit.SECONDS) && process.exitValue() == 0;
+        } catch (IOException exception) {
+            return false;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+        }
     }
 
     public static Process getRuntime() throws IOException {

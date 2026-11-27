@@ -16,14 +16,8 @@ class ReceiverSceneMode : BroadcastReceiver() {
             if (parameterValue == null || parameterValue.isEmpty()) {
                 return
             }
-            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
-                //若没有权限，提示获取
-                //val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                //startActivity(intent);
-                val overlayPermission = Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                overlayPermission.action = "android.settings.APPLICATION_DETAILS_SETTINGS"
-                overlayPermission.data = Uri.fromParts("package", context.packageName, null)
-                Toast.makeText(context, "为Scene授权显示悬浮窗权限，从而在应用中快速切换模式！", Toast.LENGTH_SHORT).show();
+            if (!com.omarea.library.permissions.GeneralPermissions(context).ensureOverlayPermission()) {
+                com.omarea.Scene.toast("为Scene授权显示悬浮窗权限，从而在应用中快速切换模式！", Toast.LENGTH_SHORT)
             } else {
                 FloatPowercfgSelector(context.applicationContext).open(parameterValue)
             }

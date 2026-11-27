@@ -14,7 +14,6 @@ import android.widget.Button
 import android.widget.CompoundButton
 import androidx.core.app.ActivityCompat
 import androidx.core.content.PermissionChecker
-import com.omarea.Scene
 import com.omarea.common.ui.DialogHelper
 import com.omarea.common.ui.ThemeMode
 import com.omarea.library.permissions.GeneralPermissions
@@ -23,13 +22,14 @@ import com.omarea.permissions.CheckRootStatus
 import com.omarea.permissions.WriteSettings
 import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
-import kotlinx.android.synthetic.main.activity_start_splash.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
-import java.util.*
+import kotlinx.coroutines.withContext
 
 class ActivityStartSplash : Activity() {
+    private val splash_root: android.widget.FrameLayout get() = findViewById(R.id.splash_root)
+    private val start_state_text: android.widget.TextView get() = findViewById(R.id.start_state_text)
     companion object {
         var finished = false
     }
@@ -56,24 +56,9 @@ class ActivityStartSplash : Activity() {
         val dialog = DialogHelper.customDialog(this, view, false)
         val btnConfirm = view.findViewById<Button>(R.id.btn_confirm)
         val agreement = view.findViewById<CompoundButton>(R.id.agreement)
-        val timer = Timer()
-        var timeout = 30
-        var clickItems = 0
-        timer.schedule(object : TimerTask() {
-            override fun run() {
-                Scene.post {
-                    if (timeout > 0) {
-                        timeout --
-                        btnConfirm.text = timeout.toString() + "s"
-                    } else {
-                        timer.cancel()
-                        btnConfirm.text = "同意继续"
-                    }
-                }
-            }
-        }, 0, 1000)
+        // 已取消 30 秒倒计时，同意按钮立即可用
+        btnConfirm.text = "同意继续"
         view.findViewById<View>(R.id.btn_cancel).setOnClickListener {
-            timer.cancel()
             dialog.dismiss()
             finish()
         }
@@ -81,12 +66,7 @@ class ActivityStartSplash : Activity() {
             if (!agreement.isChecked) {
                 return@setOnClickListener
             }
-            if (timeout > 0 && clickItems < 10) { // 连点10次允许跳过倒计时
-                clickItems++
-                return@setOnClickListener
-            }
 
-            timer.cancel()
             dialog.dismiss()
             globalSPF.edit().putBoolean(SpfConfig.GLOBAL_SPF_CONTRACT, true).apply()
             checkPermissions()
@@ -156,41 +136,32 @@ class ActivityStartSplash : Activity() {
         val activity = this
         GlobalScope.launch(Dispatchers.Main) {
             if (hasRoot) {
-                GeneralPermissions(activity).grantPermissions()
+                withContext(Dispatchers.IO) {
+                    GeneralPermissions(activity).grantPermissions()
+                }
             }
 
             if (!(checkPermission(Manifest.permission.READ_EXTERNAL_STORAGE) && checkPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE))) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    ActivityCompat.requestPermissions(
-                            activity,
-                            arrayOf(
-                                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                    Manifest.permission.MOUNT_UNMOUNT_FILESYSTEMS,
-                                    Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    Manifest.permission.WAKE_LOCK
-                            ),
-                            0x11
-                    )
-                } else {
-                    ActivityCompat.requestPermissions(
-                            activity,
-                            arrayOf(
-                                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                    Manifest.permission.MOUNT_UNMOUNT_FILESYSTEMS,
-                                    Manifest.permission.WAKE_LOCK
-                            ),
-                            0x11
-                    )
-                }
+                ActivityCompat.requestPermissions(
+                        activity,
+                        arrayOf(
+                                Manifest.permission.READ_EXTERNAL_STORAGE,
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                Manifest.permission.MOUNT_UNMOUNT_FILESYSTEMS,
+                                Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Manifest.permission.WAKE_LOCK
+                        ),
+                        0x11
+                )
             }
 
             // 请求写入设置权限
             val writeSettings = WriteSettings()
             if (!writeSettings.checkPermission(applicationContext)) {
                 if (hasRoot) {
-                    writeSettings.setPermissionByRoot(applicationContext)
+                    withContext(Dispatchers.IO) {
+                        writeSettings.setPermissionByRoot(applicationContext)
+                    }
                 } else {
                     writeSettings.requestPermission(applicationContext)
                 }

@@ -43,13 +43,10 @@ class FloatMonitorThreads(private val mContext: Context) {
         screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
         // 类型
-        type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
-        if (mContext is AccessibilityService && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {//6.0+
-            type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        type = if (mContext is AccessibilityService) {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         } else {
-            type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         }
 
         format = PixelFormat.TRANSLUCENT
@@ -57,9 +54,7 @@ class FloatMonitorThreads(private val mContext: Context) {
         y = 0
 
         flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     }
 
     private val wm = mContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager

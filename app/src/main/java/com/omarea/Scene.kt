@@ -1,13 +1,20 @@
 package com.omarea
 
+import android.app.Activity
 import android.app.Application
 import android.app.UiModeManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
+import java.lang.ref.WeakReference
 import com.omarea.common.shared.FileWrite
 import com.omarea.common.shell.ShellExecutor
 import com.omarea.data.EventBus
@@ -56,21 +63,80 @@ class Scene : Application() {
             return globalConfig.getString(key, defaultValue)
         }
 
+        private var lastToast: Toast? = null
+        private var currentActivityRef: WeakReference<Activity>? = null
+        private var overlayToastRef: WeakReference<View>? = null
+        private var hideOverlayRunnable: Runnable? = null
+
+        private fun showOverlayToast(message: String, time: Int): Boolean {
+            val activity = currentActivityRef?.get() ?: return false
+            if (activity.isFinishing || activity.isDestroyed) return false
+            val decor = activity.window?.decorView as? ViewGroup ?: return false
+
+            removeOverlayToastNow()
+
+            val toastView = LayoutInflater.from(activity).inflate(R.layout.layout_scene_toast, decor, false)
+            toastView.findViewById<TextView>(R.id.toast_message).text = message
+            toastView.alpha = 0f
+            toastView.translationY = 18f
+            decor.addView(toastView)
+            overlayToastRef = WeakReference(toastView)
+
+            toastView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180)
+                .start()
+
+            val delay = if (time == Toast.LENGTH_LONG) 3200L else 1800L
+            val runnable = Runnable {
+                toastView.animate()
+                    .alpha(0f)
+                    .translationY(12f)
+                    .setDuration(160)
+                    .withEndAction {
+                        (toastView.parent as? ViewGroup)?.removeView(toastView)
+                        if (overlayToastRef?.get() === toastView) {
+                            overlayToastRef = null
+                        }
+                    }
+                    .start()
+            }
+            hideOverlayRunnable = runnable
+            handler.postDelayed(runnable, delay)
+            return true
+        }
+
+        private fun removeOverlayToastNow() {
+            hideOverlayRunnable?.let { handler.removeCallbacks(it) }
+            hideOverlayRunnable = null
+            overlayToastRef?.get()?.let { old ->
+                old.animate().cancel()
+                (old.parent as? ViewGroup)?.removeView(old)
+            }
+            overlayToastRef = null
+        }
+
         public fun toast(message: String, time: Int) {
             handler.post {
-                Toast.makeText(context, message, time).show()
+                if (!showOverlayToast(message, time)) {
+                    lastToast?.cancel()
+                    lastToast = Toast.makeText(context, message, time).apply { show() }
+                }
             }
         }
 
         public fun toast(message: String) {
-            handler.post {
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
+            toast(message, Toast.LENGTH_SHORT)
         }
 
         public fun toast(message: Int, time: Int) {
             handler.post {
-                Toast.makeText(context, message, time).show()
+                val msg = context.getString(message)
+                if (!showOverlayToast(msg, time)) {
+                    lastToast?.cancel()
+                    lastToast = Toast.makeText(context, message, time).apply { show() }
+                }
             }
         }
 
@@ -111,6 +177,24 @@ class Scene : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                currentActivityRef = WeakReference(activity)
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (currentActivityRef?.get() === activity) {
+                    removeOverlayToastNow()
+                    currentActivityRef = null
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
     }
 
     override fun attachBaseContext(base: Context?) {

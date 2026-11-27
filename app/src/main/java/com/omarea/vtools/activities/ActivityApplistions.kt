@@ -15,9 +15,11 @@ import com.omarea.vtools.R
 import com.omarea.vtools.fragments.FragmentAppBackup
 import com.omarea.vtools.fragments.FragmentAppSystem
 import com.omarea.vtools.fragments.FragmentAppUser
-import kotlinx.android.synthetic.main.activity_applictions.*
 
 class ActivityApplistions : ActivityBase() {
+    private val apps_search_box: android.widget.EditText get() = findViewById(R.id.apps_search_box)
+    private val tab_content: androidx.viewpager.widget.ViewPager get() = findViewById(R.id.tab_content)
+    private val tab_list: com.google.android.material.tabs.TabLayout get() = findViewById(R.id.tab_list)
     private var myHandler: Handler = UpdateHandler {
         reloadList()
     }
