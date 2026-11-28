@@ -22,6 +22,10 @@ class TryOpenActivity(private val context:  Context, private val activity:String
             return null
         }
     }
+    private fun isSafeAmArg(value: String): Boolean {
+        return value.matches(Regex("^[A-Za-z0-9._/$:-]+$"))
+    }
+
     fun tryOpen(): Boolean {
         if (activity.startsWith("am ")) {
             return KeepShellPublic.doCmdSync(activity).contains("Start")
@@ -31,10 +35,12 @@ class TryOpenActivity(private val context:  Context, private val activity:String
                 context.startActivity(getIntent())
                 return true
             } catch (ex: SecurityException) {
-                val success = if (activity.contains("/")) {
-                    KeepShellPublic.doCmdSync("am start-activity -W -n " + activity).contains("ok")
+                val success = if (!isSafeAmArg(activity)) {
+                    false
+                } else if (activity.contains("/")) {
+                    KeepShellPublic.doCmdSync("am start-activity -W -n '" + activity + "'").contains("ok")
                 } else {
-                    KeepShellPublic.doCmdSync("am start-activity -W -a " + activity).contains("ok")
+                    KeepShellPublic.doCmdSync("am start-activity -W -a '" + activity + "'").contains("ok")
                 }
                 if (success) {
                     return true

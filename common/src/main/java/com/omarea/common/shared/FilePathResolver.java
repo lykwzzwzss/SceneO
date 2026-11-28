@@ -178,18 +178,9 @@ public class FilePathResolver {
     }
 
     public String getFileName(@NonNull Context context, Uri uri) {
-        String mimeType = context.getContentResolver().getType(uri);
         String filename = null;
-        if (mimeType == null) {
-            String path = getPath(context, uri);
-            if (path == null) {
-                filename = getName(uri.toString());
-            } else {
-                File file = new File(path);
-                filename = file.getName();
-            }
-        } else {
-            Cursor returnCursor = context.getContentResolver().query(uri, null,
+        try {
+            Cursor returnCursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME},
                     null, null, null);
             if (returnCursor != null) {
                 try {
@@ -201,8 +192,11 @@ public class FilePathResolver {
                     returnCursor.close();
                 }
             }
+        } catch (Exception ignored) {
         }
-
+        if (filename == null || filename.isEmpty()) {
+            filename = getName(uri.toString());
+        }
         return filename;
     }
 
@@ -228,6 +222,11 @@ public class FilePathResolver {
         if (name == null) {
             return null;
         }
+        String safeName = new File(name).getName();
+        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
+            safeName = "file";
+        }
+        name = safeName;
 
         File file = new File(directory, name);
 

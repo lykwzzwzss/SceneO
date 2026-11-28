@@ -21,8 +21,7 @@ public class SimpleShellWatcher {
             @Override
             public void run() {
                 String line;
-                try {
-                    BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"));
+                try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
                     while ((line = bufferedReader.readLine()) != null) {
                         shellHandlerBase.sendMessage(shellHandlerBase.obtainMessage(ShellHandlerBase.EVENT_REDE, line + "\n"));
                     }
@@ -34,8 +33,7 @@ public class SimpleShellWatcher {
             @Override
             public void run() {
                 String line;
-                try {
-                    BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(errorStream, "UTF-8"));
+                try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(errorStream, "UTF-8"))) {
                     while ((line = bufferedReader.readLine()) != null) {
                         shellHandlerBase.sendMessage(shellHandlerBase.obtainMessage(ShellHandlerBase.EVENT_READ_ERROR, line + "\n"));
                     }
@@ -50,6 +48,8 @@ public class SimpleShellWatcher {
                 int status = -1;
                 try {
                     status = processFinal.waitFor();
+                    reader.join(2000);
+                    readerError.join(2000);
                 } catch (InterruptedException e) {
                     e.printStackTrace();
                 } finally {
@@ -59,6 +59,14 @@ public class SimpleShellWatcher {
                     }
                     if (readerError.isAlive()) {
                         readerError.interrupt();
+                    }
+                    try {
+                        processFinal.getOutputStream().close();
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        processFinal.destroy();
+                    } catch (Exception ignored) {
                     }
                     if (onExit != null) {
                         onExit.run();

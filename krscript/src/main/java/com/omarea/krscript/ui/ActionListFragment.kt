@@ -233,22 +233,23 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
     }
 
     private fun pickerExecute(item: PickerNode, onCompleted: Runnable) {
+        val appContext = context?.applicationContext ?: return
         val paramInfo = ActionParamInfo()
         paramInfo.options = item.options
         paramInfo.optionsSh = item.optionsSh
         paramInfo.separator = item.separator
 
-        val handler = Handler()
+        val handler = Handler(android.os.Looper.getMainLooper())
 
         progressBarDialog.showDialog(getString(R.string.kr_param_options_load))
         Thread {
             // 获取当前值
             if (item.getState != null) {
-                paramInfo.valueFromShell = executeScriptGetResult(item.getState!!, item)
+                paramInfo.valueFromShell = executeScriptGetResult(appContext, item.getState!!, item)
             }
 
             // 获取可选项（合并options-sh和静态options的结果）
-            val options = getParamOptions(paramInfo, item)
+            val options = getParamOptions(appContext, paramInfo, item)
             val optionsSorted = (if (options != null) {
                 ActionParamsLayoutRender.setParamOptionsSelectedStatus(paramInfo, options)
             } else {
@@ -257,30 +258,32 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
 
             handler.post {
                 progressBarDialog.hideDialog()
+                val hostActivity = activity
+                if (!isAdded || hostActivity == null || hostActivity.isFinishing || hostActivity.isDestroyed) {
+                    return@post
+                }
 
                 if (optionsSorted != null) {
-                    val systemUiVisibility = activity!!.window?.decorView?.systemUiVisibility
+                    val systemUiVisibility = hostActivity.window?.decorView?.systemUiVisibility
                     val darkMode = systemUiVisibility != null && (systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) == 0
-                    DialogItemChooser(darkMode, optionsSorted, item.multiple, object : DialogItemChooser.Callback {
-                        override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
-                            if (item.multiple) {
-                                pickerExecute(item, (selected.map { "" + it.value }).joinToString(item.separator), onCompleted)
-                            } else {
-                                if (selected.size > 0) {
-                                    pickerExecute(item, "" + (
-                                            if (selected.size > 0) {
-                                                "" + selected[0].value
-                                            } else {
-                                                ""
-                                            }), onCompleted)
+                    val fm = hostActivity.supportFragmentManager
+                    if (!fm.isStateSaved) {
+                        DialogItemChooser(darkMode, optionsSorted, item.multiple, object : DialogItemChooser.Callback {
+                            override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
+                                if (item.multiple) {
+                                    pickerExecute(item, (selected.map { "" + it.value }).joinToString(item.separator), onCompleted)
                                 } else {
-                                    com.omarea.common.ui.AppToast.show(context, getString(R.string.picker_select_none), Toast.LENGTH_SHORT)
+                                    if (selected.size > 0) {
+                                        pickerExecute(item, "" + selected[0].value, onCompleted)
+                                    } else {
+                                        com.omarea.common.ui.AppToast.show(hostActivity, getString(R.string.picker_select_none), Toast.LENGTH_SHORT)
+                                    }
                                 }
                             }
-                        }
-                    }).show(activity!!.supportFragmentManager, "picker-item-chooser")
+                        }).show(fm, "picker-item-chooser")
+                    }
                 } else {
-                    com.omarea.common.ui.AppToast.show(context, getString(R.string.picker_not_item), Toast.LENGTH_SHORT)
+                    com.omarea.common.ui.AppToast.show(hostActivity, getString(R.string.picker_not_item), Toast.LENGTH_SHORT)
                 }
             }
         }.start()
@@ -327,29 +330,42 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
         if (action.params != null) {
             val actionParamInfos = action.params!!
             if (actionParamInfos.size > 0) {
-                val layoutInflater = LayoutInflater.from(this.context!!)
+                val initContext = context ?: return
+                val appContext = initContext.applicationContext
+                val layoutInflater = LayoutInflater.from(initContext)
                 val linearLayout = layoutInflater.inflate(R.layout.kr_params_list, null) as LinearLayout
+                val paramLoadPrefix = initContext.getString(R.string.kr_param_load)
+                val paramOptionsPrefix = initContext.getString(R.string.kr_param_options_load)
+                val paramsRenderMsg = initContext.getString(R.string.kr_params_render)
 
-                val handler = Handler()
-                progressBarDialog.showDialog(this.context!!.getString(R.string.onloading))
+                val handler = Handler(android.os.Looper.getMainLooper())
+                progressBarDialog.showDialog(initContext.getString(R.string.onloading))
                 Thread(Runnable {
                     for (actionParamInfo in actionParamInfos) {
                         handler.post {
-                            progressBarDialog.showDialog(this.context!!.getString(R.string.kr_param_load) + if (!actionParamInfo.label.isNullOrEmpty()) actionParamInfo.label else actionParamInfo.name)
+                            if (!isAdded || activity?.isFinishing != false || activity?.isDestroyed == true) return@post
+                            progressBarDialog.showDialog(paramLoadPrefix + if (!actionParamInfo.label.isNullOrEmpty()) actionParamInfo.label else actionParamInfo.name)
                         }
                         if (actionParamInfo.valueShell != null) {
-                            actionParamInfo.valueFromShell = executeScriptGetResult(actionParamInfo.valueShell!!, action)
+                            actionParamInfo.valueFromShell = executeScriptGetResult(appContext, actionParamInfo.valueShell!!, action)
                         }
                         handler.post {
-                            progressBarDialog.showDialog(this.context!!.getString(R.string.kr_param_options_load) + if (!actionParamInfo.label.isNullOrEmpty()) actionParamInfo.label else actionParamInfo.name)
+                            if (!isAdded || activity?.isFinishing != false || activity?.isDestroyed == true) return@post
+                            progressBarDialog.showDialog(paramOptionsPrefix + if (!actionParamInfo.label.isNullOrEmpty()) actionParamInfo.label else actionParamInfo.name)
                         }
-                        actionParamInfo.optionsFromShell = getParamOptions(actionParamInfo, action) // 获取参数的可用选项
+                        actionParamInfo.optionsFromShell = getParamOptions(appContext, actionParamInfo, action) // 获取参数的可用选项
                     }
                     handler.post {
-                        progressBarDialog.showDialog(this.context!!.getString(R.string.kr_params_render))
+                        if (!isAdded || activity?.isFinishing != false || activity?.isDestroyed == true) return@post
+                        progressBarDialog.showDialog(paramsRenderMsg)
                     }
                     handler.post {
-                        val render = ActionParamsLayoutRender(linearLayout, activity!!)
+                        progressBarDialog.hideDialog()
+                        val hostActivity = activity
+                        if (!isAdded || hostActivity == null || hostActivity.isFinishing || hostActivity.isDestroyed) {
+                            return@post
+                        }
+                        val render = ActionParamsLayoutRender(linearLayout, hostActivity)
                         render.renderList(actionParamInfos, object : ParamsFileChooserRender.FileChooserInterface {
                             override fun openFileChooser(fileSelectedInterface: ParamsFileChooserRender.FileSelectedInterface): Boolean {
                                 return if (krScriptActionHandler == null) {
@@ -359,7 +375,6 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                 }
                             }
                         })
-                        progressBarDialog.hideDialog()
 
                         // 自定义参数输入界面
                         val customRunner = krScriptActionHandler?.openParamsPage(action,
@@ -369,14 +384,14 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                         val params = render.readParamsValue(actionParamInfos)
                                         actionExecute(action, script, onExit, params)
                                     } catch (ex: Exception) {
-                                        com.omarea.common.ui.AppToast.show(this.context!!, "" + ex.message, Toast.LENGTH_LONG)
+                                        com.omarea.common.ui.AppToast.show(appContext, "" + ex.message, Toast.LENGTH_LONG)
                                     }
                                 })
 
                         // 内置的参数输入界面
                         if (customRunner != true) {
                             val isLongList = (action.params != null && action.params!!.size > 4)
-                            val dialogView = LayoutInflater.from(context).inflate(if (isLongList) R.layout.kr_dialog_params else R.layout.kr_dialog_params_small, null)
+                            val dialogView = LayoutInflater.from(hostActivity).inflate(if (isLongList) R.layout.kr_dialog_params else R.layout.kr_dialog_params_small, null)
                             val center = dialogView.findViewById<ViewGroup>(R.id.kr_params_center)
                             center.removeAllViews()
                             center.addView(linearLayout)
@@ -384,18 +399,19 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                             val darkMode = themeMode != null && themeMode!!.isDarkMode
 
                             val dialog = (if (isLongList) {
-                                val builder = AlertDialog.Builder(this.context, if (darkMode) R.style.kr_full_screen_dialog_dark else R.style.kr_full_screen_dialog_light)
+                                val builder = AlertDialog.Builder(hostActivity, if (darkMode) R.style.kr_full_screen_dialog_dark else R.style.kr_full_screen_dialog_light)
                                 builder.setView(dialogView).create().apply {
-                                    show()
-                                    val window = this.window
-                                    val activity = activity
-                                    if (window != null && activity != null) {
-                                        DialogHelper.setWindowBlurBg(window, activity)
+                                    try {
+                                        show()
+                                        val window = this.window
+                                        if (window != null) {
+                                            DialogHelper.setWindowBlurBg(window, hostActivity)
+                                        }
+                                    } catch (_: android.view.WindowManager.BadTokenException) {
                                     }
                                 }
                             } else {
-                                // AlertDialog.Builder(this.context).create()
-                                DialogHelper.customDialog(activity!!, dialogView).dialog
+                                DialogHelper.customDialog(hostActivity, dialogView).dialog
                             })
 
                             dialogView.findViewById<TextView>(R.id.title).text = action.title
@@ -412,7 +428,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
 
                             dialogView.findViewById<View>(R.id.btn_cancel).setOnClickListener {
                                 try {
-                                    dialog!!.dismiss()
+                                    dialog?.dismiss()
                                 } catch (ex: java.lang.Exception) {
                                 }
                             }
@@ -420,9 +436,9 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
                                 try {
                                     val params = render.readParamsValue(actionParamInfos)
                                     actionExecute(action, script, onExit, params)
-                                    dialog!!.dismiss()
+                                    dialog?.dismiss()
                                 } catch (ex: Exception) {
-                                    com.omarea.common.ui.AppToast.show(this.context!!, "" + ex.message, Toast.LENGTH_LONG)
+                                    com.omarea.common.ui.AppToast.show(hostActivity, "" + ex.message, Toast.LENGTH_LONG)
                                 }
                             }
                         }
@@ -438,11 +454,11 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
     /**
      * 获取Param的Options
      */
-    private fun getParamOptions(actionParamInfo: ActionParamInfo, nodeInfoBase: NodeInfoBase): ArrayList<SelectItem>? {
+    private fun getParamOptions(appContext: android.content.Context, actionParamInfo: ActionParamInfo, nodeInfoBase: NodeInfoBase): ArrayList<SelectItem>? {
         val options = ArrayList<SelectItem>()
         var shellResult = ""
         if (!actionParamInfo.optionsSh.isEmpty()) {
-            shellResult = executeScriptGetResult(actionParamInfo.optionsSh, nodeInfoBase)
+            shellResult = executeScriptGetResult(appContext, actionParamInfo.optionsSh, nodeInfoBase)
         }
 
         if (!(shellResult == "error" || shellResult == "null" || shellResult.isEmpty())) {
@@ -475,33 +491,35 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
         return options
     }
 
-    private fun executeScriptGetResult(shellScript: String, nodeInfoBase: NodeInfoBase): String {
-        return ScriptEnvironmen.executeResultRoot(this.context!!, shellScript, nodeInfoBase)
+    private fun executeScriptGetResult(appContext: android.content.Context, shellScript: String, nodeInfoBase: NodeInfoBase): String {
+        return ScriptEnvironmen.executeResultRoot(appContext, shellScript, nodeInfoBase)
     }
 
 
     // 标识是否有隐藏任务在运行中
     var hiddenTaskRunning = false
     private fun actionExecute(nodeInfo: RunnableNode, script: String, onExit: Runnable, params: HashMap<String, String>?) {
-        val context = context!!
+        val ctx = context ?: return
 
         if (nodeInfo.shell == RunnableNode.shellModeBgTask) {
             val onDismiss = Runnable {
                 krScriptActionHandler?.onActionCompleted(nodeInfo)
             }
-            BgTaskThread.startTask(context, script, params, nodeInfo, onExit, onDismiss)
+            BgTaskThread.startTask(ctx, script, params, nodeInfo, onExit, onDismiss)
         } else if (nodeInfo.shell == RunnableNode.shellModeHidden) {
             if (hiddenTaskRunning) {
-                com.omarea.common.ui.AppToast.show(context, getString(R.string.kr_hidden_task_running), Toast.LENGTH_SHORT)
+                com.omarea.common.ui.AppToast.show(ctx, getString(R.string.kr_hidden_task_running), Toast.LENGTH_SHORT)
             } else {
                 hiddenTaskRunning = true
                 val onDismiss = Runnable {
                     hiddenTaskRunning = false
                     krScriptActionHandler?.onActionCompleted(nodeInfo)
                 }
-                HiddenTaskThread.startTask(context, script, params, nodeInfo, onExit, onDismiss)
+                HiddenTaskThread.startTask(ctx, script, params, nodeInfo, onExit, onDismiss)
             }
         } else {
+            val fm = parentFragmentManager
+            if (fm.isStateSaved) return
             val onDismiss = Runnable {
                 krScriptActionHandler?.onActionCompleted(nodeInfo)
             }
@@ -509,7 +527,7 @@ class ActionListFragment : androidx.fragment.app.Fragment(), PageLayoutRender.On
 
             val dialog = DialogLogFragment.create(nodeInfo, onExit, onDismiss, script, params, darkMode)
             dialog.isCancelable = false
-            dialog.show(fragmentManager!!, "")
+            dialog.show(fm, "")
         }
     }
 }

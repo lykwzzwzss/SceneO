@@ -47,8 +47,9 @@ class DialogItemChooserMini(
 
     public fun show(): DialogHelper.DialogWrap {
         if (dialog?.isShowing != true) {
-            onViewCreated(createView())
-            this.dialog = DialogHelper.customDialog(context, this.view!!)
+            val freshView = createView(forceNew = true)
+            onViewCreated(freshView)
+            this.dialog = DialogHelper.customDialog(context, freshView)
         }
         return dialog!!
     }
@@ -57,16 +58,16 @@ class DialogItemChooserMini(
         dialog?.dismiss()
     }
 
-    private fun createView (): View {
-        if (view != null) {
+    private fun createView (forceNew: Boolean = false): View {
+        if (!forceNew && view != null) {
             return view!!
         }
 
         val inflater = LayoutInflater.from(context)
-        val view = inflater.inflate(layout, null)
-        this.view = view
+        val newView = inflater.inflate(layout, null)
+        this.view = newView
 
-        return view
+        return newView
     }
 
     private fun onViewCreated(view: View) {

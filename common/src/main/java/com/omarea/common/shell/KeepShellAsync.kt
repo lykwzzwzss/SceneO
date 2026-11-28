@@ -50,7 +50,9 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
         }
     }
 
+    @Volatile
     private var p: Process? = null
+    @Volatile
     private var out: BufferedWriter? = null
     private var handler: Handler = Handler(Looper.getMainLooper())
     private val mLock = ReentrantLock()
@@ -71,18 +73,21 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
 
     //尝试退出命令行程序
     public fun tryExit() {
+        mLock.lock()
         try {
-            if (out != null)
-                out!!.close()
+            try {
+                out?.close()
+            } catch (ex: Exception) {
+            }
             out = null
-        } catch (ex: Exception) {
+            try {
+                p?.destroy()
+            } catch (ex: Exception) {
+            }
+            p = null
+        } finally {
+            mLock.unlock()
         }
-        out = null
-        try {
-            p!!.destroy()
-        } catch (ex: Exception) {
-        }
-        p = null
     }
 
     //获取ROOT超时时间
@@ -104,9 +109,10 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                 if (processHandler != null) {
                     processHandler!!.sendMessage(processHandler!!.obtainMessage(PROCESS_EVENT_STAR))
                 }
-                if (p != null) {
+                val proc = p
+                if (proc != null) {
                     Thread(Runnable {
-                        val bufferedreader = BufferedReader(InputStreamReader(p!!.inputStream))
+                        val bufferedreader = BufferedReader(InputStreamReader(proc.inputStream))
                         try {
                             while (true) {
                                 val line = bufferedreader.readLine()
@@ -120,11 +126,14 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                             }
                         } catch (ex: Exception) {
                         } finally {
-                            bufferedreader.close()
+                            try {
+                                bufferedreader.close()
+                            } catch (_: Exception) {
+                            }
                         }
                     }).start()
                     Thread(Runnable {
-                        val bufferedreader = BufferedReader(InputStreamReader(p!!.errorStream))
+                        val bufferedreader = BufferedReader(InputStreamReader(proc.errorStream))
                         try {
                             while (true) {
                                 val line = bufferedreader.readLine()
@@ -138,21 +147,30 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                             }
                         } catch (ex: Exception) {
                         } finally {
-                            bufferedreader.close()
+                            try {
+                                bufferedreader.close()
+                            } catch (_: Exception) {
+                            }
                         }
                     }).start()
                 }
-                out = p!!.outputStream.bufferedWriter()
-                if (out == null) {
-                    error?.run()
-                } else if (cmd != null) {
-                    out!!.write(cmd)
-                    out!!.write("\n\n")
-                    if (cmdsCache.isNotEmpty()) {
-                        out!!.write(cmdsCache.toString())
-                        cmdsCache = StringBuilder()
+                val writer = proc?.outputStream?.bufferedWriter()
+                mLock.lock()
+                try {
+                    out = writer
+                    if (writer == null) {
+                        error?.run()
+                    } else if (cmd != null) {
+                        writer.write(cmd)
+                        writer.write("\n\n")
+                        if (cmdsCache.isNotEmpty()) {
+                            writer.write(cmdsCache.toString())
+                            cmdsCache = StringBuilder()
+                        }
+                        writer.flush()
                     }
-                    out!!.flush()
+                } finally {
+                    mLock.unlock()
                 }
             } catch (e: Exception) {
                 if (out == null) {
@@ -182,9 +200,11 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
 
     //执行脚本
     public fun doCmd(cmd: String, isRedo: Boolean = false) {
+        mLock.lock()
         try {
-            //tryExit()
-            if (p == null || isRedo || out == null) {
+            val writer = out
+            if (p == null || isRedo || writer == null) {
+                mLock.unlock()
                 getRuntimeShell(cmd, Runnable {
                     //重试一次
                     if (!isRedo)
@@ -192,10 +212,11 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                     else
                         showMsg("Failed execution action!\nError message : Unable to obtain Root permissions\n\n\ncommand : \r\n$cmd")
                 })
+                return
             } else {
-                out!!.write(cmd)
-                out!!.write("\n\n")
-                out!!.flush()
+                writer.write(cmd)
+                writer.write("\n\n")
+                writer.flush()
             }
         } catch (e: IOException) {
             //重试一次
@@ -203,6 +224,10 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                 doCmd(cmd, true)
             else
                 showMsg("Failed execution action!\nError message : " + e.message + "\n\n\ncommand : \r\n" + cmd)
+        } finally {
+            if (mLock.isHeldByCurrentThread) {
+                mLock.unlock()
+            }
         }
     }
 }

@@ -84,16 +84,15 @@ class AsynSuShellUnit(var handler: Handler) {
     }
 
     fun waitFor() {
-        if (process == null)
-            return
+        val proc = process ?: return
 
-        val outputStream = process!!.outputStream
+        val outputStream = proc.outputStream
         val writer = outputStream.bufferedWriter()
         writer.write("exit\nexit\nexit\n")
         writer.write("\n\n")
         writer.flush()
         Thread(Runnable {
-            if (process!!.waitFor() == 0) {
+            if (proc.waitFor() == 0) {
                 handler.sendMessage(handler.obtainMessage(10, true))
             } else {
                 handler.sendMessage(handler.obtainMessage(10, false))
@@ -103,16 +102,15 @@ class AsynSuShellUnit(var handler: Handler) {
     }
 
     fun waitFor(next: Runnable) {
-        if (process == null)
-            return
+        val proc = process ?: return
 
-        val outputStream = process!!.outputStream
+        val outputStream = proc.outputStream
         val writer = outputStream.bufferedWriter()
         writer.write("exit\nexit\nexit\n")
         writer.write("\n\n")
         writer.flush()
         Thread(Runnable {
-            process!!.waitFor()
+            proc.waitFor()
             destroy()
             handler.sendMessage(handler.obtainMessage(10, true))
             next.run()

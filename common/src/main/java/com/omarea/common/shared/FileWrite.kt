@@ -34,21 +34,10 @@ object FileWrite {
             else
                 file.substring(0, if (file.lastIndexOf(".") > 0) file.lastIndexOf(".") else file.length)
 
-            // use{} 保证异常路径上输出流一定关闭
-            FileOutputStream(filePath).use { fileOutputStream ->
-                val datas = ByteArray(20480)
-                while (true) {
-                    val len = inputStream.read(datas)
-                    if (len > 0) {
-                        fileOutputStream.write(datas, 0, len)
-                    } else {
-                        break
-                    }
+            inputStream.use { ins ->
+                FileOutputStream(filePath).use { fileOutputStream ->
+                    ins.copyTo(fileOutputStream, 20480)
                 }
-            }
-            try {
-                inputStream.close()
-            } catch (e: IOException) {
             }
             val writedFile = File(filePath)
             writedFile.setWritable(true)
@@ -90,21 +79,10 @@ object FileWrite {
             if (!fileDir.exists())
                 fileDir.mkdirs()
 
-            // use{} 保证异常路径上输出流一定关闭
-            FileOutputStream(filePath).use { fileOutputStream ->
-                val datas = ByteArray(20480)
-                while (true) {
-                    val len = inputStream.read(datas)
-                    if (len > 0) {
-                        fileOutputStream.write(datas, 0, len)
-                    } else {
-                        break
-                    }
+            inputStream.use { ins ->
+                FileOutputStream(filePath).use { fileOutputStream ->
+                    ins.copyTo(fileOutputStream, 20480)
                 }
-            }
-            try {
-                inputStream.close()
-            } catch (e: IOException) {
             }
             val writedFile = File(filePath)
             writedFile.setWritable(true)
@@ -157,18 +135,12 @@ object FileWrite {
     private fun parseText(context: Context, fileName: String): ByteArray {
         try {
             val assetManager = context.assets
-            val inputStream = assetManager.open(fileName)
-            val datas = ByteArray(inputStream.available())
-            //inputStream.available()
-            var len = inputStream.read(datas)
-            if (len < 0) {
-                len = 0
-            }
-            val codes = String(datas, 0, len).replace(Regex("\r\n"), "\n").replace(Regex("\r\t"), "\t")
+            val datas = assetManager.open(fileName).use { it.readBytes() }
+            val codes = String(datas, Charsets.UTF_8).replace("\r\n", "\n").replace("\r\t", "\t")
             return codes.toByteArray(Charsets.UTF_8)
         } catch (ex: Exception) {
             Log.e("script-parse", "" + ex.message)
-            return "".toByteArray()
+            return ByteArray(0)
         }
     }
 }

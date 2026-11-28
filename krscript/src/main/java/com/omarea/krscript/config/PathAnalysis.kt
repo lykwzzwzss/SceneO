@@ -56,6 +56,8 @@ class PathAnalysis(private var context: Context, private var parentDir: String =
         } + (if (target.startsWith("./")) target.substring(2) else target))
     }
 
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
     private fun useRootOpenFile(filePath: String): InputStream? {
         if (RootFile.fileExists(filePath)) {
             val dir = File(FileWrite.getPrivateFilePath(context, "kr-script"))
@@ -63,16 +65,18 @@ class PathAnalysis(private var context: Context, private var parentDir: String =
                 dir.mkdirs()
             }
 
-            val cachePath = FileWrite.getPrivateFilePath(context, "kr-script/outside_file.cache")
+            val cacheFile = File.createTempFile("outside_", ".cache", dir)
+            val cachePath = cacheFile.absolutePath
             val fileOwner = FileOwner(context).fileOwner
+            val qFilePath = shellQuote(filePath)
+            val qCachePath = shellQuote(cachePath)
+            val qOwner = shellQuote("$fileOwner:$fileOwner")
             KeepShellPublic.doCmdSync(
-                    "cp -f \"$filePath\" \"$cachePath\"\n" +
-                            "chmod 777 \"$cachePath\"\n" +
-                            "chown $fileOwner:$fileOwner \"$cachePath\"\n")
-            File(cachePath).run {
-                if (exists() && canRead()) {
-                    return inputStream()
-                }
+                    "cp -f $qFilePath $qCachePath\n" +
+                            "chown $qOwner $qCachePath\n" +
+                            "chmod 600 $qCachePath\n")
+            if (cacheFile.exists() && cacheFile.canRead()) {
+                return cacheFile.inputStream()
             }
         }
         return null

@@ -31,7 +31,17 @@ class DialogAppChooser(private val darkMode: Boolean): DialogFullScreen(R.layout
 */
 
 open class DialogFullScreen(private val layout: Int, private val darkMode: Boolean) : androidx.fragment.app.DialogFragment() {
+    constructor() : this(0, false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (layout == 0) {
+            dismissAllowingStateLoss()
+        }
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+        if (layout == 0) return null
         currentView = inflater.inflate(layout, container)
         return currentView
     }
@@ -60,7 +70,7 @@ open class DialogFullScreen(private val layout: Int, private val darkMode: Boole
 
     public fun closeView() {
         try {
-            dismiss()
+            dismissAllowingStateLoss()
         } catch (ex: java.lang.Exception) {
         }
     }

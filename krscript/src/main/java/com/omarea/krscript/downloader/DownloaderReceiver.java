@@ -21,7 +21,12 @@ public class DownloaderReceiver extends BroadcastReceiver {
             downloaderReceiver = new DownloaderReceiver();
             IntentFilter intentFilter = new IntentFilter();
             intentFilter.addAction(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-            context.registerReceiver(downloaderReceiver, intentFilter);
+            androidx.core.content.ContextCompat.registerReceiver(
+                    context.getApplicationContext(),
+                    downloaderReceiver,
+                    intentFilter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            );
         }
     }
 

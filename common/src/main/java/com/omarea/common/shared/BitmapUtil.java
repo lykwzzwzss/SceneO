@@ -97,13 +97,10 @@ public class BitmapUtil {
      */
     public Bitmap getBitmapFromSDCard(String path) {
         Bitmap bitmap = null;
-        try {
-            FileInputStream fileInputStream = new FileInputStream(path);
-            if (fileInputStream != null) {
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inSampleSize = 2; //当图片资源太大的适合，会出现内存溢出。图片宽高都为原来的二分之一，即图片为原来的四分一
-                bitmap = BitmapFactory.decodeStream(((InputStream) fileInputStream), null, options);
-            }
+        try (FileInputStream fileInputStream = new FileInputStream(path)) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = 2; //当图片资源太大的适合，会出现内存溢出。图片宽高都为原来的二分之一，即图片为原来的四分一
+            bitmap = BitmapFactory.decodeStream(fileInputStream, null, options);
         } catch (Exception e) {
             return null;
         }

@@ -12,7 +12,7 @@ class Suffix2Mime {
             "gz" -> {
                 "application/x-gzip"
             }
-            "tar,taz,tgz" -> {
+            "tar", "taz", "tgz" -> {
                 "application/x-tar"
             }
             "img" -> {
@@ -21,7 +21,7 @@ class Suffix2Mime {
             "apk" -> {
                 "application/vnd.android"
             }
-            "jpg,jpeg,jpe" -> {
+            "jpg", "jpeg", "jpe" -> {
                 "image/jpeg"
             }
             "png" -> {
@@ -33,7 +33,7 @@ class Suffix2Mime {
             "xml" -> {
                 "text/xml"
             }
-            "html,htm,shtml" -> {
+            "html", "htm", "shtml" -> {
                 "text/html"
             }
             else -> ""

@@ -38,6 +38,7 @@ class BgTaskThread(private var process: Process) : Thread() {
         private var isFinished = false
         private var STOP_CLICK_ACTION_NAME = context.packageName + ".TaskStop." + "N" + notificationID
         private val stopIntent = PendingIntent.getBroadcast(context, 0, Intent(STOP_CLICK_ACTION_NAME).apply {
+            setPackage(context.packageName)
             putExtra("id", notificationID)
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         private val receiver = object : BroadcastReceiver() {
@@ -141,7 +142,12 @@ class BgTaskThread(private var process: Process) : Thread() {
 
         override fun onStart(forceStop: Runnable?) {
             this.forceStop = forceStop
-            context.registerReceiver(receiver, IntentFilter(STOP_CLICK_ACTION_NAME))
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                receiver,
+                IntentFilter(STOP_CLICK_ACTION_NAME),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
 
             updateNotification()
         }

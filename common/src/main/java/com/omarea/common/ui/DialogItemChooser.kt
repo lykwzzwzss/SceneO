@@ -28,6 +28,8 @@ class DialogItemChooser(
         }),
         darkMode
 ) {
+    constructor() : this(false, ArrayList(), false, null, true)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -35,7 +37,7 @@ class DialogItemChooser(
         setup(absListView)
 
         view.findViewById<View>(R.id.btn_cancel).setOnClickListener {
-            dismiss()
+            dismissAllowingStateLoss()
         }
         view.findViewById<View>(R.id.btn_confirm).setOnClickListener {
             this.onConfirm(absListView)
@@ -148,7 +150,7 @@ class DialogItemChooser(
 
         callback?.onConfirm(items, status)
 
-        this.dismiss()
+        this.dismissAllowingStateLoss()
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {

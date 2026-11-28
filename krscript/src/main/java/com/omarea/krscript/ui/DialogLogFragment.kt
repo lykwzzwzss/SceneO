@@ -73,7 +73,7 @@ class DialogLogFragment : androidx.fragment.app.DialogFragment() {
                 val shellHandler = openExecutor(this)
 
                 if (shellHandler != null) {
-                    ShellExecutor().execute(activity, this, script, onExit, params, shellHandler)
+                    ShellExecutor().execute(activity, this, script, null, params, shellHandler)
                 }
             }
         } else {

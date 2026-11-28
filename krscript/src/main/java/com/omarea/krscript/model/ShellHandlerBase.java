@@ -81,11 +81,15 @@ public abstract class ShellHandlerBase extends Handler {
     protected void onReaderMsg(Object msg) {
         if (msg != null) {
             String log = msg.toString().trim();
-            if (Pattern.matches("^progress:\\[[\\-0-9\\\\]{1,}/[0-9\\\\]{1,}]$", log)) {
-                String[] values = log.substring("progress:[".length(), log.indexOf("]")).split("/");
-                int start = Integer.parseInt(values[0]);
-                int total = Integer.parseInt(values[1]);
-                onProgress(start, total);
+            if (Pattern.matches("^progress:\\[-?\\d+/\\d+]$", log)) {
+                try {
+                    String[] values = log.substring("progress:[".length(), log.indexOf("]")).split("/");
+                    int start = Integer.parseInt(values[0]);
+                    int total = Integer.parseInt(values[1]);
+                    onProgress(start, total);
+                } catch (NumberFormatException ignored) {
+                    onReader(msg);
+                }
             } else {
                 onReader(msg);
             }

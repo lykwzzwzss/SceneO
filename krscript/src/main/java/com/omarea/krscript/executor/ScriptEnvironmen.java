@@ -65,10 +65,16 @@ public class ScriptEnvironmen {
                 fileName = fileName.substring(ASSETS_FILE.length());
             }
 
-            InputStream inputStream = context.getAssets().open(fileName);
-            byte[] bytes = new byte[inputStream.available()];
-            long length = inputStream.read(bytes, 0, bytes.length);
-            String envShell = new String(bytes, Charset.defaultCharset()).replaceAll("\r", "");
+            String envShell;
+            try (InputStream inputStream = context.getAssets().open(fileName)) {
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = inputStream.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+                envShell = new String(baos.toByteArray(), Charset.defaultCharset()).replaceAll("\r", "");
+            }
 
             HashMap<String, String> environment = getEnvironment(context);
             for (String key : environment.keySet()) {
@@ -211,6 +217,9 @@ public class ScriptEnvironmen {
 
         stringBuilder.append("\n\n");
         stringBuilder.append(environmentPath + " \"" + path + "\"");
+        if (privateShell == null) {
+            return "";
+        }
         return privateShell.doCmdSync(stringBuilder.toString());
     }
 
@@ -301,6 +310,9 @@ public class ScriptEnvironmen {
 
         if (params != null) {
             for (String key : params.keySet()) {
+                if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                    continue;
+                }
                 String value = params.get(key);
                 if (value == null) {
                     value = "";

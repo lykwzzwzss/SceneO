@@ -15,9 +15,13 @@ import java.util.concurrent.locks.ReentrantLock
  * Created by Hello on 2018/01/23.
  */
 public class KeepShell(private var rootMode: Boolean = true) {
+    @Volatile
     private var p: Process? = null
+    @Volatile
     private var out: OutputStream? = null
+    @Volatile
     private var reader: BufferedReader? = null
+    @Volatile
     private var currentIsIdle = true // 是否处于闲置状态
     public val isIdle: Boolean
         get() {
@@ -27,14 +31,19 @@ public class KeepShell(private var rootMode: Boolean = true) {
     //尝试退出命令行程序
     public fun tryExit() {
         try {
-            if (out != null)
-                out!!.close()
-            if (reader != null)
-                reader!!.close()
+            out?.close()
         } catch (ex: Exception) {
         }
         try {
-            p!!.destroy()
+            reader?.close()
+        } catch (ex: Exception) {
+        }
+        try {
+            p?.errorStream?.close()
+        } catch (ex: Exception) {
+        }
+        try {
+            p?.destroyForcibly()
         } catch (ex: Exception) {
         }
         enterLockTime = 0L
@@ -46,6 +55,7 @@ public class KeepShell(private var rootMode: Boolean = true) {
 
     private val mLock = ReentrantLock()
     private val LOCK_TIMEOUT = 10000L
+    @Volatile
     private var enterLockTime = 0L
 
     private var checkRootState =
@@ -144,6 +154,7 @@ public class KeepShell(private var rootMode: Boolean = true) {
 
         mLock.lockInterruptibly()
         try {
+            enterLockTime = System.currentTimeMillis()
             currentIsIdle = false
             val currentReader = reader ?: return "error"
             val currentOut = out ?: return "error"

@@ -17,6 +17,7 @@ class DialogAppChooser(
         private var packages: ArrayList<AdapterAppChooser.AppInfo>,
         private val multiple: Boolean = false,
         private var callback: Callback? = null) : DialogFullScreen(R.layout.dialog_app_chooser, darkMode) {
+    constructor() : this(false, ArrayList(), false, null)
 
     private var allowAllSelect = true
     private var excludeApps: Array<String> = arrayOf()
@@ -28,7 +29,7 @@ class DialogAppChooser(
         setup(absListView)
 
         view.findViewById<View>(R.id.btn_cancel).setOnClickListener {
-            dismiss()
+            dismissAllowingStateLoss()
         }
         view.findViewById<View>(R.id.btn_confirm).setOnClickListener {
             this.onConfirm(absListView)
@@ -109,7 +110,7 @@ class DialogAppChooser(
 
         callback?.onConfirm(apps)
 
-        this.dismiss()
+        this.dismissAllowingStateLoss()
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {

@@ -14,13 +14,16 @@ class ParamsSeekBar(private var actionParamInfo: ActionParamInfo, private var co
         val layout = LayoutInflater.from(context).inflate(R.layout.kr_param_seekbar, null)
         val seekbar = layout.findViewById<SeekBar>(R.id.kr_param_seekbar)
 
-        seekbar.max = actionParamInfo.max - actionParamInfo.min
+        val minVal = if (actionParamInfo.min == Int.MIN_VALUE) 0 else actionParamInfo.min
+        val maxVal = if (actionParamInfo.max == Int.MAX_VALUE) 100 else actionParamInfo.max
+        val safeMax = if (maxVal >= minVal) maxVal else minVal
+        seekbar.max = (safeMax - minVal).coerceAtLeast(1)
 
         try {
-            if (actionParamInfo.valueFromShell != null)
-                seekbar.progress = (actionParamInfo.valueFromShell)!!.toInt() - actionParamInfo.min
-            else if (actionParamInfo.value != null)
-                seekbar.progress = (actionParamInfo.value)!!.toInt() - actionParamInfo.min
+            val rawValue = actionParamInfo.valueFromShell ?: actionParamInfo.value
+            if (rawValue != null) {
+                seekbar.progress = (rawValue.toInt() - minVal).coerceIn(0, seekbar.max)
+            }
         } catch (ex: Exception) {
         }
 
@@ -29,12 +32,12 @@ class ParamsSeekBar(private var actionParamInfo: ActionParamInfo, private var co
         val minus = layout.findViewById<ImageButton>(R.id.kr_param_seekbar_minus)
         val plus = layout.findViewById<ImageButton>(R.id.kr_param_seekbar_plus)
         val textView = layout.findViewById<TextView>(R.id.kr_param_seekbar_value)
-        textView.text = (seekbar.progress + actionParamInfo.min).toString()
+        textView.text = (seekbar.progress + minVal).toString()
         seekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                textView.text = (progress + actionParamInfo.min).toString()
+                textView.text = (progress + minVal).toString()
             }
         })
         minus.setOnClickListener {

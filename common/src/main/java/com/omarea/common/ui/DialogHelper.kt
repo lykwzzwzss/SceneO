@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.DialogInterface
 import android.graphics.LightingColorFilter
 import android.graphics.Color
@@ -74,16 +75,25 @@ class DialogHelper {
         // 是否禁用模糊背景
         public var disableBlurBg = false
 
+        private fun Context.findActivity(): Activity? {
+            var ctx: Context? = this
+            while (ctx is ContextWrapper) {
+                if (ctx is Activity) return ctx
+                ctx = ctx.baseContext
+            }
+            return ctx as? Activity
+        }
+
         fun animDialog(dialog: AlertDialog?): DialogWrap? {
             if (dialog != null && !dialog.isShowing) {
-                val ctx = dialog.context
-                if (ctx is Activity && (ctx.isFinishing || ctx.isDestroyed)) {
+                val act = dialog.context.findActivity()
+                if (act != null && (act.isFinishing || act.isDestroyed)) {
                     return DialogWrap(dialog)
                 }
                 dialog.window?.run {
                     setWindowAnimations(R.style.windowAnim)
                 }
-                dialog.show()
+                try { dialog.show() } catch (_: WindowManager.BadTokenException) {}
             }
             return if (dialog != null) DialogWrap(dialog) else null
         }
@@ -385,8 +395,9 @@ class DialogHelper {
                 AlertDialog.Builder(context)
             }).setView(view).setCancelable(cancelable).create()
 
-            if (context is Activity) {
-                if (context.isFinishing || context.isDestroyed) {
+            val hostActivity = context.findActivity()
+            if (hostActivity != null) {
+                if (hostActivity.isFinishing || hostActivity.isDestroyed) {
                     return DialogWrap(dialog)
                 }
                 if (ValueAnimator.areAnimatorsEnabled()) {
@@ -426,11 +437,15 @@ class DialogHelper {
                     }
 
                 }
-                dialog.show()
+                try {
+                    dialog.show()
+                } catch (_: WindowManager.BadTokenException) {
+                    return DialogWrap(dialog)
+                }
                 dialog.window?.run {
-                    setWindowBlurBg(this, context)
+                    setWindowBlurBg(this, hostActivity)
                     decorView.run {
-                        systemUiVisibility = context.window.decorView.systemUiVisibility // View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        systemUiVisibility = hostActivity.window.decorView.systemUiVisibility // View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                     }
 
                     /*
@@ -455,7 +470,7 @@ class DialogHelper {
                 dialog.window?.run {
                     setWindowAnimations(R.style.windowAnim2)
                 }
-                dialog.show()
+                try { dialog.show() } catch (_: WindowManager.BadTokenException) { return DialogWrap(dialog) }
                 dialog.window?.run {
                     setBackgroundDrawableResource(android.R.color.transparent)
                 }

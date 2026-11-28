@@ -10,14 +10,14 @@ import android.widget.TextView
 import android.widget.Toast
 import com.omarea.common.R
 import com.omarea.common.shell.AsynSuShellUnit
-import java.util.LinkedHashSet
+import java.lang.ref.WeakReference
 
 open class ProgressBarDialog(private var context: Activity, private var uniqueId: String? = null) {
     private var alert: DialogHelper.DialogWrap? = null
     private var textView: TextView? = null
 
     companion object {
-        private val dialogs = LinkedHashMap<String, DialogHelper.DialogWrap>()
+        private val dialogs = LinkedHashMap<String, WeakReference<DialogHelper.DialogWrap>>()
     }
 
     init {
@@ -96,7 +96,7 @@ open class ProgressBarDialog(private var context: Activity, private var uniqueId
 
     @SuppressLint("InflateParams")
     public fun showDialog(text: String = "正在加载，请稍等..."): ProgressBarDialog {
-        if (textView != null && alert != null) {
+        if (textView != null && alert?.isShowing == true) {
             textView!!.text = text
         } else {
             hideDialog()
@@ -109,11 +109,16 @@ open class ProgressBarDialog(private var context: Activity, private var uniqueId
         }
 
         uniqueId?.run {
-            if (dialogs.containsKey(this)) {
-                dialogs.remove(this)
+            dialogs.remove(this)?.get()?.let { oldDialog ->
+                if (oldDialog != alert && oldDialog.isShowing) {
+                    try {
+                        oldDialog.dismiss()
+                    } catch (_: Exception) {
+                    }
+                }
             }
-            if (alert != null) {
-                dialogs.put(this, alert!!)
+            alert?.let {
+                dialogs[this] = WeakReference(it)
             }
         }
 

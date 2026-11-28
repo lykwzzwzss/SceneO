@@ -46,10 +46,11 @@ class AdapterItemChooser2(
                 val prefixString = prefix.toLowerCase()
 
                 val values: ArrayList<SelectItem>
+                val selected: List<SelectItem>
                 synchronized(adapter.mLock) {
                     values = ArrayList<SelectItem>(adapter.items)
+                    selected = ArrayList<SelectItem>(adapter.currentSelected)
                 }
-                val selected = adapter.currentSelected
 
                 val count = values.size
                 val newValues = ArrayList<SelectItem>()
@@ -142,19 +143,21 @@ class AdapterItemChooser2(
         convertView.tag = viewHolder
 
         convertView.setOnClickListener {
-            if (currentSelected.contains(item)) {
-                if (multiple) {
-                    currentSelected.remove(item)
-                    viewHolder.checkBox?.isChecked = false
-                }
-            } else {
-                if (multiple) {
-                    currentSelected.add(item)
-                    viewHolder.checkBox?.isChecked = true
+            synchronized(mLock) {
+                if (currentSelected.contains(item)) {
+                    if (multiple) {
+                        currentSelected.remove(item)
+                        viewHolder.checkBox?.isChecked = false
+                    }
                 } else {
-                    currentSelected.clear()
-                    currentSelected.add(item)
-                    notifyDataSetChanged()
+                    if (multiple) {
+                        currentSelected.add(item)
+                        viewHolder.checkBox?.isChecked = true
+                    } else {
+                        currentSelected.clear()
+                        currentSelected.add(item)
+                        notifyDataSetChanged()
+                    }
                 }
             }
         }

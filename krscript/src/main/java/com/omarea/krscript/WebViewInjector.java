@@ -63,10 +63,12 @@ public class WebViewInjector {
             webSettings.setAllowContentAccess(true);
             webSettings.setUseWideViewPort(true);
 
-            webView.addJavascriptInterface(
-                    new KrScriptEngine(context),
-                    "KrScriptCore" // 由于类名会被混淆，写死吧... KrScriptEngine.class.getSimpleName()
-            );
+            if (credible) {
+                webView.addJavascriptInterface(
+                        new KrScriptEngine(context),
+                        "KrScriptCore" // 由于类名会被混淆，写死吧... KrScriptEngine.class.getSimpleName()
+                );
+            }
             webView.setDownloadListener(new DownloadListener() {
                 @Override
                 public void onDownloadStart(final String url, String userAgent, final String contentDisposition, final String mimetype, long contentLength) {
@@ -223,15 +225,14 @@ public class WebViewInjector {
             return false;
         }
 
-        private void setHandler(Process process, final String callbackFunction, final Runnable onExit) {
+        private void setHandler(final Process process, final String callbackFunction, final Runnable onExit) {
             final InputStream inputStream = process.getInputStream();
             final InputStream errorStream = process.getErrorStream();
             final Thread reader = new Thread(new Runnable() {
                 @Override
                 public void run() {
                     String line;
-                    try {
-                        BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"));
+                    try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
                         while ((line = bufferedReader.readLine()) != null) {
                             try {
                                 final JSONObject message = new JSONObject();
@@ -260,8 +261,7 @@ public class WebViewInjector {
                 @Override
                 public void run() {
                     String line;
-                    try {
-                        BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(errorStream, "UTF-8"));
+                    try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(errorStream, "UTF-8"))) {
                         while ((line = bufferedReader.readLine()) != null) {
                             try {
                                 final JSONObject message = new JSONObject();
@@ -293,6 +293,8 @@ public class WebViewInjector {
                     int status = -1;
                     try {
                         status = processFinal.waitFor();
+                        reader.join(2000);
+                        readerError.join(2000);
                     } catch (InterruptedException e) {
                         e.printStackTrace();
                     } finally {
@@ -319,6 +321,14 @@ public class WebViewInjector {
                         }
                         if (readerError.isAlive()) {
                             readerError.interrupt();
+                        }
+                        try {
+                            processFinal.getOutputStream().close();
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            processFinal.destroy();
+                        } catch (Exception ignored) {
                         }
                         if (onExit != null) {
                             onExit.run();

@@ -5,17 +5,22 @@ package com.omarea.common.shell
  * Created by Hello on 2017/11/01.
  */
 object KernelProrp {
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
     /**
      * 获取属性
      * @param propName 属性名称
      * @return
      */
     fun getProp(propName: String): String {
-        return KeepShellPublic.doCmdSync("if [[ -e \"$propName\" ]]; then cat \"$propName\"; fi;")
+        val qProp = shellQuote(propName)
+        return KeepShellPublic.doCmdSync("if [[ -e $qProp ]]; then cat $qProp; fi;")
     }
 
     fun getProp(propName: String, grep: String): String {
-        return KeepShellPublic.doCmdSync("if [[ -e \"$propName\" ]]; then cat \"$propName\" | grep \"$grep\"; fi;")
+        val qProp = shellQuote(propName)
+        val qGrep = shellQuote(grep)
+        return KeepShellPublic.doCmdSync("if [[ -e $qProp ]]; then cat $qProp | grep -F $qGrep; fi;")
     }
 
     /**
@@ -24,9 +29,11 @@ object KernelProrp {
      * @param value    属性值,值尽量是简单的数字或字母，避免出现错误
      */
     fun setProp(propName: String, value: String): Boolean {
+        val qProp = shellQuote(propName)
+        val qVal = shellQuote(value)
         return KeepShellPublic.doCmdSync(
-                "chmod 664 \"$propName\" 2>/dev/null\n" +
-                "echo \"$value\" > \"$propName\""
+                "chmod 664 $qProp 2>/dev/null\n" +
+                "echo $qVal > $qProp"
         ) != "error"
     }
 }
