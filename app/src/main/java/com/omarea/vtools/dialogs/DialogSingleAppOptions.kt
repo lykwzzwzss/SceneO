@@ -215,6 +215,7 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
 
         view.findViewById<View>(R.id.app_install).run {
             setOnClickListener {
+                dialog.dismiss()
                 restoreAll(apk = true)
             }
         }
@@ -281,20 +282,17 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
         if (appDir == "/data/app") {
             val parent = File(app.path.toString())
             val outPutPath = "/system/app/${parent.name}"
-            sb.append("busybox cp '${app.path}' '$outPutPath'\n")
-            sb.append("chmod 0755 '$outPutPath'\n")
-            sb.append("chown -R system:system '$outPutPath'\n")
-            sb.append("busybox chown -R system:system '$outPutPath'\n")
-            sb.append("if [[ ! -e '$outPutPath' ]]\n then exit 1\n else rm -f '${app.path}'\n fi\n\n")
+            sb.append("cp -f ").append(shellQuote(app.path.toString())).append(" ").append(shellQuote(outPutPath)).append("\n")
+            sb.append("chmod 0644 ").append(shellQuote(outPutPath)).append("\n")
+            sb.append("chown 0:0 ").append(shellQuote(outPutPath)).append(" 2>/dev/null || true\n")
+            sb.append("if [ ! -e ").append(shellQuote(outPutPath)).append(" ]; then exit 1; else rm -f ").append(shellQuote(app.path.toString())).append("; fi\n\n")
         } else {
             val parent = File(appDir)
             val outPutPath = "/system/app/${parent.name}"
-            sb.append("busybox cp -pdrf '$appDir' '/system/app/'\n")
-            // sb.append("busybox cp -a '$appDir' '$outPutPath'\n")
-            sb.append("chmod -R 0755 '$outPutPath'\n")
-            sb.append("chown -R system:system '$outPutPath'\n")
-            sb.append("busybox chown -R system:system '$outPutPath'\n")
-            sb.append("if [[ ! -e '$outPutPath' ]]\n then exit 1\n exit 1\n else exit 0\n fi\n\n")
+            sb.append("cp -af ").append(shellQuote(appDir)).append(" '/system/app/'\n")
+            sb.append("chmod -R 0755 ").append(shellQuote(outPutPath)).append("\n")
+            sb.append("chown -R 0:0 ").append(shellQuote(outPutPath)).append(" 2>/dev/null || true\n")
+            sb.append("if [ ! -e ").append(shellQuote(outPutPath)).append(" ]; then exit 1; fi\n\n")
         }
         sb.append("sync\n")
         sb.append("sleep 1\n")
@@ -312,9 +310,9 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
             MagiskExtend.createFileReplaceModule(outPutPath, appDir, app.packageName, app.appName)
         }
         if (result) {
-            DialogHelper.helpInfo(context, "已通过Magisk完成操作，请重启手机~", "")
+            DialogHelper.helpInfo(context, "已通过 Magisk / KernelSU 模块完成操作，请重启手机~", "")
         } else {
-            DialogHelper.helpInfo(context, "Magisk镜像空间不足，操作失败！~", "")
+            DialogHelper.helpInfo(context, "模块创建失败，请检查 Root 环境与存储空间！", "")
         }
     }
 
@@ -328,7 +326,7 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
             return
         }
         val view = context.layoutInflater.inflate(R.layout.dialog_app_trans_mode, null)
-        view.findViewById<TextView>(R.id.confirm_message).text = "部分应用迁移到系统目录会无法运行。\n\n此外，你需要解锁System分区，或安装Magisk(19.3+)。\n\n转换完成后，请重启手机！"
+        view.findViewById<TextView>(R.id.confirm_message).text = "部分应用迁移到系统目录会无法运行。\n\n现代 Android 系统分区通常为只读，推荐通过 Magisk / KernelSU 模块转换。\n\n转换完成后，请重启手机！"
         val switchCreateModule = view.findViewById<CompoundButton>(R.id.trans_create_module)
         switchCreateModule.isEnabled = magiskSupported
         switchCreateModule.isChecked = magiskSupported

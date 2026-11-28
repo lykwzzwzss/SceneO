@@ -51,15 +51,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#009688"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/app_options_magisk"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#009688" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/app_options_magisk"
+                            app:tint="#009688" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:orientation="vertical"
@@ -70,13 +81,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="创建Magisk模块" />
+                            android:text="创建 Magisk / KernelSU 模块" />
                         <TextView
                             style="@style/textSecondary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="通过创建并刷入Magisk模块，可在不修改系统分区的情况下，达到同样的效果" />
+                            android:text="通过 Systemless 模块挂载，在不修改系统分区的情况下转为系统应用" />
                     </LinearLayout>
 
                     <Switch

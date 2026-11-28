@@ -115,11 +115,19 @@ public class MagiskExtend {
             } else {
                 String output = MAGISK_PATH_19 + "/" + moduleName + ((orginPath.startsWith("/vendor") || orginPath.startsWith("/product")) ? ("/system" + orginPath) : orginPath);
                 String dir = new File(output).getParent();
+                String propPath = MAGISK_PATH_19 + "/" + moduleName + "/module.prop";
+                String cleanProp = "id=" + moduleName + "\n" +
+                        "name=" + moduleTitle + "\n" +
+                        "version=v1\n" +
+                        "versionCode=1\n" +
+                        "author=SceneO\n" +
+                        "description=用于将第三方应用转换成系统应用的模块，由SceneO创建并添加\n";
                 KeepShellPublic.INSTANCE.doCmdSync(
-                        "mkdir -p \"" + dir + "\"\n" +
-                                "echo \"" + moduleProp + "\" > \"" + MAGISK_PATH_19 + "/" + moduleName + "/module.prop\"\n" +
-                                "cp -pdrf \"" + newfile + "\" \"" + output + "\"\n" +
-                                "chmod -R 777 \"" + output + "\"");
+                        "mkdir -p " + shellLiteral(dir) + "\n" +
+                                "printf '%s' " + shellLiteral(cleanProp) + " > " + shellLiteral(propPath) + "\n" +
+                                "chmod 644 " + shellLiteral(propPath) + "\n" +
+                                "cp -af " + shellLiteral(newfile) + " " + shellLiteral(output) + "\n" +
+                                "chmod -R 755 " + shellLiteral(output));
             }
 
             return true;

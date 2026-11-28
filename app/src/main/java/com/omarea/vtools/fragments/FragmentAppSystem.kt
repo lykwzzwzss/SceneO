@@ -82,12 +82,14 @@ class FragmentAppSystem(private val myHandler: Handler = Handler(android.os.Loop
     private fun setList() {
         processBarDialog.showDialog()
         GlobalScope.launch(Dispatchers.Main) {
-            appList = appListHelper.getSystemAppList()
-            processBarDialog.hideDialog()
+            appList = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                appListHelper.getSystemAppList()
+            }
             if (isAdded && view != null) {
+                processBarDialog.hideDialog()
                 setListData(appList, app_list)
             }
-        }.start()
+        }
     }
 
     private fun setListData(dl: ArrayList<AppInfo>?, lv: OverScrollListView) {

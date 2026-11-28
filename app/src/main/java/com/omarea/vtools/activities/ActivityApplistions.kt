@@ -58,9 +58,9 @@ class ActivityApplistions : ActivityBase() {
         setBackArrow()
 
         TabIconHelper2(tab_list, tab_content, this, supportFragmentManager).run {
-            newTabSpec("Installed", ContextCompat.getDrawable(context, R.drawable.tab_app)!!, fragmentAppUser)
-            newTabSpec("System", ContextCompat.getDrawable(context, R.drawable.tab_security)!!, fragmentAppSystem)
-            newTabSpec("Backups", ContextCompat.getDrawable(context, R.drawable.tab_package)!!, fragmentAppBackup)
+            newTabSpec("已安装", ContextCompat.getDrawable(context, R.drawable.tab_app)!!, fragmentAppUser)
+            newTabSpec("系统应用", ContextCompat.getDrawable(context, R.drawable.tab_security)!!, fragmentAppSystem)
+            newTabSpec("备份", ContextCompat.getDrawable(context, R.drawable.tab_package)!!, fragmentAppBackup)
             tab_content.adapter = this.adapter
         }
 

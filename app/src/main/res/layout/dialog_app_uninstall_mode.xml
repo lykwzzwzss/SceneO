@@ -14,7 +14,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:background="@drawable/krscript_item_ripple"
+            android:background="@drawable/krscript_item_ripple_inactive"
             android:orientation="vertical">
 
             <TextView
@@ -53,15 +53,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FFC107"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/app_options_uninstall_apk"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#FB8C00" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/app_options_uninstall_apk"
+                            app:tint="#FB8C00" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:orientation="vertical"
@@ -99,15 +110,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FFC107"
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginEnd="6dp"
-                        android:src="@drawable/app_options_uninstall_user"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#FB8C00" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/app_options_uninstall_user"
+                            app:tint="#FB8C00" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:orientation="vertical"

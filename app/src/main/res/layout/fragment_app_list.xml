@@ -11,9 +11,12 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginBottom="40dp"
-        android:layout_marginEnd="35dp"
-        android:src="@drawable/check" />
+        android:layout_marginBottom="28dp"
+        android:layout_marginEnd="24dp"
+        android:contentDescription="操作选中应用"
+        android:src="@drawable/check"
+        app:backgroundTint="?android:colorAccent"
+        app:tint="@android:color/white" />
 
     <com.omarea.common.ui.OverScrollListView
         android:id="@+id/app_list"

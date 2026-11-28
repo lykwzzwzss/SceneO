@@ -6,7 +6,6 @@
     android:layout_height="wrap_content">
 
     <LinearLayout
-        android:alpha="0.85"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="@dimen/activity_vertical_margin"
@@ -40,17 +39,25 @@
             style="@style/ListCardItemSmall"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+            <FrameLayout
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_gravity="center_vertical"
-                android:scaleType="centerInside"
-                android:src="@drawable/app_options_apk"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:padding="10dp"
-                android:background="@drawable/action_menu_icon_bg"
-                android:backgroundTint="@android:color/holo_green_dark"
-                app:tint="#ffffff" />
+                android:layout_marginEnd="12dp">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.14"
+                    android:background="@drawable/bg_icon_badge_accent"
+                    android:backgroundTint="#43A047" />
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_apk"
+                    app:tint="#43A047" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -83,17 +90,25 @@
             style="@style/ListCardItemSmall"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+            <FrameLayout
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_gravity="center_vertical"
-                android:scaleType="centerInside"
-                android:src="@drawable/app_options_apk"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:padding="10dp"
-                android:background="@drawable/action_menu_icon_bg"
-                android:backgroundTint="#FFB300"
-                app:tint="#ffffff" />
+                android:layout_marginEnd="12dp">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.14"
+                    android:background="@drawable/bg_icon_badge_accent"
+                    android:backgroundTint="#FB8C00" />
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_apk"
+                    app:tint="#FB8C00" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -126,17 +141,25 @@
             style="@style/ListCardItemSmall"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+            <FrameLayout
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_gravity="center_vertical"
-                android:scaleType="centerInside"
-                android:src="@drawable/app_options_apk"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:padding="10dp"
-                android:background="@drawable/action_menu_icon_bg"
-                android:backgroundTint="#FFB300"
-                app:tint="#ffffff" />
+                android:layout_marginEnd="12dp">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.14"
+                    android:background="@drawable/bg_icon_badge_accent"
+                    android:backgroundTint="#FB8C00" />
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_apk"
+                    app:tint="#FB8C00" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -169,17 +192,25 @@
             style="@style/ListCardItemSmall"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+            <FrameLayout
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_gravity="center_vertical"
-                android:scaleType="centerInside"
-                android:src="@drawable/app_options_uninstall"
-                android:layout_marginEnd="@dimen/activity_horizontal_margin"
-                android:padding="10dp"
-                android:background="@drawable/action_menu_icon_bg"
-                android:backgroundTint="#FF5722"
-                app:tint="#ffffff" />
+                android:layout_marginEnd="12dp">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0.14"
+                    android:background="@drawable/bg_icon_badge_accent"
+                    android:backgroundTint="#E53935" />
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/app_options_uninstall"
+                    app:tint="#E53935" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"

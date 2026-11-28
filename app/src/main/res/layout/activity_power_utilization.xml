@@ -51,15 +51,17 @@
                             android:layout_width="70dp"
                             android:layout_height="70dp" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="70dp"
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:layout_alignTop="@id/battery_max_temperature"
-                            android:gravity="center_vertical"
-                            android:text="温度"
-                            android:textAlignment="center"
-                            android:textColor="#77888888"
-                            android:textSize="15dp" />
+                            android:layout_alignBottom="@id/battery_max_temperature"
+                            android:layout_centerHorizontal="true"
+                            android:alpha="0.72"
+                            android:contentDescription="温度"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_temperature"
+                            app:tint="?android:textColorSecondary" />
 
                         <TextView
                             android:id="@+id/battery_max_temperature_text"
@@ -84,15 +86,17 @@
                             android:layout_width="70dp"
                             android:layout_height="70dp" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="70dp"
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:layout_alignTop="@id/battery_max_output"
-                            android:gravity="center_vertical"
-                            android:text="耗电"
-                            android:textAlignment="center"
-                            android:textColor="#77888888"
-                            android:textSize="15dp" />
+                            android:layout_alignBottom="@id/battery_max_output"
+                            android:layout_centerHorizontal="true"
+                            android:alpha="0.72"
+                            android:contentDescription="耗电"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_battery_drain"
+                            app:tint="?android:textColorSecondary" />
 
                         <TextView
                             android:id="@+id/battery_max_output_text"
@@ -116,15 +120,17 @@
                             android:layout_width="70dp"
                             android:layout_height="70dp" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="70dp"
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:layout_alignTop="@id/battery_max_intput"
-                            android:gravity="center_vertical"
-                            android:text="充电"
-                            android:textAlignment="center"
-                            android:textColor="#77888888"
-                            android:textSize="15dp" />
+                            android:layout_alignBottom="@id/battery_max_intput"
+                            android:layout_centerHorizontal="true"
+                            android:alpha="0.72"
+                            android:contentDescription="充电"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_power_supply"
+                            app:tint="?android:textColorSecondary" />
 
                         <TextView
                             android:id="@+id/battery_max_intput_text"

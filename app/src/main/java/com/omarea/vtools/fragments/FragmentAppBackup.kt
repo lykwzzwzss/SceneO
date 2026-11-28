@@ -78,9 +78,11 @@ class FragmentAppBackup(private val myHandler: Handler = Handler(android.os.Loop
     private fun setList() {
         processBarDialog.showDialog()
         GlobalScope.launch(Dispatchers.Main) {
-            appList = appListHelper.getShadowAppList()
-            processBarDialog.hideDialog()
+            appList = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                appListHelper.getShadowAppList()
+            }
             if (isAdded && view != null) {
+                processBarDialog.hideDialog()
                 setListData(appList, app_list)
             }
         }

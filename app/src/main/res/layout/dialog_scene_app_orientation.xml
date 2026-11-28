@@ -79,16 +79,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#8A8E8E8E"
-                        android:padding="7dp"
-                        android:src="@drawable/orientation_default"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="?android:textColorSecondary" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/orientation_default"
+                            app:tint="?android:textColorSecondary" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -126,15 +136,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#81C784"
-                        android:src="@drawable/orientation_auto"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#81C784" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/orientation_auto"
+                            app:tint="#81C784" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -172,15 +193,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#FFB74D"
-                        android:src="@drawable/orientation_auto"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#FFB74D" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/orientation_auto"
+                            app:tint="#FFB74D" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -218,15 +250,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#4DD0E1"
-                        android:src="@drawable/orientation_lock"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#4DD0E1" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/orientation_lock"
+                            app:tint="#4DD0E1" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -264,15 +307,26 @@
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-                    <ImageView
-                        android:layout_width="35dp"
-                        android:layout_height="35dp"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/dialog_icon_bg"
-                        android:backgroundTint="#4FC3F7"
-                        android:src="@drawable/orientation_lock"
-                        app:tint="@android:color/white" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.14"
+                            android:background="@drawable/bg_icon_badge_accent"
+                            android:backgroundTint="#4FC3F7" />
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/orientation_lock"
+                            app:tint="#4FC3F7" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
