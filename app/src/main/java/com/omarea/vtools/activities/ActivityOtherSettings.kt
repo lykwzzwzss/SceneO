@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.View
 import android.widget.Switch
 import android.widget.TextView
@@ -39,12 +38,7 @@ class ActivityOtherSettings : ActivityBase() {
         val optDark = findViewById<TextView>(R.id.theme_opt_dark)
         val themeOptions = listOf(optSystem, optLight, optDark)
 
-        val secondaryTv = TypedValue()
-        val secondaryColor = if (theme.resolveAttribute(android.R.attr.textColorSecondary, secondaryTv, true)) {
-            secondaryTv.data
-        } else {
-            0xFF8E95A2.toInt()
-        }
+        val secondaryColor = if (themeMode.isDarkMode) 0xFFB8C0CC.toInt() else 0xFF4A505C.toInt()
 
         fun renderThemeSelection(currentTheme: Int) {
             val activeTag = when (currentTheme) {
