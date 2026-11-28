@@ -189,11 +189,11 @@ open class ModeSwitcher {
 
     internal fun getModImage(mode: String): Int {
         return when (mode) {
-            POWERSAVE -> R.drawable.shortcut_p1
-            BALANCE -> R.drawable.shortcut_p2
-            PERFORMANCE -> R.drawable.shortcut_p3
-            FAST -> R.drawable.shortcut_p4
-            else -> R.drawable.shortcut_p3
+            POWERSAVE -> R.drawable.ic_notify_mode_powersave
+            BALANCE -> R.drawable.ic_notify_mode_balance
+            PERFORMANCE -> R.drawable.ic_notify_mode_performance
+            FAST -> R.drawable.ic_notify_mode_fast
+            else -> R.drawable.ic_notify_mode_balance
         }
     }
 

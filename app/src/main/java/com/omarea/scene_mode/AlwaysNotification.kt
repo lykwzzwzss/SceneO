@@ -98,12 +98,21 @@ internal class AlwaysNotification(
         }
 
         var batteryIcon = R.drawable.b_4
-        var batteryIO = ""
+        var powerText = "--"
         var batteryTemp = ""
         val modeIcon = getModImage(mode)
 
         try {
-            batteryIO = "${GlobalStatus.batteryCurrentNow}mA"
+            val currentMa = GlobalStatus.batteryCurrentNow
+            val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
+            if (currentMa != Long.MIN_VALUE && currentMa != Long.MAX_VALUE) {
+                val powerW = (currentMa * voltageV) / 1000.0
+                powerText = if (kotlin.math.abs(powerW) < 0.005) {
+                    "0.00W"
+                } else {
+                    java.lang.String.format(java.util.Locale.US, "%+.2fW", powerW)
+                }
+            }
             batteryTemp = "${GlobalStatus.temperatureCurrent}°C"
 
             batteryIcon = if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
@@ -114,10 +123,20 @@ internal class AlwaysNotification(
         } catch (ex: Exception) {
         }
 
+        val modeColor = when (mode) {
+            POWERSAVE -> 0xFF10B981.toInt()
+            BALANCE -> 0xFF4F90F7.toInt()
+            PERFORMANCE -> 0xFFF59E0B.toInt()
+            FAST -> 0xFFEF4444.toInt()
+            else -> 0xFF8E95A2.toInt()
+        }
+
         val remoteViews = this.getRemoteViews().apply {
             setTextViewText(R.id.notify_title, getAppName(packageName))
             setTextViewText(R.id.notify_text, getModName(mode))
-            setTextViewText(R.id.notify_battery_text, "$batteryIO ${GlobalStatus.batteryCapacity}% $batteryTemp")
+            setTextColor(R.id.notify_text, modeColor)
+            setTextViewText(R.id.notify_battery_title, powerText)
+            setTextViewText(R.id.notify_battery_text, "${GlobalStatus.batteryCapacity}% · $batteryTemp")
             setImageViewResource(R.id.notify_mode, modeIcon)
             setImageViewResource(R.id.notify_battery_icon, batteryIcon)
         }

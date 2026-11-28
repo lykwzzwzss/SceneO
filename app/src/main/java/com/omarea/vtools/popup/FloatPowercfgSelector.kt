@@ -111,16 +111,32 @@ class FloatPowercfgSelector(context: Context) {
         }
     }
 
+    private fun saveAppConfig(context: Context, config: com.omarea.model.SceneConfigInfo) {
+        val store = SceneConfigStore(context)
+        try {
+            store.setAppConfig(config)
+        } finally {
+            store.close()
+        }
+    }
+
     private fun setUpView(context: Context, packageName: String): View {
         val store = SceneConfigStore(context)
         val appConfig = store.getAppConfig(packageName)
         store.close()
 
-        val view = LayoutInflater.from(context).inflate(R.layout.fw_powercfg_selector, null)
+        val globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+        val isNight = Scene.isNightMode || globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_NIGHT_MODE, false)
+        val themedContext = android.view.ContextThemeWrapper(
+            context,
+            if (isNight) R.style.AppThemeNight else R.style.AppThemeLight
+        )
+
+        val view = LayoutInflater.from(themedContext).inflate(R.layout.fw_powercfg_selector, null)
         val titleView = view.findViewById<TextView>(R.id.fw_title)
+        val iconView = view.findViewById<ImageView>(R.id.fw_app_icon)
 
         val powerCfgSPF = context.getSharedPreferences(SpfConfig.POWER_CONFIG_SPF, Context.MODE_PRIVATE)
-        val globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
         val serviceRunning = AccessibleServiceHelper().serviceRunning(context)
         var dynamic = serviceRunning && globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
         val defaultMode = globalSPF.getString(SpfConfig.GLOBAL_SPF_POWERCFG_FIRST_MODE, ModeSwitcher.BALANCE)
@@ -131,6 +147,10 @@ class FloatPowercfgSelector(context: Context) {
             val pm = context.packageManager
             val packageInfo = pm.getPackageInfo(packageName, 0)
             titleView.text = packageInfo.applicationInfo?.loadLabel(pm)?.toString() ?: packageName
+            val appIcon = packageInfo.applicationInfo?.loadIcon(pm)
+            if (appIcon != null) {
+                iconView.setImageDrawable(appIcon)
+            }
         } catch (ex: Exception) {
             titleView.text = packageName
         }
@@ -141,18 +161,15 @@ class FloatPowercfgSelector(context: Context) {
         val btn_fastmode = view.findViewById<TextView>(R.id.btn_fastmode)
         val btn_ignore = view.findViewById<TextView>(R.id.btn_ignore)
 
-        if (!context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).getBoolean(SpfConfig.GLOBAL_SPF_NIGHT_MODE, false)) {
-            view.findViewById<LinearLayout>(R.id.popup_window).setBackgroundColor(Color.WHITE)
-            titleView.setTextColor(Color.BLACK)
-        }
+        val inactiveTextColor = if (isNight) 0xFFB0B7C3.toInt() else 0xFF555555.toInt()
+        val accentTextColor = 0xFF4F90F7.toInt()
 
         val updateUI = Runnable {
-            val inactiveBg = context.getDrawable(R.drawable.bg_mode_chip_inactive)
-            val inactiveColor = 0xFF555555.toInt()
+            val inactiveBg = themedContext.getDrawable(R.drawable.bg_mode_chip_inactive)
             listOf(btn_powersave, btn_defaultmode, btn_gamemode, btn_fastmode, btn_ignore).forEach { btn ->
                 btn.background = inactiveBg?.constantState?.newDrawable()?.mutate()
                 btn.backgroundTintList = null
-                btn.setTextColor(inactiveColor)
+                btn.setTextColor(inactiveTextColor)
             }
             when (selectedMode) {
                 ModeSwitcher.BALANCE -> {
@@ -273,46 +290,50 @@ class FloatPowercfgSelector(context: Context) {
             }
         }
 
-        // 独立亮度
-        val fw_app_light = view.findViewById<CheckBox>(R.id.fw_app_light).apply {
-            isChecked = appConfig.aloneLight
-            setOnClickListener {
-                val isChecked = (it as CheckBox).isChecked
-                appConfig.aloneLight = isChecked
-                store.setAppConfig(appConfig)
+        val renderToggleChip: (TextView, Boolean) -> Unit = { chip, checked ->
+            chip.setBackgroundResource(if (checked) R.drawable.bg_toggle_chip_active else R.drawable.bg_mode_chip_inactive)
+            chip.setTextColor(if (checked) accentTextColor else inactiveTextColor)
+        }
 
+        // 独立亮度
+        val fw_app_light = view.findViewById<TextView>(R.id.fw_app_light).apply {
+            renderToggleChip(this, appConfig.aloneLight)
+            setOnClickListener {
+                hapticFeedback(it)
+                appConfig.aloneLight = !appConfig.aloneLight
+                renderToggleChip(this, appConfig.aloneLight)
+                saveAppConfig(context, appConfig)
                 notifyAppConfigChanged(packageName)
             }
         }
         // 禁止通知
-        val fw_app_dis_notice = view.findViewById<CheckBox>(R.id.fw_app_dis_notice).apply {
-            isChecked = appConfig.disNotice
+        val fw_app_dis_notice = view.findViewById<TextView>(R.id.fw_app_dis_notice).apply {
+            renderToggleChip(this, appConfig.disNotice)
             setOnClickListener {
-                val isChecked = (it as CheckBox).isChecked
-
-                if (isChecked) {
-                    if (!NotificationListener().getPermission(context)) {
-                        NotificationListener().setPermission(context)
-                        com.omarea.common.ui.AppToast.show(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
-                        it.isChecked = false
-                        return@setOnClickListener
-                    }
+                hapticFeedback(it)
+                val nextChecked = !appConfig.disNotice
+                if (nextChecked && !NotificationListener().getPermission(context)) {
+                    NotificationListener().setPermission(context)
+                    com.omarea.common.ui.AppToast.show(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
+                    return@setOnClickListener
                 }
-                appConfig.disNotice = isChecked
-                store.setAppConfig(appConfig)
-
+                appConfig.disNotice = nextChecked
+                renderToggleChip(this, nextChecked)
+                saveAppConfig(context, appConfig)
                 notifyAppConfigChanged(packageName)
             }
         }
 
         // GPS开关
-        val fw_app_gps = view.findViewById<CheckBox>(R.id.fw_app_gps).apply {
-            isChecked = appConfig.gpsOn
+        val fw_app_gps = view.findViewById<TextView>(R.id.fw_app_gps).apply {
+            renderToggleChip(this, appConfig.gpsOn)
             setOnClickListener {
-                val isChecked = (it as CheckBox).isChecked
-                appConfig.gpsOn = isChecked
-                store.setAppConfig(appConfig)
-                if (isChecked) {
+                hapticFeedback(it)
+                val nextChecked = !appConfig.gpsOn
+                appConfig.gpsOn = nextChecked
+                renderToggleChip(this, nextChecked)
+                saveAppConfig(context, appConfig)
+                if (nextChecked) {
                     LocationHelper().enableGPS()
                 } else {
                     LocationHelper().disableGPS()
@@ -325,12 +346,15 @@ class FloatPowercfgSelector(context: Context) {
         setDialogState(view)
 
         // 设置监视器开关按钮
-        setMonitor(view)
+        setMonitor(view, isNight)
 
         if (!serviceRunning || packageName.equals(context.packageName)) {
             fw_app_light.isEnabled = false
             fw_app_dis_notice.isEnabled = false
             fw_app_gps.isEnabled = false
+            fw_app_light.alpha = 0.45f
+            fw_app_dis_notice.alpha = 0.45f
+            fw_app_gps.alpha = 0.45f
         }
 
 
@@ -373,57 +397,76 @@ class FloatPowercfgSelector(context: Context) {
     }
 
     // 设置监视器开关按钮
-    private fun setMonitor (view: View) {
+    private fun setMonitor(view: View, isNight: Boolean) {
+        val inactiveTint = if (isNight) 0xFFB0B7C3.toInt() else 0xFF555555.toInt()
+        val applyBtnState: (ImageButton, Boolean) -> Unit = { btn, active ->
+            btn.setBackgroundResource(if (active) R.drawable.bg_icon_badge_accent else R.drawable.bg_mode_chip_inactive)
+            btn.imageTintList = android.content.res.ColorStateList.valueOf(if (active) Color.WHITE else inactiveTint)
+        }
+
         // 性能监视悬浮窗开关
-        view.findViewById<View>(R.id.fw_float_monitor).run {
-            alpha = if (FloatMonitor.show == true) 1f else 0.55f
+        view.findViewById<ImageButton>(R.id.fw_float_monitor).run {
+            applyBtnState(this, FloatMonitor.show == true)
             setOnClickListener {
-                if (FloatMonitor.show == true) {
-                    FloatMonitor(context).hidePopupWindow()
-                    it.alpha = 0.55f
+                val nextActive = FloatMonitor.show != true
+                if (nextActive) {
+                    FloatMonitor(mContext).showPopupWindow()
                 } else {
-                    FloatMonitor(context).showPopupWindow()
-                    it.alpha = 1f
+                    FloatMonitor(mContext).hidePopupWindow()
                 }
+                applyBtnState(this, FloatMonitor.show == true)
             }
         }
 
         // mini监视悬浮窗开关
-        view.findViewById<View>(R.id.fw_float_monitor_mini).run {
-            alpha = if (FloatMonitorMini.show == true) 1f else 0.55f
+        view.findViewById<ImageButton>(R.id.fw_float_monitor_mini).run {
+            applyBtnState(this, FloatMonitorMini.show == true)
             setOnClickListener {
-                if (FloatMonitorMini.show == true) {
-                    FloatMonitorMini(context).hidePopupWindow()
-                    it.alpha = 0.55f
+                val nextActive = FloatMonitorMini.show != true
+                if (nextActive) {
+                    FloatMonitorMini(mContext).showPopupWindow()
                 } else {
-                    FloatMonitorMini(context).showPopupWindow()
-                    it.alpha = 1f
+                    FloatMonitorMini(mContext).hidePopupWindow()
                 }
+                applyBtnState(this, FloatMonitorMini.show == true)
             }
         }
 
         // 进程管理器
-        view.findViewById<View>(R.id.fw_float_task).run {
-            alpha = if (FloatTaskManager.show) 1f else 0.55f
+        view.findViewById<ImageButton>(R.id.fw_float_task).run {
+            applyBtnState(this, FloatTaskManager.show)
             setOnClickListener {
                 if (FloatTaskManager.show) {
-                    FloatTaskManager(context).hidePopupWindow()
-                    it.alpha = 0.55f
+                    FloatTaskManager(mContext).hidePopupWindow()
                 } else {
-                    val floatTaskManager = FloatTaskManager(context)
+                    val floatTaskManager = FloatTaskManager(mContext)
                     if (floatTaskManager.supported) {
                         floatTaskManager.showPopupWindow()
-                        it.alpha = 1f
                     } else {
-                        Scene.toast(context.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT)
+                        Scene.toast(mContext.getString(R.string.monitor_process_unsupported), Toast.LENGTH_SHORT)
                     }
                 }
+                applyBtnState(this, FloatTaskManager.show)
+            }
+        }
+
+        // FPS 监视悬浮窗开关
+        view.findViewById<ImageButton>(R.id.fw_float_fps).run {
+            applyBtnState(this, FloatFpsWatch.show == true)
+            setOnClickListener {
+                if (FloatFpsWatch.show == true) {
+                    FloatFpsWatch(mContext).hidePopupWindow()
+                } else {
+                    FloatFpsWatch(mContext).showPopupWindow()
+                }
+                applyBtnState(this, FloatFpsWatch.show == true)
             }
         }
     }
 
     private fun setupRefreshRateSlider(view: View, context: Context) {
         val slider = view.findViewById<com.omarea.ui.TickSlider?>(R.id.fw_rr_slider) ?: return
+        val rrValueText = view.findViewById<TextView?>(R.id.fw_rr_value)
         val rates = ArrayList<Int>()
         var currentHz = 60
         try {
@@ -459,12 +502,14 @@ class FloatPowercfgSelector(context: Context) {
                 bestIdx = i
             }
         }
+        rrValueText?.text = "${rates[bestIdx]} Hz"
         slider.setOptions(labels)
         slider.setSelectedIndex(bestIdx, animate = false)
         slider.setOnSelectListener(object : com.omarea.ui.TickSlider.OnSelectListener {
             override fun onSelect(index: Int) {
                 if (index !in rates.indices) return
                 val targetHz = rates[index]
+                rrValueText?.text = "$targetHz Hz"
                 GlobalScope.launch(Dispatchers.IO) {
                     com.omarea.common.shell.KeepShellPublic.doCmdSync(
                         "settings put system min_refresh_rate $targetHz\nsettings put system peak_refresh_rate $targetHz"
