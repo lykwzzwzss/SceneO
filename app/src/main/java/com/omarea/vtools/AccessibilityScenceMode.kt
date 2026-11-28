@@ -181,6 +181,7 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         } else if (eventType == EventType.SCREEN_OFF) {
             autoClickInstall.reset()
             autoSkipAd?.reset()
+            appSwitchHandler?.setNotificationShadeVisible(false)
         } else if (eventType == EventType.STATE_RESUME) {
             modernModeEvent(null)
         } else if (eventType == EventType.SERVICE_UPDATE) {
@@ -307,6 +308,10 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             return
         }
 
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            appSwitchHandler?.setNotificationShadeVisible(isNotificationShadeVisible())
+        }
+
         val t = event.eventTime
         if (lastOriginEventTime != t && t > lastOriginEventTime) {
             lastOriginEventTime = t
@@ -328,6 +333,22 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             AccessibilityWindowInfo.TYPE_INPUT_METHOD,
             AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER
     )
+
+    private fun isNotificationShadeVisible(): Boolean {
+        val windowsList = windows ?: return false
+        if (windowsList.isEmpty()) return false
+        val minShadeHeight = (displayHeight / 3).coerceAtLeast(300)
+        val rect = Rect()
+        for (w in windowsList) {
+            if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM && (w.isActive || w.isFocused)) {
+                w.getBoundsInScreen(rect)
+                if (rect.height() >= minShadeHeight) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     public fun getEffectiveWindows(includeSystemApp: Boolean = false): List<AccessibilityWindowInfo> {
         val windowsList = windows

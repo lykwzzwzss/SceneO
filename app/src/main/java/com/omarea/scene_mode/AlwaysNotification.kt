@@ -57,6 +57,8 @@ internal class AlwaysNotification(
     private val notifyLock = Any()
     private val appNameCache = java.util.concurrent.ConcurrentHashMap<String, CharSequence>()
     private var lastSignature: String? = null
+    private var cachedClickPackage: String? = null
+    private var cachedClickIntent: PendingIntent? = null
     private var globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
     private val batteryManager: BatteryManager? = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
 
@@ -132,10 +134,10 @@ internal class AlwaysNotification(
             val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
             if (currentMa != Long.MIN_VALUE && currentMa != Long.MAX_VALUE) {
                 val powerW = (currentMa * voltageV) / 1000.0
-                powerText = if (kotlin.math.abs(powerW) < 0.005) {
-                    "0.00W"
+                powerText = if (kotlin.math.abs(powerW) < 0.05) {
+                    "0.0W"
                 } else {
-                    java.lang.String.format(java.util.Locale.US, "%+.2fW", powerW)
+                    java.lang.String.format(java.util.Locale.US, "%+.1fW", powerW)
                 }
             }
             batteryTemp = "${GlobalStatus.temperatureCurrent}°C"
@@ -177,11 +179,18 @@ internal class AlwaysNotification(
                 setImageViewResource(R.id.notify_battery_icon, batteryIcon)
             }
 
-            val clickIntent = PendingIntent.getBroadcast(
-                    context,
-                    0,
-                    Intent(context, ReceiverSceneMode::class.java).putExtra("packageName", packageName),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val clickIntent = if (cachedClickIntent != null && cachedClickPackage == packageName) {
+                cachedClickIntent!!
+            } else {
+                PendingIntent.getBroadcast(
+                        context,
+                        0,
+                        Intent(context, ReceiverSceneMode::class.java).putExtra("packageName", packageName),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE).also {
+                    cachedClickPackage = packageName
+                    cachedClickIntent = it
+                }
+            }
 
             val icon = getModIcon(mode)
             val manager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager

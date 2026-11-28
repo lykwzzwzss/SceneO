@@ -54,7 +54,10 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     private var handler = Handler(Looper.getMainLooper())
     private var notifyHelper = AlwaysNotification(context, true)
     private val sceneMode = SceneMode.getNewInstance(context, SceneConfigStore(context))!!
-    private var timer: Timer? = null
+    private var freezeTimer: Timer? = null
+    private var notifyTimer: Timer? = null
+    @Volatile
+    private var notificationShadeVisible = false
     private var sceneAppChanged: BroadcastReceiver? = null
     private var screenState = ScreenState(context)
 
@@ -76,36 +79,63 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         startTimer()
     }
 
-    private fun startTimer() {
-        if (timer == null && screenOn && screenState.isScreenOn()) {
-            if (screenOn) {
-                timer = Timer(true).apply {
-                    val interval = 1
-                    scheduleAtFixedRate(object : TimerTask() {
-                        private var ticks = 0
-                        override fun run() {
-                            updateModeNoitfy(true) // 耗电统计 定时更新通知显示
+    internal fun setNotificationShadeVisible(visible: Boolean) {
+        if (notificationShadeVisible == visible) return
+        notificationShadeVisible = visible
+        if (visible && screenOn && screenState.isScreenOn()) {
+            startNotifyTimer()
+        } else {
+            stopNotifyTimer()
+        }
+    }
 
-                            ticks += interval
-                            ticks %= 60
-                            if (ticks == 0) {
-                                sceneMode.clearFreezeAppTimeLimit()
-                            }
-                        }
-                    }, 0, interval * 1000L)
-                }
+    private fun startNotifyTimer() {
+        if (notifyTimer == null && screenOn && notificationShadeVisible && screenState.isScreenOn()) {
+            notifyTimer = Timer(true).apply {
+                scheduleAtFixedRate(object : TimerTask() {
+                    override fun run() {
+                        updateModeNoitfy(true)
+                    }
+                }, 0, 1000L)
             }
         }
     }
 
-    private fun stopTimer() {
+    private fun stopNotifyTimer() {
         try {
-            if (timer != null) {
-                timer!!.cancel()
-                timer!!.purge()
-                timer = null
+            notifyTimer?.let {
+                it.cancel()
+                it.purge()
+                notifyTimer = null
             }
-        } catch (ex: Exception) {
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startTimer() {
+        if (freezeTimer == null && screenOn && screenState.isScreenOn()) {
+            freezeTimer = Timer(true).apply {
+                scheduleAtFixedRate(object : TimerTask() {
+                    override fun run() {
+                        sceneMode.clearFreezeAppTimeLimit()
+                    }
+                }, 60_000L, 60_000L)
+            }
+        }
+        if (notificationShadeVisible) {
+            startNotifyTimer()
+        }
+    }
+
+    private fun stopTimer() {
+        stopNotifyTimer()
+        try {
+            freezeTimer?.let {
+                it.cancel()
+                it.purge()
+                freezeTimer = null
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -126,6 +156,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
         handler.postDelayed({
             if (!screenOn) {
+                notificationShadeVisible = false
                 stopTimer()
                 notifyHelper.hideNotify()
 
@@ -285,6 +316,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         // 因此这里必须显式注销，否则旧实例会连同它持有的 AccessibilityScenceMode、
         // SceneConfigStore 一起永久驻留。
         sceneMode.releaseInstance()
+        notificationShadeVisible = false
         stopTimer()
         notifyHelper.hideNotify()
         if (sceneAppChanged != null) {
