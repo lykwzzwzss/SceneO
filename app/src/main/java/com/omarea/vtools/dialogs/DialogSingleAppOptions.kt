@@ -227,11 +227,7 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
             }
         }
         view.findViewById<View>(R.id.app_restore_data).run {
-            visibility = if (dataExists) View.VISIBLE else View.GONE
-            setOnClickListener {
-                dialog.dismiss()
-                restoreAll(apk = false)
-            }
+            visibility = View.GONE
         }
         view.findViewById<View>(R.id.app_copy_name).setOnClickListener {
             dialog.dismiss()
@@ -268,10 +264,14 @@ class DialogSingleAppOptions(context: Activity, var app: AppInfo, handler: Handl
     }
 
     private fun showInMarket() {
-        val str = "market://details?id=" + app.packageName
-        val localIntent = Intent("android.intent.action.VIEW")
-        localIntent.data = Uri.parse(str)
-        context.startActivity(localIntent)
+        try {
+            val str = "market://details?id=" + app.packageName
+            val localIntent = Intent("android.intent.action.VIEW")
+            localIntent.data = Uri.parse(str)
+            context.startActivity(localIntent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            com.omarea.common.ui.AppToast.show(context, "未找到可用的应用商店", Toast.LENGTH_SHORT)
+        }
     }
 
     private fun moveToSystemExec() {

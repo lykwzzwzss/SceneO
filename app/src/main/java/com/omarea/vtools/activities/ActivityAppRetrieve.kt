@@ -111,7 +111,7 @@ class ActivityAppRetrieve : ActivityBase() {
 
     private fun onConfirm() {
         // 获取选中项
-        val items = adapterAppList?.get()!!.getSelectedItems()
+        val items = adapterAppList?.get()?.getSelectedItems() ?: return
         if (items.size > 0) {
             val cmds = StringBuilder()
             for (app in items) {
@@ -136,6 +136,7 @@ class ActivityAppRetrieve : ActivityBase() {
 
                 handler.post {
                     progressBarDialog.hideDialog()
+                    if (isFinishing || isDestroyed) return@post
                     if (fail.size > 0) {
                         val msg = StringBuilder()
                         for (app in fail) {

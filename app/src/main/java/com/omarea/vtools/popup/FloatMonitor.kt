@@ -33,7 +33,8 @@ import com.omarea.ui.FloatMonitorChartView
 import com.omarea.vtools.R
 import java.util.*
 
-class FloatMonitor(private val mContext: Context) {
+class FloatMonitor(rawContext: Context) {
+    private val mContext: Context = rawContext.applicationContext
     private var cpuLoadUtils = CpuLoadUtils()
     private var CpuFrequencyUtil = CpuFrequencyUtils()
 
@@ -56,7 +57,6 @@ class FloatMonitor(private val mContext: Context) {
             return false
         }
 
-        show = true
         // 获取WindowManager
         mWindowManager = mContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
@@ -93,6 +93,7 @@ class FloatMonitor(private val mContext: Context) {
         try {
             mWindowManager!!.addView(view, params)
             mView = view
+            show = true
 
             // 添加触摸事件
             view.setOnTouchListener(object : View.OnTouchListener {
@@ -160,6 +161,8 @@ class FloatMonitor(private val mContext: Context) {
 
             return true
         } catch (ex: Exception) {
+            show = false
+            mView = null
             Scene.toast("FloatMonitor Error\n" + ex.message)
             return false
         }
@@ -266,8 +269,9 @@ class FloatMonitor(private val mContext: Context) {
 
         // 电池电流
         val batteryCurrentNow = batteryManager?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        val batteryCurrentNowMa = if (batteryCurrentNow != null) {
-            (batteryCurrentNow / globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT))
+        val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+        val batteryCurrentNowMa = if (batteryCurrentNow != null && unit != 0) {
+            (batteryCurrentNow / unit)
         } else {
             null
         }
@@ -279,7 +283,8 @@ class FloatMonitor(private val mContext: Context) {
         if (showOtherInfo) {
             totalMem = (info.totalMem / 1024 / 1024f).toInt()
             availMem = (info.availMem / 1024 / 1024f).toInt()
-            val ramInfoText = "#RAM  " + ((totalMem - availMem) * 100 / totalMem).toString() + "%"
+            val ramPct = if (totalMem > 0) ((totalMem - availMem) * 100 / totalMem) else 0
+            val ramInfoText = "#RAM  " + ramPct + "%"
 
             otherInfoBuilder.run {
                 append(whiteBoldSpan(ramInfoText))

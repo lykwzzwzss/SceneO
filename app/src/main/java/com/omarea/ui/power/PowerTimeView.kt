@@ -56,22 +56,22 @@ class PowerTimeView @JvmOverloads constructor(
     private val dashPathEffect = DashPathEffect(floatArrayOf(4f, 8f), 0f)
     private val perfectRange = intArrayOf(10, 25, 50, 75, 100, 150, 250, 300, 450, 600, 900, 1200, 1800, 2400)
     private fun getPerfectXMax(value: Double): Int {
-        var lastPerfectValue = perfectRange.last()
-        if (value > lastPerfectValue) {
-            while (true) {
-                lastPerfectValue += 600
-                if (lastPerfectValue >= value) {
-                    return lastPerfectValue
-                }
-            }
+        if (!value.isFinite() || value <= 0.0) {
+            return perfectRange.first()
+        }
+        val clamped = value.coerceAtMost(60.0 * 24.0 * 365.0)
+        val lastPerfectValue = perfectRange.last()
+        if (clamped > lastPerfectValue) {
+            val steps = kotlin.math.ceil((clamped - lastPerfectValue) / 600.0).toInt().coerceAtLeast(1)
+            return lastPerfectValue + steps * 600
         } else {
             for (it in perfectRange) {
-                if (value <= it) {
+                if (clamped <= it) {
                     return it
                 }
             }
         }
-        return value.toInt()
+        return clamped.toInt().coerceAtLeast(1)
     }
 
     public fun setLadder(ladder: Boolean) {

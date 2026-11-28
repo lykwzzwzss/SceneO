@@ -234,7 +234,9 @@ class ActivityAppDetails : ActivityBase() {
             }
         }
 
-        sceneConfigInfo = SceneConfigStore(this).getAppConfig(app)
+        val initStore = SceneConfigStore(this)
+        sceneConfigInfo = initStore.getAppConfig(app)
+        initStore.close()
 
         app_details_hidenotice.setOnClickListener {
             if (!NotificationListener().getPermission(this)) {
@@ -369,7 +371,8 @@ class ActivityAppDetails : ActivityBase() {
     }
 
     private fun saveConfig() {
-        val originConfig = SceneConfigStore(this).getAppConfig(sceneConfigInfo.packageName)
+        val store = SceneConfigStore(this)
+        val originConfig = store.getAppConfig(sceneConfigInfo.packageName)
 
         if (
                 sceneConfigInfo.screenOrientation != originConfig.screenOrientation ||
@@ -387,7 +390,9 @@ class ActivityAppDetails : ActivityBase() {
         } else {
             setResult(_result, this.intent)
         }
-        if (!SceneConfigStore(this).setAppConfig(sceneConfigInfo)) {
+        val saved = store.setAppConfig(sceneConfigInfo)
+        store.close()
+        if (!saved) {
             com.omarea.common.ui.AppToast.show(applicationContext, getString(R.string.config_save_fail), Toast.LENGTH_LONG)
         } else {
             if (sceneConfigInfo.fgCGroupMem != originConfig.fgCGroupMem ||

@@ -502,10 +502,9 @@ class ActivityFreezeApps : ActivityBase() {
             isChecked = useSuspendMode
             setOnClickListener {
                 val checked = (it as CompoundButton).isChecked
-                switchSuspendMode()
-
                 useSuspendMode = checked
                 config.edit().putBoolean(SpfConfig.GLOBAL_SPF_FREEZE_SUSPEND, useSuspendMode).apply()
+                switchSuspendMode()
             }
         }
 
@@ -663,7 +662,7 @@ class ActivityFreezeApps : ActivityBase() {
         GlobalScope.launch(Dispatchers.IO) {
             val appListHelper = AppListHelper(context)
             val frozenApp = appListHelper.getUserAppList().filter {
-                (!it.enabled || it.suspended) && !(freezeApps.contains(it.packageName) || appListHelper.isSystemApp(applicationInfo))
+                (!it.enabled || it.suspended) && !freezeApps.contains(it.packageName)
             }
             val pm = packageManager
             val appList = frozenApp.filter {

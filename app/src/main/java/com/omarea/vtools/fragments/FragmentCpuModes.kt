@@ -736,16 +736,22 @@ class FragmentCpuModes : Fragment() {
         }
     }
 
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
     private fun readFileLines(file: File): String? {
         if (file.canRead()) {
             return file.readText(Charset.defaultCharset()).trimStart().replace("\r", "")
         } else {
-            val innerPath = FileWrite.getPrivateFilePath(context!!, "powercfg.tmp")
-            KeepShellPublic.doCmdSync("cp \"${file.absolutePath}\" \"$innerPath\"\nchmod 777 \"$innerPath\"")
+            val ctx = context ?: return null
+            val innerPath = FileWrite.getPrivateFilePath(ctx, "powercfg.tmp")
+            val qSrc = shellQuote(file.absolutePath)
+            val qDst = shellQuote(innerPath)
+            val uid = android.os.Process.myUid()
+            KeepShellPublic.doCmdSync("cp $qSrc $qDst\nchown $uid:$uid $qDst\nchmod 600 $qDst")
             val tmpFile = File(innerPath)
             if (tmpFile.exists() && tmpFile.canRead()) {
                 val lines = tmpFile.readText(Charset.defaultCharset()).trimStart().replace("\r", "")
-                KeepShellPublic.doCmdSync("rm \"$innerPath\"")
+                KeepShellPublic.doCmdSync("rm -f $qDst")
                 return lines
             }
         }

@@ -143,20 +143,24 @@ class AdapterProcessMini(private val context: Context,
         if (("" + imageView.tag).equals(item.name)) {
             return
         } else {
+            val targetName = item.name
+            imageView.tag = targetName
             if (isAndroidProcess(item)) {
                 GlobalScope.launch(Dispatchers.IO) {
                     var icon: Drawable? = null
                     try {
-                        val name = if (item.name.contains(":")) item.name.substring(0, item.name.indexOf(":")) else item.name
+                        val name = if (targetName.contains(":")) targetName.substring(0, targetName.indexOf(":")) else targetName
                         icon = appInfoLoader.loadIcon(name).await()
                     } catch (ex: Exception) {
                     }
                     imageView.post {
-                        applyIconDisplay(imageView, icon ?: androidIcon, icon == null, item.name)
+                        if (imageView.tag == targetName) {
+                            applyIconDisplay(imageView, icon ?: androidIcon, icon == null, targetName)
+                        }
                     }
                 }
             } else {
-                applyIconDisplay(imageView, linuxIcon, true, item.name)
+                applyIconDisplay(imageView, linuxIcon, true, targetName)
             }
         }
     }

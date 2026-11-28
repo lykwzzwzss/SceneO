@@ -32,6 +32,7 @@ import com.omarea.ui.OverviewSpacing
 import com.omarea.vtools.R
 import com.omarea.vtools.activities.*
 import com.omarea.vtools.dialogs.DialogElectricityUnit
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.ArrayList
 import kotlin.collections.HashMap
 
@@ -89,9 +91,9 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     private var cpuLoadUtils = CpuLoadUtils()
     private val memoryUtils = MemoryUtils()
 
-    private suspend fun forceKSWAPD(mode: Int): String {
+    private suspend fun forceKSWAPD(appCtx: Context, mode: Int): String {
         return withContext(Dispatchers.Default) {
-            ShellTranslation(context!!).resolveRow(SwapUtils(context!!).forceKswapd(mode))
+            ShellTranslation(appCtx).resolveRow(SwapUtils(appCtx).forceKswapd(mode))
         }
     }
 
@@ -142,26 +144,33 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         spf = context!!.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
 
         home_memory_clear.setOnClickListener {
+            val hostCtx = context ?: return@setOnClickListener
+            val appCtx = hostCtx.applicationContext
+            val clearedMsg = getString(R.string.home_cache_cleared)
             home_raminfo_text.text = getString(R.string.please_wait)
-            GlobalScope.launch(Dispatchers.Main) {
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
                 dropCaches()
-                Scene.toast(getString(R.string.home_cache_cleared), Toast.LENGTH_SHORT)
+                Scene.toast(clearedMsg, Toast.LENGTH_SHORT)
             }
         }
 
         home_memory_compact.setOnClickListener {
+            val hostCtx = context ?: return@setOnClickListener
+            val appCtx = hostCtx.applicationContext
             home_zramsize_text.text = getText(R.string.please_wait)
-            com.omarea.common.ui.AppToast.show(context!!, R.string.home_shell_begin, Toast.LENGTH_SHORT)
-            GlobalScope.launch(Dispatchers.Main) {
-                val result = forceKSWAPD(1)
+            com.omarea.common.ui.AppToast.show(hostCtx, R.string.home_shell_begin, Toast.LENGTH_SHORT)
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                val result = forceKSWAPD(appCtx, 1)
                 Scene.toast(result, Toast.LENGTH_SHORT)
             }
         }
 
         home_memory_compact.setOnLongClickListener {
+            val hostCtx = context ?: return@setOnLongClickListener true
+            val appCtx = hostCtx.applicationContext
             home_zramsize_text.text = getText(R.string.please_wait)
-            GlobalScope.launch(Dispatchers.Main) {
-                val result = forceKSWAPD(2)
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                val result = forceKSWAPD(appCtx, 2)
                 Scene.toast(result, Toast.LENGTH_SHORT)
             }
             true
@@ -305,8 +314,8 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     private val platformUtils = PlatformUtils()
     private val processUtils = ProcessUtilsSimple(Scene.context)
 
-    private var minFreqList = HashMap<Int, String>()
-    private var maxFreqList = HashMap<Int, String>()
+    private var minFreqList = ConcurrentHashMap<Int, String>()
+    private var maxFreqList = ConcurrentHashMap<Int, String>()
     private fun formatNumber(value: Double): String {
         var bd = BigDecimal(value)
         bd = bd.setScale(1, RoundingMode.HALF_UP)

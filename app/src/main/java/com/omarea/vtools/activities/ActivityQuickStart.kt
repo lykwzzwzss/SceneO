@@ -36,7 +36,8 @@ class ActivityQuickStart : Activity() {
         getWindow().setStatusBarColor(Color.TRANSPARENT)
 
         val pkg = intent.getStringExtra("packageName")
-        if (pkg.isNullOrEmpty()) {
+        val pkgPattern = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*$")
+        if (pkg.isNullOrEmpty() || !pkgPattern.matches(pkg)) {
             start_state_text.text = "无效的快捷方式！"
         } else {
             appPackageName = pkg

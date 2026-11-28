@@ -41,7 +41,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.util.*
 
-public class FloatFpsWatch(private val mContext: Context) {
+public class FloatFpsWatch(rawContext: Context) {
+    private val mContext: Context = if (rawContext is AccessibilityService) rawContext else rawContext.applicationContext
     private var startMonitorTime = 0L
     private val fpsWatchStore = FpsWatchStore(mContext)
     private var sessionId = 0L
@@ -78,7 +79,6 @@ public class FloatFpsWatch(private val mContext: Context) {
             }
         }
 
-        show = true
         mWindowManager = mContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         mView = setUpView(mContext)
@@ -109,7 +109,17 @@ public class FloatFpsWatch(private val mContext: Context) {
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
         mLayoutParams = params
-        mWindowManager!!.addView(mView, params)
+        try {
+            mWindowManager!!.addView(mView, params)
+            show = true
+            activeInstance = this
+        } catch (ex: Exception) {
+            show = false
+            mView = null
+            mLayoutParams = null
+            com.omarea.Scene.toast(mContext.getString(R.string.permission_float), Toast.LENGTH_LONG)
+            return false
+        }
         mView?.post {
             val view = mView ?: return@post
             val lp = mLayoutParams ?: return@post
@@ -416,13 +426,29 @@ public class FloatFpsWatch(private val mContext: Context) {
     fun hidePopupWindow() {
         stopTimer()
         if (show!! && null != mView) {
-            mWindowManager!!.removeView(mView)
+            try {
+                mWindowManager?.removeView(mView)
+            } catch (_: Exception) {
+            }
             mView = null
             mLayoutParams = null
             show = false
         }
-        finishRecordingSession()
-        EventBus.unsubscribe(appWatch)
+        val target = activeInstance ?: this
+        activeInstance = null
+        target.finishRecordingSession()
+        EventBus.unsubscribe(target.appWatch)
+        try {
+            target.fpsWatchStore.close()
+        } catch (_: Exception) {
+        }
+        if (target !== this) {
+            EventBus.unsubscribe(appWatch)
+            try {
+                fpsWatchStore.close()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun finishRecordingSession(): Boolean {
@@ -559,5 +585,7 @@ public class FloatFpsWatch(private val mContext: Context) {
         @SuppressLint("StaticFieldLeak")
         private var mView: View? = null
         private var timer: Timer? = null
+        @SuppressLint("StaticFieldLeak")
+        private var activeInstance: FloatFpsWatch? = null
     }
 }

@@ -49,7 +49,9 @@ class ActivityCharge : ActivityBase() {
             startActivity(intent)
         }
         GlobalScope.launch(Dispatchers.Main) {
-            val supported = BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()
+            val supported = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()
+            }
             if (isDestroyed || isFinishing) return@launch
             if (supported) {
                 charge_controller.visibility = View.VISIBLE
@@ -77,6 +79,11 @@ class ActivityCharge : ActivityBase() {
         timer?.cancel()
         timer = null
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        storage.close()
+        super.onDestroy()
     }
 
     private val sumInfo: String

@@ -43,6 +43,11 @@ class FpsDataView : View {
         storage = FpsWatchStore(this.context)
     }
 
+    override fun onDetachedFromWindow() {
+        storage.close()
+        super.onDetachedFromWindow()
+    }
+
     private fun invalidateTextPaintAndMeasurements() {}
 
 
@@ -175,8 +180,8 @@ class FpsDataView : View {
     }
 
     private fun drawLeft(canvas: Canvas) {
-        val samples = storage.sessionFpsData(this.sessionId)
-        if (samples.size < 1) {
+        val samples = if (cachedFps.isNotEmpty()) cachedFps else storage.sessionFpsData(this.sessionId)
+        if (samples.isEmpty()) {
             return
         }
 
@@ -269,10 +274,14 @@ class FpsDataView : View {
             }
         }
 
-        val cpuLoads = storage.sessionCpuLoadData(this.sessionId)
-        val gpuLoads = storage.sessionGpuLoadData(this.sessionId)
-        val storedIdleFlags = storage.sessionIdleFlags(this.sessionId)
-        val idleMask = FpsIdleClassifier.classify(samples, cpuLoads, gpuLoads, storedIdleFlags)
+        val idleMask = if (cachedIdleMask.size == samples.size) {
+            cachedIdleMask
+        } else {
+            val cpuLoads = if (cachedCpuLoad.size == samples.size) cachedCpuLoad else storage.sessionCpuLoadData(this.sessionId)
+            val gpuLoads = if (cachedGpuLoad.size == samples.size) cachedGpuLoad else storage.sessionGpuLoadData(this.sessionId)
+            val storedIdleFlags = storage.sessionIdleFlags(this.sessionId)
+            FpsIdleClassifier.classify(samples, cpuLoads, gpuLoads, storedIdleFlags)
+        }
 
         // 静止时段背景浅灰底带
         paint.reset()

@@ -29,20 +29,17 @@ public class AdapterFileSelector extends BaseAdapter {
     private boolean leaveRootDir = true; // 是否允许离开设定的rootDir到更父级的目录去
     private boolean folderChooserMode = false; // 是否是目录选择模式（目录选择模式下不显示文件，长按目录选中）
 
-    private AdapterFileSelector(File rootDir, Runnable fileSelected, ProgressBarDialog progressBarDialog, String extension) {
+    private AdapterFileSelector(File rootDir, Runnable fileSelected, ProgressBarDialog progressBarDialog, String extension, boolean folderChooserMode) {
+        this.folderChooserMode = folderChooserMode;
         init(rootDir, fileSelected, progressBarDialog, extension);
     }
 
     public static AdapterFileSelector FolderChooser(File rootDir, Runnable fileSelected, ProgressBarDialog progressBarDialog) {
-        AdapterFileSelector adapterFileSelector = new AdapterFileSelector(rootDir, fileSelected, progressBarDialog, null);
-        adapterFileSelector.folderChooserMode = true;
-        return adapterFileSelector;
+        return new AdapterFileSelector(rootDir, fileSelected, progressBarDialog, null, true);
     }
 
     public static AdapterFileSelector FileChooser(File rootDir, Runnable fileSelected, ProgressBarDialog progressBarDialog, String extension) {
-        AdapterFileSelector adapterFileSelector = new AdapterFileSelector(rootDir, fileSelected, progressBarDialog, extension);
-        adapterFileSelector.folderChooserMode = false;
-        return adapterFileSelector;
+        return new AdapterFileSelector(rootDir, fileSelected, progressBarDialog, extension, false);
     }
 
     private void init(File rootDir, Runnable fileSelected, ProgressBarDialog progressBarDialog, String extension) {
@@ -64,14 +61,16 @@ public class AdapterFileSelector extends BaseAdapter {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                final boolean newHasParent;
                 File parent = dir.getParentFile();
                 if (parent != null) {
                     String parentPath = parent.getAbsolutePath();
-                    hasParent = parent.exists() && parent.canRead() && (leaveRootDir || !(rootDir.startsWith(parentPath) && rootDir.length() > parentPath.length()));
+                    newHasParent = parent.exists() && parent.canRead() && (leaveRootDir || !(rootDir.startsWith(parentPath) && rootDir.length() > parentPath.length()));
                 } else {
-                    hasParent = false;
+                    newHasParent = false;
                 }
 
+                File[] loadedFiles = null;
                 if (dir.exists() && dir.canRead()) {
                     File[] files = dir.listFiles(new FileFilter() {
                         @Override
@@ -83,6 +82,9 @@ public class AdapterFileSelector extends BaseAdapter {
                             }
                         }
                     });
+                    if (files == null) {
+                        files = new File[0];
+                    }
 
                     // 文件排序
                     for (int i = 0; i < files.length; i++) {
@@ -98,12 +100,17 @@ public class AdapterFileSelector extends BaseAdapter {
                             }
                         }
                     }
-                    fileArray = files;
+                    loadedFiles = files;
                 }
-                currentDir = dir;
+                final File[] finalFiles = loadedFiles;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        hasParent = newHasParent;
+                        if (finalFiles != null) {
+                            fileArray = finalFiles;
+                        }
+                        currentDir = dir;
                         notifyDataSetChanged();
                         progressBarDialog.hideDialog();
                     }

@@ -9,12 +9,17 @@ import android.os.StatFs
 import android.widget.AdapterView
 import android.widget.SimpleAdapter
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import com.omarea.Scene
 import com.omarea.common.shared.FilePathResolver
 import com.omarea.common.ui.DialogHelper
+import com.omarea.common.ui.ProgressBarDialog
 import com.omarea.shell_utils.BackupRestoreUtils
 import com.omarea.utils.CommonCmds
 import com.omarea.vtools.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.*
 
@@ -191,19 +196,28 @@ class ActivityImg : ActivityBase() {
                     return
                 }
                 val tempFile = File(cacheDir, "flash_tmp.img")
-                try {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        tempFile.outputStream().use { output ->
-                            input.copyTo(output)
+                val progressDialog = ProgressBarDialog(this)
+                progressDialog.showDialog("正在读取镜像文件...")
+                lifecycleScope.launch {
+                    val copied = withContext(Dispatchers.IO) {
+                        try {
+                            contentResolver.openInputStream(uri)?.use { input ->
+                                tempFile.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            tempFile.exists() && tempFile.length() > 0
+                        } catch (_: Exception) {
+                            false
                         }
                     }
-                    if (tempFile.exists() && tempFile.length() > 0) {
+                    progressDialog.hideDialog()
+                    if (isFinishing || isDestroyed) return@launch
+                    if (copied) {
                         flash(tempFile.absolutePath, requestCode)
                     } else {
-                        com.omarea.common.ui.AppToast.show(this, "所选的文件没找到！", Toast.LENGTH_SHORT)
+                        com.omarea.common.ui.AppToast.show(this@ActivityImg, "所选的文件没找到或读取失败！", Toast.LENGTH_SHORT)
                     }
-                } catch (_: Exception) {
-                    com.omarea.common.ui.AppToast.show(this, "读取所选文件失败！", Toast.LENGTH_SHORT)
                 }
             } else {
                 if (data.extras?.containsKey("file") == true) {

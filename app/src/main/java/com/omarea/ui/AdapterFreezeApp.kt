@@ -153,7 +153,7 @@ class AdapterFreezeApp(private val context: Context, private var apps: ArrayList
                 GlobalScope.launch(Dispatchers.Main) {
                     val icon = appIconLoader.loadIcon(item.packageName).await()
                     val imgView = imgView!!
-                    if (icon != null && viewHolder.packageName == packageName) {
+                    if (icon != null && imgView.tag == packageName) {
                         AppIconHelper.setIconDrawable(imgView, icon)
                     }
                 }

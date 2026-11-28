@@ -17,7 +17,8 @@ import com.omarea.library.shell.ProcessUtilsSimple
 import com.omarea.vtools.R
 import java.util.*
 
-class FloatMonitorThreads(private val mContext: Context) {
+class FloatMonitorThreads(rawContext: Context) {
+    private val mContext: Context = if (rawContext is AccessibilityService) rawContext else rawContext.applicationContext
     companion object {
         private var timer: Timer? = null
         var mView: View? = null
@@ -116,17 +117,29 @@ class FloatMonitorThreads(private val mContext: Context) {
     fun hidePopupWindow() {
         this.stopUpdate()
         mView?.run {
-            // 获取WindowManager
-            val mWindowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            mWindowManager.removeViewImmediate(mView)
+            try {
+                // 获取WindowManager
+                val mWindowManager = mContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                mWindowManager.removeViewImmediate(mView)
+            } catch (_: Exception) {
+            }
             mView = null
         }
     }
     public fun showPopupWindow() {
         if (!show) {
-            wm.addView(view, params)
-            mView = view
-            startTimer()
+            if (mContext !is AccessibilityService && !com.omarea.library.permissions.GeneralPermissions(mContext).ensureOverlayPermission()) {
+                Scene.toast(mContext.getString(R.string.permission_float), android.widget.Toast.LENGTH_LONG)
+                return
+            }
+            try {
+                wm.addView(view, params)
+                mView = view
+                startTimer()
+            } catch (_: Exception) {
+                mView = null
+                Scene.toast(mContext.getString(R.string.permission_float), android.widget.Toast.LENGTH_LONG)
+            }
         }
     }
 }

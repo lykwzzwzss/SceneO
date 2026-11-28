@@ -43,19 +43,18 @@ class FloatPowercfgSelector(context: Context) {
             return
         }
 
-        isShown = true
+        if (!com.omarea.library.permissions.GeneralPermissions(this.mContext).ensureOverlayPermission()) {
+            Scene.toast(mContext.getString(R.string.permission_float), Toast.LENGTH_LONG)
+            return
+        }
+
         // 获取WindowManager
         mWindowManager = mContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         this.mView = setUpView(mContext, packageName)
 
         val params = LayoutParams()
-
-        params.type = if (com.omarea.library.permissions.GeneralPermissions(this.mContext).ensureOverlayPermission()) {
-            LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        }
+        params.type = LayoutParams.TYPE_APPLICATION_OVERLAY
 
         // 设置flag
 
@@ -76,16 +75,26 @@ class FloatPowercfgSelector(context: Context) {
         params.gravity = Gravity.CENTER
         params.windowAnimations = R.style.windowAnim
 
-        mWindowManager!!.addView(mView, params)
+        try {
+            mWindowManager!!.addView(mView, params)
+            isShown = true
+        } catch (ex: Exception) {
+            isShown = false
+            mView = null
+            Scene.toast(mContext.getString(R.string.permission_float), Toast.LENGTH_LONG)
+        }
     }
 
     /**
      * 隐藏弹出框
      */
     fun close() {
-        if (isShown!! &&
-                null != this.mView) {
-            mWindowManager!!.removeView(mView)
+        if (isShown!! && null != this.mView) {
+            try {
+                mWindowManager?.removeView(mView)
+            } catch (_: Exception) {
+            }
+            mView = null
             isShown = false
         }
     }
@@ -105,6 +114,7 @@ class FloatPowercfgSelector(context: Context) {
     private fun setUpView(context: Context, packageName: String): View {
         val store = SceneConfigStore(context)
         val appConfig = store.getAppConfig(packageName)
+        store.close()
 
         val view = LayoutInflater.from(context).inflate(R.layout.fw_powercfg_selector, null)
         val titleView = view.findViewById<TextView>(R.id.fw_title)

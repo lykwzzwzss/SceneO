@@ -25,7 +25,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
-class FragmentAppBackup(private val myHandler: Handler) : androidx.fragment.app.Fragment() {
+class FragmentAppBackup(private val myHandler: Handler = Handler(android.os.Looper.getMainLooper())) : androidx.fragment.app.Fragment() {
     private val fab_apps: com.google.android.material.floatingactionbutton.FloatingActionButton get() = view!!.findViewById(R.id.fab_apps)
     private val app_list: com.omarea.common.ui.OverScrollListView get() = view!!.findViewById(R.id.app_list)
     private lateinit var processBarDialog: ProgressBarDialog

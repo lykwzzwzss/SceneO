@@ -485,10 +485,20 @@ class ActivityFpsChart : ActivityBase(), AdapterSessions.OnItemClickListener {
                 }
                 val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    val ok = try {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                        } == true
+                    } catch (_: Exception) {
+                        false
                     }
-                    true
+                    if (!ok) {
+                        try {
+                            contentResolver.delete(uri, null, null)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    ok
                 } else false
             } catch (_: Exception) {
                 false

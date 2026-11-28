@@ -127,11 +127,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
             }
         }
         view.findViewById<View>(R.id.app_restore_data).run {
-            visibility = if (dataExists) View.VISIBLE else View.GONE
-            setOnClickListener {
-                dialog.dismiss()
-                restoreAll(apk = false)
-            }
+            visibility = View.GONE
         }
         view.findViewById<View>(R.id.app_delete_backup).setOnClickListener {
             dialog.dismiss()
@@ -154,19 +150,27 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         return result
     }
 
+    protected fun shellQuote(value: String?): String = "'" + (value ?: "").replace("'", "'\"'\"'") + "'"
+
     protected fun execShell(sb: StringBuilder) {
         val layoutInflater = LayoutInflater.from(context)
         val dialog = layoutInflater.inflate(R.layout.dialog_loading, null)
         val textView = (dialog.findViewById(R.id.dialog_text) as TextView)
         textView.text = "正在获取权限"
         val alert = DialogHelper.customDialog(context, dialog, false)
-        AsynSuShellUnit(ProgressHandler(dialog, alert, handler)).exec(sb.toString()).waitFor()
+        AsynSuShellUnit(ProgressHandler(context, dialog, alert, handler)).exec(sb.toString()).waitFor()
     }
 
-    open class ProgressHandler(dialog: View, private var alert: DialogHelper.DialogWrap, protected var handler: Handler) : Handler(Looper.getMainLooper()) {
+    open class ProgressHandler(hostContext: Context, dialog: View, private var alert: DialogHelper.DialogWrap, protected var handler: Handler) : Handler(Looper.getMainLooper()) {
+        private val activityRef = java.lang.ref.WeakReference(hostContext as? Activity)
         private var textView: TextView = (dialog.findViewById(R.id.dialog_text) as TextView)
         private var progressBar: ProgressBar = (dialog.findViewById(R.id.dialog_app_details_progress) as ProgressBar)
         private var error = java.lang.StringBuilder()
+
+        private fun isHostAlive(): Boolean {
+            val act = activityRef.get() ?: return false
+            return !act.isFinishing && !act.isDestroyed
+        }
 
         override fun handleMessage(msg: Message) {
             super.handleMessage(msg)
@@ -183,8 +187,11 @@ open class DialogAppOptions(protected final var context: Activity, protected var
                         textView.text = "出现异常！"
                     }
                     handler.postDelayed({
-                        alert.dismiss()
-                        alert.hide()
+                        try {
+                            alert.dismiss()
+                            alert.hide()
+                        } catch (_: Exception) {
+                        }
                     }, 2000)
                 } else {
                     val obj = msg.obj.toString()
@@ -197,9 +204,11 @@ open class DialogAppOptions(protected final var context: Activity, protected var
                                 alert.hide()
                             } catch (ex: Exception) {
                             }
-                            if (error.isNotBlank()) {
-                                val context: Context = alert.context
-                                DialogHelper.alert(context, "出现了一些错误", error.toString())
+                            if (error.isNotBlank() && isHostAlive()) {
+                                val act = activityRef.get()
+                                if (act != null) {
+                                    DialogHelper.alert(act, "出现了一些错误", error.toString())
+                                }
                             }
                         }, 1200)
                         handler.handleMessage(handler.obtainMessage(2))
@@ -318,17 +327,17 @@ open class DialogAppOptions(protected final var context: Activity, protected var
             val packageName = item.packageName
             val apkPath = item.path.toString()
             if (apk && File(apkPath).exists()) {
-                sb.append("echo '[install ${item.appName}]'\n")
-                sb.append("rm -f $installApkTemp\n")
-                sb.append("cp \"$apkPath\" $installApkTemp\n")
-                sb.append("pm install -r $installApkTemp 1> /dev/null\n")
-                sb.append("rm -f $installApkTemp\n")
+                sb.append("echo ").append(shellQuote("[install ${item.appName}]")).append("\n")
+                sb.append("rm -f ").append(shellQuote(installApkTemp)).append("\n")
+                sb.append("cp ").append(shellQuote(apkPath)).append(" ").append(shellQuote(installApkTemp)).append("\n")
+                sb.append("pm install -r ").append(shellQuote(installApkTemp)).append(" 1> /dev/null\n")
+                sb.append("rm -f ").append(shellQuote(installApkTemp)).append("\n")
             } else if (apk && File("$backupPath$packageName.apk").exists()) {
-                sb.append("echo '[install ${item.appName}]'\n")
-                sb.append("rm -f $installApkTemp\n")
-                sb.append("cp \"$backupPath$packageName.apk\" $installApkTemp\n")
-                sb.append("pm install -r $installApkTemp 1> /dev/null\n")
-                sb.append("rm -f $installApkTemp\n")
+                sb.append("echo ").append(shellQuote("[install ${item.appName}]")).append("\n")
+                sb.append("rm -f ").append(shellQuote(installApkTemp)).append("\n")
+                sb.append("cp ").append(shellQuote("$backupPath$packageName.apk")).append(" ").append(shellQuote(installApkTemp)).append("\n")
+                sb.append("pm install -r ").append(shellQuote(installApkTemp)).append(" 1> /dev/null\n")
+                sb.append("rm -f ").append(shellQuote(installApkTemp)).append("\n")
             }
         }
         sb.append("sync\n")
@@ -375,12 +384,12 @@ open class DialogAppOptions(protected final var context: Activity, protected var
             val packageName = item.packageName
             if (suspend) {
                 if (!item.suspended) {
-                    sb.append("echo '[suspend ${item.appName}]'\n")
+                    sb.append("echo ").append(shellQuote("[suspend ${item.appName}]")).append("\n")
                     sb.append("pm suspend $packageName\n")
                 }
             } else if (androidP) {
                 if (item.suspended) {
-                    sb.append("echo '[unsuspend ${item.appName}]'\n")
+                    sb.append("echo ").append(shellQuote("[unsuspend ${item.appName}]")).append("\n")
                     sb.append("am kill $packageName 2>/dev/null\n")
                     sb.append("pm unsuspend $packageName\n")
                 }
@@ -388,18 +397,18 @@ open class DialogAppOptions(protected final var context: Activity, protected var
 
             if (freeze) {
                 if (item.enabled) {
-                    sb.append("echo '[disable ${item.appName}]'\n")
+                    sb.append("echo ").append(shellQuote("[disable ${item.appName}]")).append("\n")
                     sb.append("pm disable ${packageName}\n")
                 }
             } else {
                 if (!item.enabled) {
-                    sb.append("echo '[enable ${item.appName}]'\n")
+                    sb.append("echo ").append(shellQuote("[enable ${item.appName}]")).append("\n")
                     sb.append("pm enable ${packageName}\n")
                 }
             }
 
             if (hide) {
-                sb.append("echo '[hide ${item.appName}]'\n")
+                sb.append("echo ").append(shellQuote("[hide ${item.appName}]")).append("\n")
                 sb.append("pm hide ${packageName}\n")
             }
 
@@ -434,19 +443,19 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         for (item in apps) {
             val packageName = item.packageName
             // 先禁用再删除，避免老弹停止运行
-            sb.append("echo '[disable ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[disable ${item.appName}]")).append("\n")
             sb.append("pm disable $packageName\n")
 
-            sb.append("echo '[delete ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[delete ${item.appName}]")).append("\n")
             if (MagiskExtend.moduleInstalled()) {
                 MagiskExtend.deleteSystemPath(item.path.toString())
                 useMagisk = true
             } else {
                 val dir = item.dir.toString()
 
-                sb.append("rm -rf $dir/oat\n")
-                sb.append("rm -rf $dir/lib\n")
-                sb.append("rm -rf '${item.path}'\n")
+                sb.append("rm -rf ").append(shellQuote("$dir/oat")).append("\n")
+                sb.append("rm -rf ").append(shellQuote("$dir/lib")).append("\n")
+                sb.append("rm -rf ").append(shellQuote(item.path?.toString())).append("\n")
             }
         }
 
@@ -470,12 +479,12 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         val sb = StringBuilder()
         for (item in apps) {
             val packageName = item.packageName
-            sb.append("echo '[delete ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[delete ${item.appName}]")).append("\n")
 
             if (item.path != null) {
-                sb.append("rm -rf '${item.path}'\n")
+                sb.append("rm -rf ").append(shellQuote(item.path.toString())).append("\n")
                 if (item.path == "$backupPath$packageName.apk") {
-                    sb.append("rm -rf $backupPath$packageName.tar.gz\n")
+                    sb.append("rm -rf ").append(shellQuote("$backupPath$packageName.tar.gz")).append("\n")
                 }
             } else {
                 sb.append("rm -rf $backupPath$packageName.apk\n")
@@ -521,7 +530,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         val sb = StringBuilder()
         for (item in apps) {
             val packageName = item.packageName.toString()
-            sb.append("echo '[clear ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[clear ${item.appName}]")).append("\n")
 
             if (userOnly) {
                 sb.append("pm clear --user $uid $packageName\n")
@@ -603,7 +612,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
 
             for (item in apps) {
                 val packageName = item.packageName
-                sb.append("echo '[uninstall ${item.appName}]'\n")
+                sb.append("echo ").append(shellQuote("[uninstall ${item.appName}]")).append("\n")
 
                 if (keepData) {
                     sb.append("pm uninstall -k $packageName\n")
@@ -621,7 +630,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         val sb = StringBuilder()
         for (item in apps) {
             val packageName = item.packageName
-            sb.append("echo '[uninstall ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[uninstall ${item.appName}]")).append("\n")
 
             if (keepData) {
                 sb.append("pm uninstall -k --user $uid $packageName\n")
@@ -659,7 +668,7 @@ open class DialogAppOptions(protected final var context: Activity, protected var
         val sb = StringBuilder()
         for (item in apps) {
             val packageName = item.packageName.toString()
-            sb.append("echo '[compile ${item.appName}]'\n")
+            sb.append("echo ").append(shellQuote("[compile ${item.appName}]")).append("\n")
 
             if (forced) {
                 sb.append("cmd package compile -f -m $mode $packageName\n\n")

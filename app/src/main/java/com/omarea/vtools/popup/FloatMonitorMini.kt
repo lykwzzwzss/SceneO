@@ -26,7 +26,8 @@ import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
 import java.util.*
 
-public class FloatMonitorMini(private val mContext: Context) {
+public class FloatMonitorMini(rawContext: Context) {
+    private val mContext: Context = if (rawContext is AccessibilityService) rawContext else rawContext.applicationContext
     private var startMonitorTime = 0L
     private var cpuLoadUtils = CpuLoadUtils()
     private var cpuFrequencyUtils = CpuFrequencyUtils()
@@ -175,8 +176,9 @@ public class FloatMonitorMini(private val mContext: Context) {
         if (pollingPhase != 0) {
             // 电池电流
             val now = batteryManager?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            val nowMA = if (now != null) {
-                (now / globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT))
+            val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+            val nowMA = if (now != null && unit != 0) {
+                (now / unit)
             } else {
                 null
             }

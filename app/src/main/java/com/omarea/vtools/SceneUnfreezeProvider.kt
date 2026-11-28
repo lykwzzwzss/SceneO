@@ -13,10 +13,14 @@ import com.omarea.store.SceneConfigStore
 import com.omarea.store.SpfConfig
 
 class SceneUnfreezeProvider : ContentProvider() {
+    private val packageNamePattern = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*$")
+
     // 冻结 Test: adb shell content delete --uri content://com.omarea.vtools.SceneUnfreezeProvider --where "id in ('com.estrongs.android.pop')"
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int {
-        // Log.d("SceneUnfreezeProvider", "" + selection)
-        // Log.d("SceneUnfreezeProvider", "" + selectionArgs?.joinToString { "," })
+        val caller = callingPackage
+        if (caller != null && caller != context?.packageName && !whiteList.contains(caller)) {
+            return 0
+        }
         if (selection != null) {
             val store = SceneConfigStore(context)
             val apps = store.queryAppConfig(selection, selectionArgs)
@@ -67,15 +71,12 @@ class SceneUnfreezeProvider : ContentProvider() {
 
     // 解冻
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
-        if (values != null && values.containsKey("packageName") && values.containsKey("source")) {
-            val packageName = values.get("packageName").toString()
-            val source = values.get("source").toString()
-            if (whiteList.contains(source)) {
-                SceneMode.unfreezeApp(packageName)
-            }
-            return uri;
-        }
-        return null
+        val caller = callingPackage ?: return null
+        if (caller != context?.packageName && !whiteList.contains(caller)) return null
+        val packageName = values?.getAsString("packageName") ?: return null
+        if (!packageNamePattern.matches(packageName)) return null
+        SceneMode.unfreezeApp(packageName)
+        return uri
     }
 
     override fun onCreate(): Boolean {

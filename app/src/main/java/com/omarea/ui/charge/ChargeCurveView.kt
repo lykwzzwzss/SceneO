@@ -28,6 +28,11 @@ class ChargeCurveView : View {
         storage = ChargeSpeedStore(this.context)
     }
 
+    override fun onDetachedFromWindow() {
+        storage.close()
+        super.onDetachedFromWindow()
+    }
+
     private fun invalidateTextPaintAndMeasurements() {}
 
 

@@ -72,10 +72,14 @@ public class AdapterRootFileSelector extends BaseAdapter {
             public void run() {
                 RootFileInfo parent = new RootFileInfo(dir.getParent());
                 String parentPath = parent.getAbsolutePath();
-                hasParent = parent.exists() && (leaveRootDir || !(rootDir.startsWith(parentPath) && rootDir.length() > parentPath.length()));
+                final boolean newHasParent = parent.exists() && (leaveRootDir || !(rootDir.startsWith(parentPath) && rootDir.length() > parentPath.length()));
 
+                ArrayList<RootFileInfo> loadedFiles = null;
                 if (dir.exists()) {
                     ArrayList<RootFileInfo> files = dir.listFiles();
+                    if (files == null) {
+                        files = new ArrayList<>();
+                    }
                     // pathname.exists() && (!pathname.isFile() || extension == null || extension.isEmpty() || pathname.getName().endsWith(extension));
 
                     // 文件排序
@@ -93,12 +97,17 @@ public class AdapterRootFileSelector extends BaseAdapter {
                             }
                         }
                     }
-                    fileArray = files;
+                    loadedFiles = files;
                 }
-                currentDir = dir;
+                final ArrayList<RootFileInfo> finalFiles = loadedFiles;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        hasParent = newHasParent;
+                        if (finalFiles != null) {
+                            fileArray = finalFiles;
+                        }
+                        currentDir = dir;
                         notifyDataSetChanged();
                         progressBarDialog.hideDialog();
                     }

@@ -77,14 +77,20 @@ class ActivitySwap : ActivityBase() {
         setView()
     }
 
+    @Volatile
+    private var activeAwaitTimer: Timer? = null
+
     private fun swapOffAwait(): Timer {
+        activeAwaitTimer?.cancel()
         val timer = Timer()
+        activeAwaitTimer = timer
         val totalUsed = swapUtils.swapUsedSize
         val startTime = System.currentTimeMillis()
         timer.schedule(object : TimerTask() {
             override fun run() {
                 val currentUsed = swapUtils.swapUsedSize
-                val avgSpeed = (totalUsed - currentUsed).toFloat() / (System.currentTimeMillis() - startTime) * 1000
+                val elapsedMs = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
+                val avgSpeed = (totalUsed - currentUsed).toFloat() / elapsedMs * 1000
                 val tipStr = StringBuilder()
                 tipStr.append(String.format("回收Swapfile ${currentUsed}/${totalUsed}MB (%.1fMB/s)\n", avgSpeed))
                 if (avgSpeed > 0) {
@@ -93,7 +99,9 @@ class ActivitySwap : ActivityBase() {
                     tipStr.append("请耐心等待~")
                 }
                 myHandler.post {
-                    processBarDialog.showDialog(tipStr.toString())
+                    if (!isFinishing && !isDestroyed) {
+                        processBarDialog.showDialog(tipStr.toString())
+                    }
                 }
             }
         }, 0, 1000)
@@ -101,13 +109,16 @@ class ActivitySwap : ActivityBase() {
     }
 
     private fun zramOffAwait(): Timer {
+        activeAwaitTimer?.cancel()
         val timer = Timer()
+        activeAwaitTimer = timer
         val totalUsed = swapUtils.zramUsedSize
         val startTime = System.currentTimeMillis()
         timer.schedule(object : TimerTask() {
             override fun run() {
                 val currentUsed = swapUtils.zramUsedSize
-                val avgSpeed = (totalUsed - currentUsed).toFloat() / (System.currentTimeMillis() - startTime) * 1000
+                val elapsedMs = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
+                val avgSpeed = (totalUsed - currentUsed).toFloat() / elapsedMs * 1000
                 val tipStr = StringBuilder()
                 tipStr.append(String.format("回收ZRAM ${currentUsed}/${totalUsed}MB (%.1fMB/s)\n", avgSpeed))
                 if (avgSpeed > 0) {
@@ -116,7 +127,9 @@ class ActivitySwap : ActivityBase() {
                     tipStr.append("请耐心等待~")
                 }
                 myHandler.post {
-                    processBarDialog.showDialog(tipStr.toString())
+                    if (!isFinishing && !isDestroyed) {
+                        processBarDialog.showDialog(tipStr.toString())
+                    }
                 }
             }
         }, 0, 1000)
@@ -853,6 +866,8 @@ class ActivitySwap : ActivityBase() {
     }
 
     override fun onDestroy() {
+        activeAwaitTimer?.cancel()
+        activeAwaitTimer = null
         processBarDialog.hideDialog()
         super.onDestroy()
     }

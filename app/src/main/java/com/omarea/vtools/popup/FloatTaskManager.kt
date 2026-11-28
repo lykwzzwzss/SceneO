@@ -18,7 +18,8 @@ import com.omarea.ui.AdapterProcessMini
 import com.omarea.vtools.R
 import java.util.*
 
-class FloatTaskManager(private val context: Context) {
+class FloatTaskManager(rawContext: Context) {
+    private val context: Context = rawContext.applicationContext
     companion object {
         var mView: View? = null
         private var locked = false
@@ -47,6 +48,10 @@ class FloatTaskManager(private val context: Context) {
         if (mView != null) {
             return
         }
+        if (!com.omarea.library.permissions.GeneralPermissions(context).ensureOverlayPermission()) {
+            Scene.toast(context.getString(R.string.permission_float), Toast.LENGTH_LONG)
+            return
+        }
 
         setup()
 
@@ -71,7 +76,13 @@ class FloatTaskManager(private val context: Context) {
 
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
-        mWindowManager.addView(mView, params)
+        try {
+            mWindowManager.addView(mView, params)
+        } catch (_: Exception) {
+            mView = null
+            Scene.toast(context.getString(R.string.permission_float), Toast.LENGTH_LONG)
+            return
+        }
 
         // 添加触摸事件
         mView!!.setOnTouchListener(object : View.OnTouchListener {
@@ -243,9 +254,12 @@ class FloatTaskManager(private val context: Context) {
     fun hidePopupWindow() {
         this.stopUpdate()
         mView?.run {
-            // 获取WindowManager
-            val mWindowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            mWindowManager.removeViewImmediate(mView)
+            try {
+                // 获取WindowManager
+                val mWindowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                mWindowManager.removeViewImmediate(mView)
+            } catch (_: Exception) {
+            }
             mView = null
         }
     }

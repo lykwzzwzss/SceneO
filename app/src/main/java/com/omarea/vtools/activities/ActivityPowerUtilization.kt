@@ -62,7 +62,11 @@ class ActivityPowerUtilization : ActivityBase() {
             startActivity(intent)
         }
         GlobalScope.launch(Dispatchers.Main) {
-            if (BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()) {
+            val supported = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BatteryUtils().qcSettingSupport() || batteryUtils.bpSettingSupport()
+            }
+            if (isDestroyed || isFinishing) return@launch
+            if (supported) {
                 charge_controller.visibility = View.VISIBLE
                 charge_controller.setOnClickListener {
                     val intent = Intent(context, ActivityChargeController::class.java)
@@ -227,5 +231,10 @@ class ActivityPowerUtilization : ActivityBase() {
             battery_max_temperature_text.text = maxTemperature.toString() + "°C"
         } catch (ex: Exception) {
         }
+    }
+
+    override fun onDestroy() {
+        storage.close()
+        super.onDestroy()
     }
 }
