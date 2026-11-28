@@ -47,17 +47,27 @@ internal class AlwaysNotification(
     @Volatile
     private var showNofity: Boolean = false
     @Volatile
+    private var suppressed: Boolean = false
+    @Volatile
+    private var channelCreated: Boolean = false
+    @Volatile
     private var notification: Notification? = null
     @Volatile
     private var notificationManager: NotificationManager? = null
+    private val notifyLock = Any()
+    private val appNameCache = java.util.concurrent.ConcurrentHashMap<String, CharSequence>()
+    private var lastSignature: String? = null
     private var globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
     private val batteryManager: BatteryManager? = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
 
     private fun getAppName(packageName: String): CharSequence? {
-        try {
-            return context.packageManager.getPackageInfo(packageName, 0).applicationInfo?.loadLabel(context.packageManager) ?: packageName
+        appNameCache[packageName]?.let { return it }
+        return try {
+            val label = context.packageManager.getPackageInfo(packageName, 0).applicationInfo?.loadLabel(context.packageManager) ?: packageName
+            appNameCache[packageName] = label
+            label
         } catch (ex: Exception) {
-            return packageName
+            packageName
         }
     }
 
@@ -94,7 +104,7 @@ internal class AlwaysNotification(
     }
 
     private fun notifyPowerModeChange(packageName: String, mode: String) {
-        if (!showNofity) {
+        if (!showNofity || suppressed) {
             return
         }
 
@@ -138,6 +148,9 @@ internal class AlwaysNotification(
         } catch (ex: Exception) {
         }
 
+        val isDark = Scene.isSystemDarkMode(context)
+        val signature = "$packageName|$mode|$powerText|${GlobalStatus.batteryCapacity}|$batteryTemp|$batteryIcon|$isDark"
+
         val modeColor = when (mode) {
             POWERSAVE -> 0xFF10B981.toInt()
             BALANCE -> 0xFF4F90F7.toInt()
@@ -146,48 +159,59 @@ internal class AlwaysNotification(
             else -> 0xFF8E95A2.toInt()
         }
 
-        val remoteViews = this.getRemoteViews().apply {
-            setTextViewText(R.id.notify_title, getAppName(packageName))
-            setTextViewText(R.id.notify_text, getModName(mode))
-            setTextColor(R.id.notify_text, modeColor)
-            setTextViewText(R.id.notify_battery_title, powerText)
-            setTextViewText(R.id.notify_battery_text, "${GlobalStatus.batteryCapacity}% · $batteryTemp")
-            setImageViewResource(R.id.notify_mode, modeIcon)
-            setImageViewResource(R.id.notify_battery_icon, batteryIcon)
+        synchronized(notifyLock) {
+            if (!showNofity || suppressed) {
+                return
+            }
+            if (signature == lastSignature && notification != null) {
+                return
+            }
+
+            val remoteViews = this.getRemoteViews(isDark).apply {
+                setTextViewText(R.id.notify_title, getAppName(packageName))
+                setTextViewText(R.id.notify_text, getModName(mode))
+                setTextColor(R.id.notify_text, modeColor)
+                setTextViewText(R.id.notify_battery_title, powerText)
+                setTextViewText(R.id.notify_battery_text, "${GlobalStatus.batteryCapacity}% · $batteryTemp")
+                setImageViewResource(R.id.notify_mode, modeIcon)
+                setImageViewResource(R.id.notify_battery_icon, batteryIcon)
+            }
+
+            val clickIntent = PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    Intent(context, ReceiverSceneMode::class.java).putExtra("packageName", packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+            val icon = getModIcon(mode)
+            val manager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager
+            if (!channelCreated) {
+                if (manager.getNotificationChannel("vtool-long-time") == null) {
+                    manager.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
+                }
+                channelCreated = true
+            }
+            val builder = NotificationCompat.Builder(context, "vtool-long-time")
+            val built =
+                    builder.setSmallIcon(icon)
+                            .setContent(remoteViews)
+                            .setWhen(System.currentTimeMillis())
+                            .setAutoCancel(true)
+                            .setOngoing(false)
+                            //.setDefaults(Notification.DEFAULT_SOUND)
+                            .setContentIntent(clickIntent)
+                            .build()
+
+            built.flags = Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE
+            notificationManager = manager
+            notification = built
+            lastSignature = signature
+            manager.notify(0x100, built)
         }
-
-        val clickIntent = PendingIntent.getBroadcast(
-                context,
-                0,
-                Intent(context, ReceiverSceneMode::class.java).putExtra("packageName", packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-
-        val icon = getModIcon(mode)
-        // 全程使用局部变量，最后再一次性赋给字段：
-        // 避免中途被 hideNotify() 并发置空导致的 !! 崩溃（NPE 会被外层空 catch 静默吞掉）。
-        val manager = context.getSystemService(Service.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel("vtool-long-time") == null) {
-            manager.createNotificationChannel(NotificationChannel("vtool-long-time", "常驻通知", NotificationManager.IMPORTANCE_LOW))
-        }
-        val builder = NotificationCompat.Builder(context, "vtool-long-time")
-        val built =
-                builder.setSmallIcon(icon)
-                        .setContent(remoteViews)
-                        .setWhen(System.currentTimeMillis())
-                        .setAutoCancel(true)
-                        .setOngoing(false)
-                        //.setDefaults(Notification.DEFAULT_SOUND)
-                        .setContentIntent(clickIntent)
-                        .build()
-
-        built.flags = Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE
-        notificationManager = manager
-        notification = built
-        manager.notify(0x100, built)
     }
 
-    private fun getRemoteViews(): RemoteViews {
-        val layout = if (Scene.isSystemDarkMode(context)) {
+    private fun getRemoteViews(isDark: Boolean): RemoteViews {
+        val layout = if (isDark) {
             R.layout.layout_notification_dark
         } else {
             R.layout.layout_notification
@@ -197,16 +221,32 @@ internal class AlwaysNotification(
 
     //隐藏通知
     internal fun hideNotify() {
-        val manager = notificationManager
-        if (notification != null || manager != null) {
-            manager?.cancel(0x100)
-            notification = null
-            notificationManager = null
+        synchronized(notifyLock) {
+            suppressed = true
+            val manager = notificationManager
+            if (notification != null || manager != null) {
+                manager?.cancel(0x100)
+                notification = null
+                notificationManager = null
+            }
+            lastSignature = null
         }
     }
 
+    internal fun resumeNotify() {
+        synchronized(notifyLock) {
+            suppressed = false
+        }
+        notify()
+    }
+
     internal fun setNotify(show: Boolean) {
-        this.showNofity = show
+        synchronized(notifyLock) {
+            this.showNofity = show
+            if (show) {
+                suppressed = false
+            }
+        }
         if (!show) {
             hideNotify()
         } else {

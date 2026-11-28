@@ -31,6 +31,15 @@ class TickSlider @JvmOverloads constructor(
     private var thumbPos = 0f
     private var animator: ValueAnimator? = null
     private var listener: OnSelectListener? = null
+    var showLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+    var onPreviewListener: ((Int) -> Unit)? = null
     private var accentColor: Int = 0xFF0091D5.toInt()
     private var textColorPrimary: Int = 0xFF333333.toInt()
     private var textColorSecondary: Int = 0xFF888888.toInt()
@@ -100,7 +109,7 @@ class TickSlider @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desiredH = dp(46f).roundToInt()
+        val desiredH = dp(if (showLabels) 46f else 28f).roundToInt()
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = resolveSize(desiredH, heightMeasureSpec)
         setMeasuredDimension(w, h)
@@ -119,7 +128,7 @@ class TickSlider @JvmOverloads constructor(
         val tickLeft = trackLeft + thumbR
         val tickRight = trackRight - thumbR
         val tickSpan = (tickRight - tickLeft).coerceAtLeast(1f)
-        val trackY = dp(14f)
+        val trackY = if (showLabels) dp(14f) else height / 2f
 
         trackPaint.color = 0x22888888
         canvas.drawRoundRect(
@@ -145,9 +154,11 @@ class TickSlider @JvmOverloads constructor(
             tickPaint.color = if (i <= thumbPos + 0.1f) 0xFFFFFFFF.toInt() else 0x66888888
             canvas.drawCircle(cx, trackY, dp(2f), tickPaint)
 
-            labelPaint.color = if (i == selectedIndex) accentColor else textColorSecondary
-            labelPaint.isFakeBoldText = (i == selectedIndex)
-            canvas.drawText(options[i], cx, dp(38f), labelPaint)
+            if (showLabels) {
+                labelPaint.color = if (i == selectedIndex) accentColor else textColorSecondary
+                labelPaint.isFakeBoldText = (i == selectedIndex)
+                canvas.drawText(options[i], cx, dp(38f), labelPaint)
+            }
         }
 
         thumbPaint.color = accentColor
@@ -170,6 +181,7 @@ class TickSlider @JvmOverloads constructor(
                 if (snapped != selectedIndex) {
                     selectedIndex = snapped
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onPreviewListener?.invoke(snapped)
                     animateThumbTo(snapped.toFloat())
                 } else if (abs(thumbPos - snapped) > 0.01f) {
                     animateThumbTo(snapped.toFloat())
@@ -180,6 +192,7 @@ class TickSlider @JvmOverloads constructor(
                 if (snapped != selectedIndex) {
                     selectedIndex = snapped
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onPreviewListener?.invoke(snapped)
                     animateThumbTo(snapped.toFloat())
                 }
                 return true

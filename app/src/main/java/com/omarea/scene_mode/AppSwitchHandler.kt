@@ -126,8 +126,8 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
         handler.postDelayed({
             if (!screenOn) {
-                notifyHelper.hideNotify()
                 stopTimer()
+                notifyHelper.hideNotify()
 
                 // 息屏30秒后冻结偏见应用
                 SceneMode.FreezeAppThread(context.applicationContext, true, 30).start()
@@ -174,7 +174,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
         if (!screenOn) {
             screenOn = true
-            updateModeNoitfy() // 屏幕点亮后更新通知
+            notifyHelper.resumeNotify() // 屏幕点亮后更新通知
         }
         // 无论此前 screenOn 是什么值都尝试补启定时器。
         // startTimer() 内部有 timer == null 幂等保护，重复调用无副作用；
@@ -251,8 +251,13 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
                         if (dynamicCore && screenOn && containsKey("mode")) {
                             val mode = get("mode")?.toString()
                             val app = get("app")?.toString()
+                            val alreadyApplied = get("alreadyApplied") == true
                             if (mode != null && app != null && app == lastModePackage) {
-                                toggleConfig(mode, app)
+                                if (alreadyApplied) {
+                                    lastMode = mode
+                                } else {
+                                    toggleConfig(mode, app)
+                                }
                             }
                         }
                         sceneMode.updateAppConfig()
@@ -280,8 +285,8 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         // 因此这里必须显式注销，否则旧实例会连同它持有的 AccessibilityScenceMode、
         // SceneConfigStore 一起永久驻留。
         sceneMode.releaseInstance()
-        notifyHelper.hideNotify()
         stopTimer()
+        notifyHelper.hideNotify()
         if (sceneAppChanged != null) {
             context.unregisterReceiver(sceneAppChanged)
             sceneAppChanged = null

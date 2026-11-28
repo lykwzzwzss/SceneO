@@ -337,48 +337,46 @@ public class FloatFpsWatch(rawContext: Context) {
         } else {
             safeFps = fpsUtils.fps.coerceAtLeast(0f)
         }
-        val gpuLoad = GpuUtils.getGpuLoad()
-        if (coreCount < 1) {
-            coreCount = CpuFrequencyUtils().coreCount
-            clusters = CpuFrequencyUtils().clusterInfo
-        }
-        // val cpuLoad = (cpu.cpuLoad.getValue(-1)?: -1.0).toFloat()
-
-        // 尝试获得大核心的最高负载
-        // 不能写 getValue(-1)：Map.getValue 键缺失是抛 NoSuchElementException 而非返回 null，
-        // 后面的 ?: 是死代码。updateInfo() 外层没有 try，一次 /proc/stat 读失败
-        // 就会让异常从 TimerTask.run() 冒到 CrashHandler（默认 killall 自杀）。
-        val loads = cpu.cpuLoad
-        var cpuLoad = loads[-1] ?: -1.0
-        // 一般BigLittle架构的处理器，后面几个核心都是大核，游戏主要依赖大核性能。而小核负载一般来源于后台进程，因此不需要分析小核负载
-        val centerIndex = coreCount / 2
-        var bigCoreLoadMax = 0.0
-        if (centerIndex >= 2) {
-            try {
-                for (i in centerIndex until coreCount) {
-                    // 用 ?: 而不是 !!：核心离线/热插拔时该索引可能根本没有采样值
-                    val coreLoad = loads[i] ?: -1.0
-                    if (coreLoad > bigCoreLoadMax) {
-                        bigCoreLoadMax = coreLoad
-                    }
-                }
-                // 如果某个大核负载超过70%，则将CPU负载显示为此大核的负载
-                // 因为迷你监视器更主要的作用是分析CPU负载对游戏性能的影响
-                // 通常单核满载会直接导致游戏卡顿，因此单核高负载时，优先显示单核负载而非多核平均负载
-                // 以便使用者知晓，此时CPU压力过高可能导致卡顿
-                if (bigCoreLoadMax > 70 && bigCoreLoadMax > cpuLoad) {
-                    cpuLoad = bigCoreLoadMax
-                }
-            } catch (ex: java.lang.Exception) {
-                Log.e("", "" + ex.message)
-            }
-        }
-
-        if (cpuLoad < 0) {
-            cpuLoad = 0.toDouble()
-        }
-
         if (currentSessionId > 0) {
+            val gpuLoad = GpuUtils.getGpuLoad()
+            if (coreCount < 1) {
+                coreCount = CpuFrequencyUtils().coreCount
+                clusters = CpuFrequencyUtils().clusterInfo
+            }
+            // 尝试获得大核心的最高负载
+            // 不能写 getValue(-1)：Map.getValue 键缺失是抛 NoSuchElementException 而非返回 null，
+            // 后面的 ?: 是死代码。updateInfo() 外层没有 try，一次 /proc/stat 读失败
+            // 就会让异常从 TimerTask.run() 冒到 CrashHandler（默认 killall 自杀）。
+            val loads = cpu.cpuLoad
+            var cpuLoad = loads[-1] ?: -1.0
+            // 一般BigLittle架构的处理器，后面几个核心都是大核，游戏主要依赖大核性能。而小核负载一般来源于后台进程，因此不需要分析小核负载
+            val centerIndex = coreCount / 2
+            var bigCoreLoadMax = 0.0
+            if (centerIndex >= 2) {
+                try {
+                    for (i in centerIndex until coreCount) {
+                        // 用 ?: 而不是 !!：核心离线/热插拔时该索引可能根本没有采样值
+                        val coreLoad = loads[i] ?: -1.0
+                        if (coreLoad > bigCoreLoadMax) {
+                            bigCoreLoadMax = coreLoad
+                        }
+                    }
+                    // 如果某个大核负载超过70%，则将CPU负载显示为此大核的负载
+                    // 因为迷你监视器更主要的作用是分析CPU负载对游戏性能的影响
+                    // 通常单核满载会直接导致游戏卡顿，因此单核高负载时，优先显示单核负载而非多核平均负载
+                    // 以便使用者知晓，此时CPU压力过高可能导致卡顿
+                    if (bigCoreLoadMax > 70 && bigCoreLoadMax > cpuLoad) {
+                        cpuLoad = bigCoreLoadMax
+                    }
+                } catch (ex: java.lang.Exception) {
+                    Log.e("", "" + ex.message)
+                }
+            }
+
+            if (cpuLoad < 0) {
+                cpuLoad = 0.toDouble()
+            }
+
             sessionTickCount++
             // 录制第 10 秒补采一次 ASOPT 绑核状态，避免游戏启动初期渲染线程尚未创建导致误报未命中
             if (sessionTickCount == 10 && !sessionAsoptStatus.contains("已生效")) {

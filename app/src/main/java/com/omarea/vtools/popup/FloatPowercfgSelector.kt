@@ -102,11 +102,12 @@ class FloatPowercfgSelector(context: Context) {
     /**
      * 重启辅助服务
      */
-    private fun reStartService(app: String, mode: String) {
+    private fun reStartService(app: String, mode: String, alreadyApplied: Boolean = false) {
         if (AccessibleServiceHelper().serviceRunning(mContext)) {
             EventBus.publish(EventType.SCENE_APP_CONFIG, HashMap<String, Any>().apply {
                 put("app", app)
                 put("mode", mode)
+                put("alreadyApplied", alreadyApplied)
             })
         }
     }
@@ -195,10 +196,12 @@ class FloatPowercfgSelector(context: Context) {
             }
         }
 
-        val switchMode = Runnable {
+        val applyMode: (String) -> Unit = { prevMode ->
             updateUI.run()
             val targetMode = selectedMode
             val isDynamic = dynamic
+            val hadPrevMode = powerCfgSPF.contains(packageName)
+            val prevSpfMode = powerCfgSPF.getString(packageName, null)
             if (isDynamic && !packageName.equals(context.packageName)) {
                 if (targetMode == defaultMode) {
                     powerCfgSPF.edit().remove(packageName).apply()
@@ -207,10 +210,23 @@ class FloatPowercfgSelector(context: Context) {
                 }
             }
             GlobalScope.launch(Dispatchers.IO) {
-                modeSwitcher.executePowercfgMode(targetMode, packageName)
+                val applied = modeSwitcher.applyPowercfgMode(targetMode, packageName)
+                if (!applied) {
+                    if (isDynamic && !packageName.equals(context.packageName)) {
+                        powerCfgSPF.edit().apply {
+                            if (hadPrevMode && prevSpfMode != null) putString(packageName, prevSpfMode) else remove(packageName)
+                        }.apply()
+                    }
+                    view.post {
+                        selectedMode = prevMode
+                        updateUI.run()
+                        com.omarea.common.ui.AppToast.show(context, "调度切换失败", Toast.LENGTH_SHORT)
+                    }
+                    return@launch
+                }
                 if (isDynamic) {
                     if (!packageName.equals(context.packageName)) {
-                        reStartService(packageName, targetMode)
+                        reStartService(packageName, targetMode, alreadyApplied = true)
                     }
                     EventBus.publish(EventType.SCENE_MODE_ACTION)
                 }
@@ -231,8 +247,9 @@ class FloatPowercfgSelector(context: Context) {
                 if (dynamic) {
                     val mode = powerCfgSPF.getString(packageName, defaultMode)
                     if (mode != null && selectedMode != mode) {
+                        val prevMode = selectedMode
                         selectedMode = mode
-                        switchMode.run()
+                        applyMode(prevMode)
                     }
                 } else {
                     selectedMode = ModeSwitcher.getCurrentPowerMode()
@@ -258,30 +275,35 @@ class FloatPowercfgSelector(context: Context) {
         if (modeConfigCompleted) {
             btn_powersave.setOnClickListener {
                 hapticFeedback(it)
+                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.POWERSAVE
-                switchMode.run()
+                applyMode(prevMode)
             }
             btn_defaultmode.setOnClickListener {
                 hapticFeedback(it)
+                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.BALANCE
-                switchMode.run()
+                applyMode(prevMode)
             }
             btn_gamemode.setOnClickListener {
                 hapticFeedback(it)
+                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.PERFORMANCE
-                switchMode.run()
+                applyMode(prevMode)
             }
             btn_fastmode.setOnClickListener {
                 hapticFeedback(it)
+                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.FAST
-                switchMode.run()
+                applyMode(prevMode)
             }
             btn_ignore.setOnClickListener {
                 hapticFeedback(it)
                 if (dynamic) {
                     if (selectedMode != ModeSwitcher.IGONED) {
+                        val prevMode = selectedMode
                         selectedMode = ModeSwitcher.IGONED
-                        switchMode.run()
+                        applyMode(prevMode)
                         com.omarea.common.ui.AppToast.show(context, "请返回桌面后重新打开当前活动应用，以便使配置生效~", Toast.LENGTH_LONG)
                     }
                 } else {
@@ -312,8 +334,10 @@ class FloatPowercfgSelector(context: Context) {
             hapticFeedback(it)
             appConfig.aloneLight = !appConfig.aloneLight
             renderToggleItem(fw_app_light, fw_app_light_icon, fw_app_light_text, appConfig.aloneLight)
-            saveAppConfig(context, appConfig)
-            notifyAppConfigChanged(packageName)
+            GlobalScope.launch(Dispatchers.IO) {
+                saveAppConfig(context, appConfig)
+                notifyAppConfigChanged(packageName)
+            }
         }
 
         // 禁止通知
@@ -331,8 +355,10 @@ class FloatPowercfgSelector(context: Context) {
             }
             appConfig.disNotice = nextChecked
             renderToggleItem(fw_app_dis_notice, fw_app_dis_notice_icon, fw_app_dis_notice_text, nextChecked)
-            saveAppConfig(context, appConfig)
-            notifyAppConfigChanged(packageName)
+            GlobalScope.launch(Dispatchers.IO) {
+                saveAppConfig(context, appConfig)
+                notifyAppConfigChanged(packageName)
+            }
         }
 
         // GPS开关
@@ -345,13 +371,15 @@ class FloatPowercfgSelector(context: Context) {
             val nextChecked = !appConfig.gpsOn
             appConfig.gpsOn = nextChecked
             renderToggleItem(fw_app_gps, fw_app_gps_icon, fw_app_gps_text, nextChecked)
-            saveAppConfig(context, appConfig)
-            if (nextChecked) {
-                LocationHelper().enableGPS()
-            } else {
-                LocationHelper().disableGPS()
+            GlobalScope.launch(Dispatchers.IO) {
+                saveAppConfig(context, appConfig)
+                if (nextChecked) {
+                    LocationHelper().enableGPS()
+                } else {
+                    LocationHelper().disableGPS()
+                }
+                notifyAppConfigChanged(packageName)
             }
-            notifyAppConfigChanged(packageName)
         }
 
         // 设置悬浮窗状态
@@ -501,8 +529,8 @@ class FloatPowercfgSelector(context: Context) {
         } catch (_: Throwable) {
         }
         if (rates.size < 2) {
-            rates.clear()
-            rates.addAll(listOf(60, 90, 120))
+            view.findViewById<View?>(R.id.fw_rr_wrap)?.visibility = View.GONE
+            return
         }
         val labels = rates.map { it.toString() }
         var bestIdx = 0
@@ -515,8 +543,14 @@ class FloatPowercfgSelector(context: Context) {
             }
         }
         rrValueText?.text = "${rates[bestIdx]} Hz"
+        slider.showLabels = false
         slider.setOptions(labels)
         slider.setSelectedIndex(bestIdx, animate = false)
+        slider.onPreviewListener = { index ->
+            if (index in rates.indices) {
+                rrValueText?.text = "${rates[index]} Hz"
+            }
+        }
         slider.setOnSelectListener(object : com.omarea.ui.TickSlider.OnSelectListener {
             override fun onSelect(index: Int) {
                 if (index !in rates.indices) return
