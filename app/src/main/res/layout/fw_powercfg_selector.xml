@@ -134,48 +134,99 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 独立开关区：3 个圆角胶囊 -->
+            <!-- 独立开关区：轻量化水平图标+文字，不抢主档位视觉 -->
             <LinearLayout
                 android:id="@+id/fw_other_opt"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
-                <TextView
+                <LinearLayout
                     android:id="@+id/fw_app_light"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_mode_chip_inactive"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:gravity="center"
-                    android:text="独立亮度"
-                    android:textColor="?android:textColorSecondary"
-                    android:textSize="12sp" />
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp">
 
-                <TextView
+                    <ImageView
+                        android:id="@+id/fw_app_light_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_fw_brightness"
+                        app:tint="?android:textColorSecondary" />
+
+                    <TextView
+                        android:id="@+id/fw_app_light_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="独立亮度"
+                        android:textColor="?android:textColorSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/fw_app_gps"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_mode_chip_inactive"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:gravity="center"
-                    android:text="GPS 定位"
-                    android:textColor="?android:textColorSecondary"
-                    android:textSize="12sp" />
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp">
 
-                <TextView
+                    <ImageView
+                        android:id="@+id/fw_app_gps_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_fw_gps"
+                        app:tint="?android:textColorSecondary" />
+
+                    <TextView
+                        android:id="@+id/fw_app_gps_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="GPS"
+                        android:textColor="?android:textColorSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/fw_app_dis_notice"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="28dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_mode_chip_inactive"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:gravity="center"
-                    android:text="屏蔽通知"
-                    android:textColor="?android:textColorSecondary"
-                    android:textSize="12sp" />
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp">
+
+                    <ImageView
+                        android:id="@+id/fw_app_dis_notice_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_fw_mute_notify"
+                        app:tint="?android:textColorSecondary" />
+
+                    <TextView
+                        android:id="@+id/fw_app_dis_notice_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="屏蔽通知"
+                        android:textColor="?android:textColorSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 屏幕刷新率区 -->
@@ -237,7 +288,7 @@
                     android:background="@drawable/bg_mode_chip_inactive"
                     android:padding="7dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/fw_float_monitor"
+                    android:src="@drawable/ic_float_monitor_cpu"
                     app:tint="?android:textColorSecondary" />
 
                 <ImageButton
@@ -248,7 +299,7 @@
                     android:background="@drawable/bg_mode_chip_inactive"
                     android:padding="7dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/dialog_performance"
+                    android:src="@drawable/ic_float_monitor_proc"
                     app:tint="?android:textColorSecondary" />
 
                 <ImageButton
@@ -259,7 +310,7 @@
                     android:background="@drawable/bg_mode_chip_inactive"
                     android:padding="7dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/fw_float_monitor_mini"
+                    android:src="@drawable/ic_float_monitor_mini"
                     app:tint="?android:textColorSecondary" />
 
                 <ImageButton
@@ -268,7 +319,7 @@
                     android:layout_height="34dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_mode_chip_inactive"
-                    android:padding="7dp"
+                    android:padding="6dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_float_fps"
                     app:tint="?android:textColorSecondary" />

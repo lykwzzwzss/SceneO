@@ -290,56 +290,68 @@ class FloatPowercfgSelector(context: Context) {
             }
         }
 
-        val renderToggleChip: (TextView, Boolean) -> Unit = { chip, checked ->
-            chip.setBackgroundResource(if (checked) R.drawable.bg_toggle_chip_active else R.drawable.bg_mode_chip_inactive)
-            chip.setTextColor(if (checked) accentTextColor else inactiveTextColor)
+        val mutedColor = if (isNight) 0xFF8E95A2.toInt() else 0xFF777E8C.toInt()
+        val renderToggleItem: (View, ImageView, TextView, Boolean) -> Unit = { container, icon, label, checked ->
+            if (checked) {
+                container.setBackgroundResource(R.drawable.bg_toggle_chip_active)
+                icon.imageTintList = android.content.res.ColorStateList.valueOf(accentTextColor)
+                label.setTextColor(accentTextColor)
+            } else {
+                container.background = null
+                icon.imageTintList = android.content.res.ColorStateList.valueOf(mutedColor)
+                label.setTextColor(mutedColor)
+            }
         }
 
         // 独立亮度
-        val fw_app_light = view.findViewById<TextView>(R.id.fw_app_light).apply {
-            renderToggleChip(this, appConfig.aloneLight)
-            setOnClickListener {
-                hapticFeedback(it)
-                appConfig.aloneLight = !appConfig.aloneLight
-                renderToggleChip(this, appConfig.aloneLight)
-                saveAppConfig(context, appConfig)
-                notifyAppConfigChanged(packageName)
-            }
+        val fw_app_light = view.findViewById<View>(R.id.fw_app_light)
+        val fw_app_light_icon = view.findViewById<ImageView>(R.id.fw_app_light_icon)
+        val fw_app_light_text = view.findViewById<TextView>(R.id.fw_app_light_text)
+        renderToggleItem(fw_app_light, fw_app_light_icon, fw_app_light_text, appConfig.aloneLight)
+        fw_app_light.setOnClickListener {
+            hapticFeedback(it)
+            appConfig.aloneLight = !appConfig.aloneLight
+            renderToggleItem(fw_app_light, fw_app_light_icon, fw_app_light_text, appConfig.aloneLight)
+            saveAppConfig(context, appConfig)
+            notifyAppConfigChanged(packageName)
         }
+
         // 禁止通知
-        val fw_app_dis_notice = view.findViewById<TextView>(R.id.fw_app_dis_notice).apply {
-            renderToggleChip(this, appConfig.disNotice)
-            setOnClickListener {
-                hapticFeedback(it)
-                val nextChecked = !appConfig.disNotice
-                if (nextChecked && !NotificationListener().getPermission(context)) {
-                    NotificationListener().setPermission(context)
-                    com.omarea.common.ui.AppToast.show(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
-                    return@setOnClickListener
-                }
-                appConfig.disNotice = nextChecked
-                renderToggleChip(this, nextChecked)
-                saveAppConfig(context, appConfig)
-                notifyAppConfigChanged(packageName)
+        val fw_app_dis_notice = view.findViewById<View>(R.id.fw_app_dis_notice)
+        val fw_app_dis_notice_icon = view.findViewById<ImageView>(R.id.fw_app_dis_notice_icon)
+        val fw_app_dis_notice_text = view.findViewById<TextView>(R.id.fw_app_dis_notice_text)
+        renderToggleItem(fw_app_dis_notice, fw_app_dis_notice_icon, fw_app_dis_notice_text, appConfig.disNotice)
+        fw_app_dis_notice.setOnClickListener {
+            hapticFeedback(it)
+            val nextChecked = !appConfig.disNotice
+            if (nextChecked && !NotificationListener().getPermission(context)) {
+                NotificationListener().setPermission(context)
+                com.omarea.common.ui.AppToast.show(context, context.getString(R.string.scene_need_notic_listing), Toast.LENGTH_SHORT)
+                return@setOnClickListener
             }
+            appConfig.disNotice = nextChecked
+            renderToggleItem(fw_app_dis_notice, fw_app_dis_notice_icon, fw_app_dis_notice_text, nextChecked)
+            saveAppConfig(context, appConfig)
+            notifyAppConfigChanged(packageName)
         }
 
         // GPS开关
-        val fw_app_gps = view.findViewById<TextView>(R.id.fw_app_gps).apply {
-            renderToggleChip(this, appConfig.gpsOn)
-            setOnClickListener {
-                hapticFeedback(it)
-                val nextChecked = !appConfig.gpsOn
-                appConfig.gpsOn = nextChecked
-                renderToggleChip(this, nextChecked)
-                saveAppConfig(context, appConfig)
-                if (nextChecked) {
-                    LocationHelper().enableGPS()
-                } else {
-                    LocationHelper().disableGPS()
-                }
-                notifyAppConfigChanged(packageName)
+        val fw_app_gps = view.findViewById<View>(R.id.fw_app_gps)
+        val fw_app_gps_icon = view.findViewById<ImageView>(R.id.fw_app_gps_icon)
+        val fw_app_gps_text = view.findViewById<TextView>(R.id.fw_app_gps_text)
+        renderToggleItem(fw_app_gps, fw_app_gps_icon, fw_app_gps_text, appConfig.gpsOn)
+        fw_app_gps.setOnClickListener {
+            hapticFeedback(it)
+            val nextChecked = !appConfig.gpsOn
+            appConfig.gpsOn = nextChecked
+            renderToggleItem(fw_app_gps, fw_app_gps_icon, fw_app_gps_text, nextChecked)
+            saveAppConfig(context, appConfig)
+            if (nextChecked) {
+                LocationHelper().enableGPS()
+            } else {
+                LocationHelper().disableGPS()
             }
+            notifyAppConfigChanged(packageName)
         }
 
         // 设置悬浮窗状态
