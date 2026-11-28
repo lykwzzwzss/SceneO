@@ -89,6 +89,11 @@ android {
             version "3.22.1"
         }
     }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     ndkVersion '28.2.13676358'
 }
 
