@@ -52,6 +52,7 @@ class OpenPageHelper(private var activity: Activity) {
             }
 
             intent?.run {
+                ActionPage.markInternalIntent(intent)
                 intent.putExtra("page", pageNode)
                 activity.startActivity(intent)
             }

@@ -547,26 +547,38 @@ class ActivityMiuiThermal : ActivityBase() {
                         } catch (_: Exception) {
                         }
 
+                        var restoreOk = true
                         if (isReadOnlyPartitionPath(currentFile)) {
                             MagiskExtend.cancelReplace(currentFile)
                         } else {
                             val tmp = File(filesDir, "thermal_restore_tmp.bin")
                             tmp.writeBytes(bytes)
                             val targetTmp = "$currentFile.scene_tmp"
-                            KeepShellPublic.doCmdSync(
-                                    "cp -f ${shellLiteral(tmp.absolutePath)} ${shellLiteral(targetTmp)} && chmod 644 ${shellLiteral(targetTmp)} && mv -f ${shellLiteral(targetTmp)} ${shellLiteral(currentFile)}"
+                            val cmdRes = KeepShellPublic.doCmdSync(
+                                    "cp -f ${shellLiteral(tmp.absolutePath)} ${shellLiteral(targetTmp)} && chmod 644 ${shellLiteral(targetTmp)} && mv -f ${shellLiteral(targetTmp)} ${shellLiteral(currentFile)} && echo OK"
                             )
                             tmp.delete()
+                            restoreOk = cmdRes.trim().endsWith("OK")
                         }
 
-                        if (RootFile.fileExists(hotPath)) {
-                            KeepShellPublic.doCmdSync("rm -f ${shellLiteral(hotPath)}")
+                        val sameAsHot = try {
+                            File(currentFile).canonicalPath == File(hotPath).canonicalPath
+                        } catch (_: Exception) {
+                            currentFile == hotPath
+                        }
+                        if (restoreOk && !sameAsHot && RootFile.fileExists(hotPath)) {
+                            val rmRes = KeepShellPublic.doCmdSync("rm -f ${shellLiteral(hotPath)} && echo OK")
+                            restoreOk = rmRes.trim().endsWith("OK")
                         }
 
                         val text = (restored ?: String(bytes, Charset.forName("UTF-8"))).replace("\r\n", "\n").trim()
                         runOnUiThread {
                             progress.hideDialog()
                             if (isFinishing || isDestroyed) return@runOnUiThread
+                            if (!restoreOk) {
+                                AppToast.show(this, "恢复备份失败", Toast.LENGTH_LONG)
+                                return@runOnUiThread
+                            }
                             encrypted = isEnc
                             thermal_config.setText(text)
                             updateFileInfoHeader()

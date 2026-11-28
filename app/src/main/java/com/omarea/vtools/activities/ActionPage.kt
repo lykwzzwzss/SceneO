@@ -31,6 +31,19 @@ import com.omarea.vtools.R
 import com.projectkr.shell.OpenPageHelper
 
 class ActionPage : ActivityBase() {
+    companion object {
+        private const val EXTRA_INTERNAL_TOKEN = "scene_internal_token"
+        private val INTERNAL_TOKEN = java.util.UUID.randomUUID().toString()
+
+        fun markInternalIntent(intent: Intent): Intent {
+            return intent.putExtra(EXTRA_INTERNAL_TOKEN, INTERNAL_TOKEN)
+        }
+
+        private fun isInternalIntent(intent: Intent?): Boolean {
+            return intent?.getStringExtra(EXTRA_INTERNAL_TOKEN) == INTERNAL_TOKEN
+        }
+    }
+
     private val action_page_fab: com.google.android.material.floatingactionbutton.FloatingActionButton get() = findViewById(R.id.action_page_fab)
     private val progressBarDialog = ProgressBarDialog(this)
     private var actionsLoaded = false
@@ -63,10 +76,14 @@ class ActionPage : ActivityBase() {
         if (intent.extras != null) {
             val extras = intent.extras
             if (extras != null && (extras.containsKey("page") || extras.containsKey("shortcutId"))) {
-                val page = if (extras.containsKey("page")) {
-                    extras.getSerializable("page") as PageNode?
-                } else {
-                    ActionShortcutManager(this@ActionPage).getShortcutTarget("" + extras.getString("shortcutId"))
+                val page = when {
+                    extras.containsKey("page") && isInternalIntent(intent) -> {
+                        extras.getSerializable("page") as? PageNode
+                    }
+                    extras.containsKey("shortcutId") -> {
+                        ActionShortcutManager(this@ActionPage).getShortcutTarget("" + extras.getString("shortcutId"))
+                    }
+                    else -> null
                 }
 
                 if (page != null) {

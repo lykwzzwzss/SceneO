@@ -200,6 +200,7 @@ class FloatPowercfgSelector(context: Context) {
             updateUI.run()
             val targetMode = selectedMode
             val isDynamic = dynamic
+            val gen = modeSwitchGen.incrementAndGet()
             val hadPrevMode = powerCfgSPF.contains(packageName)
             val prevSpfMode = powerCfgSPF.getString(packageName, null)
             if (isDynamic && !packageName.equals(context.packageName)) {
@@ -209,22 +210,29 @@ class FloatPowercfgSelector(context: Context) {
                     powerCfgSPF.edit().putString(packageName, targetMode).apply()
                 }
             }
-            GlobalScope.launch(Dispatchers.IO) {
+            modeSwitchExecutor.execute {
+                if (modeSwitchGen.get() != gen) {
+                    return@execute
+                }
                 val applied = modeSwitcher.applyPowercfgMode(targetMode, packageName)
                 if (!applied) {
-                    if (isDynamic && !packageName.equals(context.packageName)) {
-                        powerCfgSPF.edit().apply {
-                            if (hadPrevMode && prevSpfMode != null) putString(packageName, prevSpfMode) else remove(packageName)
-                        }.apply()
+                    if (modeSwitchGen.get() == gen) {
+                        if (isDynamic && !packageName.equals(context.packageName)) {
+                            powerCfgSPF.edit().apply {
+                                if (hadPrevMode && prevSpfMode != null) putString(packageName, prevSpfMode) else remove(packageName)
+                            }.apply()
+                        }
+                        view.post {
+                            if (modeSwitchGen.get() == gen) {
+                                selectedMode = prevMode
+                                updateUI.run()
+                            }
+                            com.omarea.common.ui.AppToast.show(context, "调度切换失败", Toast.LENGTH_SHORT)
+                        }
                     }
-                    view.post {
-                        selectedMode = prevMode
-                        updateUI.run()
-                        com.omarea.common.ui.AppToast.show(context, "调度切换失败", Toast.LENGTH_SHORT)
-                    }
-                    return@launch
+                    return@execute
                 }
-                if (isDynamic) {
+                if (isDynamic && modeSwitchGen.get() == gen) {
                     if (!packageName.equals(context.packageName)) {
                         reStartService(packageName, targetMode, alreadyApplied = true)
                     }
@@ -574,5 +582,7 @@ class FloatPowercfgSelector(context: Context) {
     companion object {
         private var mWindowManager: WindowManager? = null
         var isShown: Boolean? = false
+        private val modeSwitchGen = java.util.concurrent.atomic.AtomicInteger(0)
+        private val modeSwitchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 }
