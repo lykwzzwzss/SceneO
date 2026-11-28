@@ -350,10 +350,10 @@
                     android:layout_height="1dp"
                     android:background="#44888888" />
 
-                <com.omarea.common.ui.OverScrollGridView
+                <com.omarea.ui.HomeCoreGridView
                     android:id="@+id/cpu_core_list"
                     android:layout_width="match_parent"
-                    android:layout_height="170dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="4dp"
                     android:clickable="false"

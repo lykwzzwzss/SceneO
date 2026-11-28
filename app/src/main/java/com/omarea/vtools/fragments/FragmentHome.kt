@@ -67,7 +67,7 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     private val home_cpu_chat: com.omarea.ui.CpuBigBarView get() = view!!.findViewById(R.id.home_cpu_chat)
     private val cpu_soc_platform: android.widget.TextView get() = view!!.findViewById(R.id.cpu_soc_platform)
     private val cpu_core_total_load: android.widget.TextView get() = view!!.findViewById(R.id.cpu_core_total_load)
-    private val cpu_core_list: com.omarea.common.ui.OverScrollGridView get() = view!!.findViewById(R.id.cpu_core_list)
+    private val cpu_core_list: com.omarea.ui.HomeCoreGridView get() = view!!.findViewById(R.id.cpu_core_list)
     private val home_battery: android.widget.LinearLayout get() = view!!.findViewById(R.id.home_battery)
     private val home_battery_now: android.widget.TextView get() = view!!.findViewById(R.id.home_battery_now)
     private val home_battery_edit: android.widget.ImageView get() = view!!.findViewById(R.id.home_battery_edit)
@@ -119,11 +119,15 @@ class FragmentHome : androidx.fragment.app.Fragment() {
             val wide = isWideLandscape(view)
             val orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             if (resourceCards.orientation != orientation) {
-                resourceCards.orientation = orientation
-                for (card in listOf(memoryCard, gpuCard)) {
-                    card.layoutParams = (card.layoutParams as LinearLayout.LayoutParams).apply {
-                        width = if (wide) 0 else ViewGroup.LayoutParams.MATCH_PARENT
-                        weight = if (wide) 1f else 0f
+                view.post {
+                    if (this.view !== view) return@post
+                    resourceCards.orientation = orientation
+                    for (card in listOf(memoryCard, gpuCard)) {
+                        card.layoutParams = (card.layoutParams as LinearLayout.LayoutParams).apply {
+                            width = if (wide) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+                            height = if (wide) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+                            weight = if (wide) 1f else 0f
+                        }
                     }
                 }
             }
@@ -395,12 +399,8 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         val count = grid.adapter?.count ?: return
         if (count == 0 || grid.width == 0) return
         val columnLimit = if (isWideLandscape(requireView())) 8 else if (count < 6) 2 else 4
-        val columns = (grid.width / dp2px(76f)).coerceIn(1, minOf(columnLimit, count))
+        val columns = (grid.width / dp2px(68f)).coerceIn(1, minOf(columnLimit, count))
         if (grid.numColumns != columns) grid.numColumns = columns
-        val height = ((count + columns - 1) / columns) * dp2px(85f)
-        if (grid.layoutParams.height != height) {
-            grid.layoutParams = grid.layoutParams.apply { this.height = height }
-        }
     }
 
     private fun isWideLandscape(view: View): Boolean =
