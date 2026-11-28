@@ -16,11 +16,22 @@ android {
         aidl true
     }
     signingConfigs {
-        omarea_Signing {
-            keyAlias 'omarea.com'
-            keyPassword 'asdf1234'
-            storeFile file('D:/omoarea.jks')
-            storePassword 'asdf1234'
+        def keystorePropsFile = rootProject.file('keystore.properties')
+        def keystoreProps = new Properties()
+        if (keystorePropsFile.exists()) {
+            keystorePropsFile.withInputStream { keystoreProps.load(it) }
+        }
+        def releaseStoreFile = keystoreProps.getProperty('storeFile') ?: System.getenv('SCENEO_STORE_FILE')
+        def releaseStorePassword = keystoreProps.getProperty('storePassword') ?: System.getenv('SCENEO_STORE_PASSWORD')
+        def releaseKeyAlias = keystoreProps.getProperty('keyAlias') ?: System.getenv('SCENEO_KEY_ALIAS')
+        def releaseKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.getenv('SCENEO_KEY_PASSWORD')
+        if (releaseStoreFile && file(releaseStoreFile).exists()) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
     compileSdk 36
@@ -56,7 +67,9 @@ android {
             zipAlignEnabled true
             debuggable false
             jniDebuggable = false
-            // signingConfig signingConfigs.omarea_Signing
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
         }
         release_mini {
             shrinkResources true
@@ -93,6 +106,9 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+    }
+    lint {
+        disable 'ExpiredTargetSdkVersion'
     }
     ndkVersion '28.2.13676358'
 }
