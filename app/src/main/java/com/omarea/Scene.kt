@@ -46,9 +46,17 @@ class Scene : Application() {
                 return config!!
             }
 
+        public fun isSystemDarkMode(ctx: Context): Boolean {
+            return (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
+
         public val isNightMode: Boolean
             get() {
-                return nightMode
+                return try {
+                    isSystemDarkMode(context)
+                } catch (_: Throwable) {
+                    nightMode
+                }
             }
 
         public fun getBoolean(key: String, defaultValue: Boolean): Boolean {
@@ -161,7 +169,7 @@ class Scene : Application() {
         } catch (ex: Exception) {
         }
         */
-        nightMode = ((newConfig.uiMode and Configuration.UI_MODE_NIGHT_YES) != 0)
+        nightMode = isSystemDarkMode(this)
     }
 
     override fun onCreate() {
@@ -174,16 +182,7 @@ class Scene : Application() {
         context = this
         CrashHandler().init(this)
 
-        /*
-        val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-        if (uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES) {
-            setAppTheme(R.style.AppThemeNight)
-        }
-        */
-        val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-        if (uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES) {
-            nightMode = true
-        }
+        nightMode = isSystemDarkMode(this)
         thisPackageName = this.packageName
 
         // 安装busybox

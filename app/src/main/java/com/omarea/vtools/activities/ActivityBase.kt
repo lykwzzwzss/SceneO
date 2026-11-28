@@ -15,15 +15,13 @@ import com.omarea.vtools.R
 open class ActivityBase : AppCompatActivity() {
     public lateinit var themeMode: ThemeMode
     override fun onCreate(savedInstanceState: Bundle?, persistentState: PersistableBundle?) {
-        super.onCreate(savedInstanceState, persistentState)
-
         this.themeMode = ThemeSwitch.switchTheme(this)
+        super.onCreate(savedInstanceState, persistentState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
         this.themeMode = ThemeSwitch.switchTheme(this)
+        super.onCreate(savedInstanceState)
     }
 
     protected val context: Context

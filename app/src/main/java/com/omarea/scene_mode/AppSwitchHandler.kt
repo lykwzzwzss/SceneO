@@ -80,7 +80,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         if (timer == null && screenOn && screenState.isScreenOn()) {
             if (screenOn) {
                 timer = Timer(true).apply {
-                    val interval = 6
+                    val interval = 1
                     scheduleAtFixedRate(object : TimerTask() {
                         private var ticks = 0
                         override fun run() {

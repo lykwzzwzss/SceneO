@@ -51,6 +51,7 @@ internal class AlwaysNotification(
     @Volatile
     private var notificationManager: NotificationManager? = null
     private var globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+    private val batteryManager: BatteryManager? = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
 
     private fun getAppName(packageName: String): CharSequence? {
         try {
@@ -103,7 +104,21 @@ internal class AlwaysNotification(
         val modeIcon = getModImage(mode)
 
         try {
-            val currentMa = GlobalStatus.batteryCurrentNow
+            val bm = batteryManager
+            var currentMa = GlobalStatus.batteryCurrentNow
+            if (bm != null) {
+                val rawCur = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                if (rawCur != Long.MIN_VALUE && rawCur != Long.MAX_VALUE) {
+                    val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+                    val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
+                    currentMa = rawCur / safeUnit
+                    GlobalStatus.batteryCurrentNow = currentMa
+                }
+                val cap = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                if (cap in 0..100) {
+                    GlobalStatus.batteryCapacity = cap
+                }
+            }
             val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
             if (currentMa != Long.MIN_VALUE && currentMa != Long.MAX_VALUE) {
                 val powerW = (currentMa * voltageV) / 1000.0
@@ -172,11 +187,11 @@ internal class AlwaysNotification(
     }
 
     private fun getRemoteViews(): RemoteViews {
-        val layout = (if (Scene.isNightMode && globalSPF.getBoolean(SpfConfig.GLOBAL_NIGHT_BLACK_NOTIFICATION, false)) {
+        val layout = if (Scene.isSystemDarkMode(context)) {
             R.layout.layout_notification_dark
         } else {
             R.layout.layout_notification
-        })
+        }
         return RemoteViews(context.packageName, layout)
     }
 

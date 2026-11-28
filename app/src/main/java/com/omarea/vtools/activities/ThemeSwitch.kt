@@ -45,8 +45,7 @@ object ThemeSwitch {
         }
 
         if (theme < 0) {
-            val uiModeManager = activity.applicationContext.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-            themeMode.isDarkMode = uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES
+            themeMode.isDarkMode = com.omarea.Scene.isSystemDarkMode(activity.applicationContext)
 
             val themeId = when (theme) {
                 -2 -> {
@@ -62,14 +61,12 @@ object ThemeSwitch {
                     R.style.AppThemeWhite
                 }
                 else -> {
-                    // AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
                     if (themeMode.isDarkMode) {
                         themeMode.isLightStatusBar = false
-                        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
                         R.style.AppThemeNoActionBarNight
                     } else {
                         themeMode.isLightStatusBar = true
-                        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
                         R.style.AppThemeWhite
                     }
                 }
@@ -79,11 +76,9 @@ object ThemeSwitch {
             }
             activity.setTheme(themeId)
 
-            if (themeMode.isLightStatusBar) {
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
-                    isAppearanceLightStatusBars = true
-                    isAppearanceLightNavigationBars = true
-                }
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+                isAppearanceLightStatusBars = themeMode.isLightStatusBar
+                isAppearanceLightNavigationBars = themeMode.isLightStatusBar
             }
         } else if (theme == 10) {
             val wallpaper = WallpaperManager.getInstance(activity)

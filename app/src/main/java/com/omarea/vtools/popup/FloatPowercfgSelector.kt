@@ -126,7 +126,7 @@ class FloatPowercfgSelector(context: Context) {
         store.close()
 
         val globalSPF = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-        val isNight = Scene.isNightMode || globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_NIGHT_MODE, false)
+        val isNight = Scene.isSystemDarkMode(context) || globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_NIGHT_MODE, false)
         val themedContext = android.view.ContextThemeWrapper(
             context,
             if (isNight) R.style.AppThemeNight else R.style.AppThemeLight
