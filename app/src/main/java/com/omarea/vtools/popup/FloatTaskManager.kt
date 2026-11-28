@@ -159,11 +159,18 @@ class FloatTaskManager(rawContext: Context) {
     private fun setup() {
         locked = false
 
-        mView = LayoutInflater.from(context).inflate(R.layout.fw_process, null)
+        val globalSPF = context.getSharedPreferences(com.omarea.store.SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
+        val isNight = Scene.isSystemDarkMode(context) || globalSPF.getBoolean(com.omarea.store.SpfConfig.GLOBAL_SPF_NIGHT_MODE, false)
+        val themedContext = ContextThemeWrapper(
+            context,
+            if (isNight) R.style.AppThemeNight else R.style.AppThemeLight
+        )
+
+        mView = LayoutInflater.from(themedContext).inflate(R.layout.fw_process, null)
         // mView?.setBackgroundColor(Color.WHITE)
 
         val process_list = mView?.findViewById<ListView>(R.id.process_list)!!.apply {
-            adapter = AdapterProcessMini(this.context)
+            adapter = AdapterProcessMini(themedContext)
         }
         val fw_float_minimize = mView?.findViewById<ImageButton>(R.id.fw_float_minimize)!!
         val process_filter = mView?.findViewById<TextView>(R.id.process_filter)!!
