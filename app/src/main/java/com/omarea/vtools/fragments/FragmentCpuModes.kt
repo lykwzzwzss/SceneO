@@ -50,6 +50,7 @@ import java.nio.charset.Charset
 import java.util.*
 
 class FragmentCpuModes : Fragment() {
+    private val config_source_row: android.view.View get() = view!!.findViewById(R.id.config_source_row)
     private val config_author: android.widget.TextView get() = view!!.findViewById(R.id.config_author)
     private val config_author_icon: android.widget.ImageButton get() = view!!.findViewById(R.id.config_author_icon)
     private val cpu_config_p0: android.widget.LinearLayout get() = view!!.findViewById(R.id.cpu_config_p0)
@@ -62,7 +63,6 @@ class FragmentCpuModes : Fragment() {
     private val dynamic_control_opts2: com.omarea.ui.UMExpandLayout get() = view!!.findViewById(R.id.dynamic_control_opts2)
     private val first_mode: android.widget.Spinner get() = view!!.findViewById(R.id.first_mode)
     private val sleep_mode: android.widget.Spinner get() = view!!.findViewById(R.id.sleep_mode)
-    private val strict_mode: android.widget.Switch get() = view!!.findViewById(R.id.strict_mode)
     private val delay_switch: android.widget.Switch get() = view!!.findViewById(R.id.delay_switch)
     private val dynamic_control_toggle: android.widget.ImageView get() = view!!.findViewById(R.id.dynamic_control_toggle)
     private val extreme_performance: android.widget.LinearLayout get() = view!!.findViewById(R.id.extreme_performance)
@@ -185,12 +185,6 @@ class FragmentCpuModes : Fragment() {
                 .setDuration(150).start()
         }
 
-        strict_mode.isChecked = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
-        strict_mode.setOnClickListener {
-            val checked = (it as CompoundButton).isChecked
-            globalSPF.edit().putBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, checked).apply()
-        }
-
         delay_switch.isChecked = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DELAY, false)
         delay_switch.setOnClickListener {
             val checked = (it as CompoundButton).isChecked
@@ -227,6 +221,7 @@ class FragmentCpuModes : Fragment() {
                 chooseConfigSource()
             }
         }
+        config_source_row.setOnClickListener(sourceClick)
         config_author_icon.setOnClickListener(sourceClick)
         config_author.setOnClickListener(sourceClick)
 

@@ -25,6 +25,7 @@
                 android:paddingBottom="16dp">
 
                 <LinearLayout
+                    android:id="@+id/config_source_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/activity_vertical_margin"
@@ -34,16 +35,21 @@
 
                     <TextView
                         style="@style/textTitle"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="@string/source_author" />
 
                     <TextView
                         android:id="@+id/config_author"
                         style="@style/textDefault"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="end"
+                        android:maxLines="1"
                         android:text="@string/app_name"
                         android:textColor="?android:colorAccent" />
 
@@ -63,7 +69,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="70dp"
+                    android:layout_height="56dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -96,14 +102,6 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/powersave"
-                                android:textColor="@android:color/white" />
-
-                            <TextView
-                                style="@style/textSmall"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:alpha="0.6"
-                                android:text="@string/powersave_desc"
                                 android:textColor="@android:color/white" />
                         </LinearLayout>
 
@@ -140,14 +138,6 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/balance"
                                 android:textColor="@android:color/white" />
-
-                            <TextView
-                                style="@style/textSmall"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:alpha="0.6"
-                                android:text="@string/balance_desc"
-                                android:textColor="@android:color/white" />
                         </LinearLayout>
 
                     </LinearLayout>
@@ -156,7 +146,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="70dp"
+                    android:layout_height="56dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -189,14 +179,6 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/performance"
-                                android:textColor="@android:color/white" />
-
-                            <TextView
-                                style="@style/textSmall"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:alpha="0.6"
-                                android:text="@string/performance_desc"
                                 android:textColor="@android:color/white" />
                         </LinearLayout>
 
@@ -232,14 +214,6 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/fast"
-                                android:textColor="@android:color/white" />
-
-                            <TextView
-                                style="@style/textSmall"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:alpha="0.6"
-                                android:text="@string/fast_desc"
                                 android:textColor="@android:color/white" />
                         </LinearLayout>
 
@@ -418,30 +392,6 @@
                                     android:layout_height="wrap_content"
                                     android:layout_gravity="center_vertical|right"
                                     android:entries="@array/sleep_powercfg_mode_options" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="@dimen/activity_vertical_margin"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingEnd="8dp">
-
-                                <com.omarea.ui.HelpIcon
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    app:text="@string/schedule_enhanced_desc" />
-
-                                <Switch
-                                    android:id="@+id/strict_mode"
-                                    style="@style/textTitle"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_gravity="center_vertical"
-                                    android:layout_weight="1"
-                                    android:text="@string/schedule_enhanced" />
-
                             </LinearLayout>
 
                             <LinearLayout

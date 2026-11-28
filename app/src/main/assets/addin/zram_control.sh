@@ -42,7 +42,8 @@ if [ "$requested_size" = "$old_size" ] && {
 fi
 
 # The backing device can be owned by the system; resetting zram would detach it.
-if [ -e "$node/backing_dev" ]; then
+# Allow disabling ZRAM (requested_size = 0) since the user explicitly wants it off.
+if [ "$requested_size" != 0 ] && [ -e "$node/backing_dev" ]; then
     backing=$(cat "$node/backing_dev") || fail FAILED_UNCHANGED
     [ "$backing" = none ] || fail BACKING
 fi
@@ -69,12 +70,12 @@ configure() {
     size=$1
     algorithm=$2
     [ "$(cat "$node/disksize")" = 0 ] || return 1
+    [ "$size" != 0 ] || return 0
     printf '%s\n' "$algorithm" > "$node/comp_algorithm" || return 1
     case "$(cat "$node/comp_algorithm")" in
         *"[$algorithm]"*) ;;
         *) return 1 ;;
     esac
-    [ "$size" != 0 ] || return 0
     printf '%s\n' "$size" > "$node/disksize" &&
         [ "$(cat "$node/disksize")" = "$size" ]
 }

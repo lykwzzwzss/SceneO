@@ -230,9 +230,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             lastModePackage = packageName
             if (dynamicCore) {
                 val mode = spfPowercfg.getString(packageName, firstMode)!!
-                if (
-                        mode != IGONED && (lastMode != mode || spfGlobal.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false))
-                ) {
+                if (mode != IGONED && lastMode != mode) {
                     if (spfGlobal.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DELAY, false)) {
                         delayToggleConfig(mode, packageName)
                     } else {

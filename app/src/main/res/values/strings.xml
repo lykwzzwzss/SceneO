@@ -324,7 +324,7 @@
     <string name="global_default">全局默认</string>
     <string name="unknown_mode">未知模式</string>
     <string name="powersave_desc">老年人直呼内行</string>
-    <string name="balance_desc">慢点 世界赏心悦目</string>
+    <string name="balance_desc">此乃中庸之道</string>
     <string name="performance_desc">玩把游戏压压惊</string>
     <string name="fast_desc">快乐总是短暂的</string>
     <string name="not_support_config">未找到可用的模式配置脚本</string>
@@ -519,7 +519,7 @@
     <string name="source_perf">Uperf Game Turbo (吟惋兮)</string>
     <string name="source_undefined">未配置</string>
     <string name="source_unknown">未知</string>
-    <string name="source_author">配置源：</string>
+    <string name="source_author">配置源</string>
     <string name="notification_filter">通知过滤服务</string>
 
     <string name="miui_thermal_desc">点击上方「打开」或右上角菜单选择温控文件；也可使用「导出 .txt」交由 AI 按内置规则修改后，再通过「导入 .txt」校验写回。\n\n重要风险提示与免责声明：\n修改温控配置属于高风险系统操作，可能导致设备过热、充电异常、性能异常甚至无法开机（卡米/变砖）。即使已安装救砖模块，亦不能保证在所有系统、内核或硬件环境下 100% 恢复。请务必先做好完整数据备份并自行承担修改风险，作者及本软件不对因修改温控造成的任何数据丢失或硬件损坏负责。</string>

@@ -78,17 +78,17 @@ open class ModeSwitcher {
                 combined.contains("ASOPT_VERSIONCODE")
             ) {
                 val tags = mutableListOf<String>()
-                if (hasAsopt) tags.add("含ASOPT")
+                if (hasAsopt) tags.add("ASOPT")
                 if (isDisabled) tags.add("已禁用") else if (!hasBridge) tags.add("待重启")
                 val suffix = if (tags.isEmpty()) "" else " · " + tags.joinToString(" · ")
-                return "Uperf Game Turbo (吟惋兮$suffix)"
+                return "Uperf GT$suffix"
             }
             if (combined.contains("yc9559", ignoreCase = true) ||
                 combined.contains("Matt Yang", ignoreCase = true) ||
                 moduleProp.contains("id=uperf")
             ) {
                 val status = if (isDisabled) " · 已禁用" else if (!hasBridge) " · 待重启" else ""
-                return "Uperf (yc9559$status)"
+                return "Uperf$status"
             }
             if (jsonText.startsWith("{")) {
                 try {
@@ -108,10 +108,10 @@ open class ModeSwitcher {
                     detectOutsideSourceName()
                 }
                 "SOURCE_SCENE_CONSERVATIVE" -> {
-                    "Uperf (yc9559)"
+                    "Uperf"
                 }
                 "SOURCE_SCENE_ACTIVE" -> {
-                    "Uperf Game Turbo (吟惋兮)"
+                    "Uperf GT"
                 }
                 "SOURCE_SCENE_CUSTOM" -> {
                     "自定义"
@@ -256,15 +256,7 @@ open class ModeSwitcher {
             if (!inited || lastInitProvider != provider) initProvider()
             if (!inited || configProvider.isEmpty()) return false
 
-            val dynamic = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
-            val strictMode = Scene.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_STRICT, false)
-            val topApp = if (dynamic && strictMode) packageName else ""
-            val task = if (provider == PROVIDER_INSIDE && dynamic && strictMode) {
-                " 'task${SystemClock.elapsedRealtime()}'"
-            } else {
-                ""
-            }
-            keepShellExec("export top_app='$topApp'\nsh \"$configProvider\" '$mode'$task > /dev/null 2>&1")
+            keepShellExec("export top_app=''\nsh \"$configProvider\" '$mode' > /dev/null 2>&1")
         }
         if (applied) setCurrentPowercfg(mode)
         return applied
