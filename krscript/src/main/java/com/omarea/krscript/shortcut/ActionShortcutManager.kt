@@ -72,8 +72,7 @@ class ActionShortcutManager(private var context: Context) {
                             return true
                         }
                     }
-                    shortcutManager.requestPinShortcut(info, shortcutCallbackIntent.intentSender)
-                    return true
+                    return shortcutManager.requestPinShortcut(info, shortcutCallbackIntent.intentSender)
                 } else {
                     return false
                 }

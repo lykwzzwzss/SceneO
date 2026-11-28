@@ -58,8 +58,4 @@ open class ActivityBase : AppCompatActivity() {
         } catch (ex: Exception) {
         }
     }
-
-    override fun onDestroy() {
-        super.onDestroy()
-    }
 }

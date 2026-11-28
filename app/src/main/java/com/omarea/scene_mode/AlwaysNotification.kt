@@ -87,19 +87,9 @@ internal class AlwaysNotification(
     //显示通知
     internal fun notify() {
         try {
-            var currentMode = getCurrentPowerMode()
-            if (currentMode.length == 0) {
-                currentMode = ""
-            }
-
-            var currentApp = getCurrentPowermodeApp()
-            if (currentApp.isEmpty()) {
-                currentApp = "android"
-
-                notifyPowerModeChange(currentApp, currentMode)
-            } else {
-                notifyPowerModeChange(currentApp, currentMode)
-            }
+            val currentMode = getCurrentPowerMode()
+            val currentApp = getCurrentPowermodeApp().ifEmpty { "android" }
+            notifyPowerModeChange(currentApp, currentMode)
         } catch (ex: Exception) {
             android.util.Log.w("SceneNotify", "update notification failed: " + ex.message)
         }

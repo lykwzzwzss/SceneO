@@ -196,7 +196,8 @@ class FloatPowercfgSelector(context: Context) {
             }
         }
 
-        val applyMode: (String) -> Unit = { prevMode ->
+        var lastConfirmedMode = selectedMode
+        val applyMode: () -> Unit = {
             updateUI.run()
             val targetMode = selectedMode
             val isDynamic = dynamic
@@ -217,14 +218,21 @@ class FloatPowercfgSelector(context: Context) {
                 val applied = modeSwitcher.applyPowercfgMode(targetMode, packageName)
                 if (!applied) {
                     if (modeSwitchGen.get() == gen) {
+                        val rollbackMode = lastConfirmedMode
                         if (isDynamic && !packageName.equals(context.packageName)) {
                             powerCfgSPF.edit().apply {
-                                if (hadPrevMode && prevSpfMode != null) putString(packageName, prevSpfMode) else remove(packageName)
+                                if (rollbackMode == defaultMode) {
+                                    remove(packageName)
+                                } else if (hadPrevMode && prevSpfMode != null && rollbackMode == prevSpfMode) {
+                                    putString(packageName, prevSpfMode)
+                                } else {
+                                    putString(packageName, rollbackMode)
+                                }
                             }.apply()
                         }
                         view.post {
                             if (modeSwitchGen.get() == gen) {
-                                selectedMode = prevMode
+                                selectedMode = rollbackMode
                                 updateUI.run()
                             }
                             com.omarea.common.ui.AppToast.show(context, "调度切换失败", Toast.LENGTH_SHORT)
@@ -232,6 +240,7 @@ class FloatPowercfgSelector(context: Context) {
                     }
                     return@execute
                 }
+                lastConfirmedMode = targetMode
                 if (isDynamic && modeSwitchGen.get() == gen) {
                     if (!packageName.equals(context.packageName)) {
                         reStartService(packageName, targetMode, alreadyApplied = true)
@@ -255,12 +264,12 @@ class FloatPowercfgSelector(context: Context) {
                 if (dynamic) {
                     val mode = powerCfgSPF.getString(packageName, defaultMode)
                     if (mode != null && selectedMode != mode) {
-                        val prevMode = selectedMode
                         selectedMode = mode
-                        applyMode(prevMode)
+                        applyMode()
                     }
                 } else {
                     selectedMode = ModeSwitcher.getCurrentPowerMode()
+                    lastConfirmedMode = selectedMode
                     updateUI.run()
                 }
             }
@@ -283,35 +292,30 @@ class FloatPowercfgSelector(context: Context) {
         if (modeConfigCompleted) {
             btn_powersave.setOnClickListener {
                 hapticFeedback(it)
-                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.POWERSAVE
-                applyMode(prevMode)
+                applyMode()
             }
             btn_defaultmode.setOnClickListener {
                 hapticFeedback(it)
-                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.BALANCE
-                applyMode(prevMode)
+                applyMode()
             }
             btn_gamemode.setOnClickListener {
                 hapticFeedback(it)
-                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.PERFORMANCE
-                applyMode(prevMode)
+                applyMode()
             }
             btn_fastmode.setOnClickListener {
                 hapticFeedback(it)
-                val prevMode = selectedMode
                 selectedMode = ModeSwitcher.FAST
-                applyMode(prevMode)
+                applyMode()
             }
             btn_ignore.setOnClickListener {
                 hapticFeedback(it)
                 if (dynamic) {
                     if (selectedMode != ModeSwitcher.IGONED) {
-                        val prevMode = selectedMode
                         selectedMode = ModeSwitcher.IGONED
-                        applyMode(prevMode)
+                        applyMode()
                         com.omarea.common.ui.AppToast.show(context, "请返回桌面后重新打开当前活动应用，以便使配置生效~", Toast.LENGTH_LONG)
                     }
                 } else {

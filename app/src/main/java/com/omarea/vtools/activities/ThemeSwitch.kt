@@ -38,8 +38,8 @@ object ThemeSwitch {
 
         val theme = globalSPF!!.getInt(SpfConfig.GLOBAL_SPF_THEME, -1)
 
-        // 设置壁纸作为背景需要读取外置存储权限（如果没权限，就恢复默认主题）
-        if (theme == 10 && !(checkPermission(activity, Manifest.permission.READ_EXTERNAL_STORAGE) && checkPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE))) {
+        // 已移除壁纸背景主题，兼容旧配置回退到跟随系统
+        if (theme == 10) {
             globalSPF!!.edit().remove(SpfConfig.GLOBAL_SPF_THEME).apply()
             return switchTheme(activity)
         }
