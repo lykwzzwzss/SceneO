@@ -19,7 +19,7 @@ import com.omarea.common.model.SelectItem
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.shell.ShellTranslation
 import com.omarea.common.ui.DialogHelper
-import com.omarea.common.ui.DialogItemChooser
+import com.omarea.common.ui.DialogItemChooserMini
 import com.omarea.data.GlobalStatus
 import com.omarea.library.device.GpuInfo
 import com.omarea.library.shell.*
@@ -183,17 +183,32 @@ class FragmentHome : androidx.fragment.app.Fragment() {
 
         // 点击CPU核心 查看详细参数
         cpu_core_list.setOnItemClickListener { _, _, position, _ ->
-            CpuFrequencyUtil.getCoregGovernorParams(position)?.run {
-                val msg = StringBuilder()
-                for (param in this) {
+            val hostActivity = activity ?: return@setOnItemClickListener
+            val governor = CpuFrequencyUtil.getCoreGovernor(position)
+            val params = CpuFrequencyUtil.getCoregGovernorParams(position)
+            val formatFreq = { raw: String? ->
+                val khz = raw?.trim()?.toLongOrNull()
+                if (khz != null && khz > 0) "${khz / 1000} MHz" else "--"
+            }
+            val minFreq = formatFreq(minFreqList[position])
+            val maxFreq = formatFreq(maxFreqList[position])
+            val msg = StringBuilder()
+            msg.append("当前调速器：").append(if (governor.isNotEmpty()) governor else "未知")
+            msg.append("\n频率范围：").append(minFreq).append(" ~ ").append(maxFreq)
+            if (params != null && params.isNotEmpty()) {
+                msg.append("\n")
+                for (param in params) {
                     msg.append("\n")
                     msg.append(param.key)
                     msg.append("：")
                     msg.append(param.value)
-                    msg.append("\n")
                 }
-                DialogHelper.helpInfo(activity!!, "Governor Params", msg.toString())
+            } else if (governor.isNotEmpty()) {
+                msg.append("\n\n当前调速器（").append(governor).append("）无可调参数")
+            } else {
+                msg.append("\n\n无法读取当前核心调速器信息（核心可能已离线或无权限）")
             }
+            DialogHelper.helpInfo(hostActivity, "CPU$position 调速器参数", msg.toString())
         }
 
         staticInfoBound = false
@@ -515,31 +530,37 @@ class FragmentHome : androidx.fragment.app.Fragment() {
     private fun setCpuOnline() {
         val activity = (activity as ActivityBase?)
         if (activity != null) {
-            val options = ArrayList<SelectItem>().apply {
-                for (i in 0 until coreCount) {
-                    add(SelectItem().apply {
-                        title = "CPU $i"
-                        value = "" + i
-                        selected = CpuFrequencyUtil.getCoreOnlineState(i)
-                    })
+            val options = ArrayList<SelectItem>()
+            val selectedOptions = ArrayList<SelectItem>()
+            for (i in 0 until coreCount) {
+                val online = CpuFrequencyUtil.getCoreOnlineState(i)
+                val item = SelectItem().apply {
+                    title = "CPU $i"
+                    value = "" + i
+                    selected = online
+                }
+                options.add(item)
+                if (online) {
+                    selectedOptions.add(item)
                 }
             }
-            DialogItemChooser(activity.themeMode.isDarkMode, options, true, object : DialogItemChooser.Callback {
-                override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
-                    if (status.isNotEmpty() && status.find { it } != null) {
-                        GlobalScope.launch(Dispatchers.IO) {
-                            status.forEachIndexed { index, b ->
-                                CpuFrequencyUtil.setCoreOnlineState(index, b)
+            DialogItemChooserMini(activity, options, selectedOptions, true)
+                .setTitle(getString(R.string.home_core_switch))
+                .setCallback(object : DialogItemChooserMini.Callback {
+                    override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
+                        if (status.isNotEmpty() && status.find { it } != null) {
+                            GlobalScope.launch(Dispatchers.IO) {
+                                status.forEachIndexed { index, b ->
+                                    CpuFrequencyUtil.setCoreOnlineState(index, b)
+                                }
+                                updateInfo()
                             }
-                            updateInfo()
+                        } else {
+                            com.omarea.common.ui.AppToast.show(activity, getString(R.string.home_core_required), Toast.LENGTH_SHORT)
                         }
-                    } else {
-                        com.omarea.common.ui.AppToast.show(activity,  getString(R.string.home_core_required), Toast.LENGTH_SHORT)
                     }
-                }
-            }, true)
-            .setTitle(getString(R.string.home_core_switch))
-            .show(activity.supportFragmentManager, "home-cpu-control")
+                })
+                .show()
         }
     }
 

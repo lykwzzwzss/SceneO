@@ -128,19 +128,49 @@ public class CpuFrequencyUtils {
         return KernelProrp.INSTANCE.getProp(scaling_governor.replace("cpu0", core));
     }
 
+    public String getCoreGovernor(int core) {
+        String gov = getCurrentScalingGovernor("cpu" + core);
+        if (gov == null) {
+            return "";
+        }
+        gov = gov.trim();
+        return "error".equals(gov) ? "" : gov;
+    }
+
     public HashMap<String, String> getCurrentScalingGovernorParams(Integer cluster) {
         if (!validCluster(cluster)) {
             return null;
         }
         String cpu = "cpu" + getClusterInfo().get(cluster)[0];
         String governor = getCurrentScalingGovernor(cpu);
-        return new FileValueMap().mapFileValue(cpu_dir.replace("cpu0", cpu) + "cpufreq/" + governor);
+        if (governor == null || governor.trim().isEmpty() || "error".equals(governor.trim())) {
+            return new HashMap<>();
+        }
+        governor = governor.trim();
+        HashMap<String, String> params = new FileValueMap().mapFileValue(cpu_dir.replace("cpu0", cpu) + "cpufreq/" + governor);
+        if (params == null || params.isEmpty()) {
+            HashMap<String, String> globalParams = new FileValueMap().mapFileValue("/sys/devices/system/cpu/cpufreq/" + governor);
+            if (globalParams != null && !globalParams.isEmpty()) {
+                return globalParams;
+            }
+        }
+        return params;
     }
 
     public HashMap<String, String> getCoregGovernorParams(Integer cluster) {
         String cpu = "cpu" + cluster;
-        String governor = getCurrentScalingGovernor(cpu);
-        return new FileValueMap().mapFileValue(cpu_dir.replace("cpu0", cpu) + "cpufreq/" + governor);
+        String governor = getCoreGovernor(cluster);
+        if (governor.isEmpty()) {
+            return new HashMap<>();
+        }
+        HashMap<String, String> params = new FileValueMap().mapFileValue(cpu_dir.replace("cpu0", cpu) + "cpufreq/" + governor);
+        if (params == null || params.isEmpty()) {
+            HashMap<String, String> globalParams = new FileValueMap().mapFileValue("/sys/devices/system/cpu/cpufreq/" + governor);
+            if (globalParams != null && !globalParams.isEmpty()) {
+                return globalParams;
+            }
+        }
+        return params;
     }
 
     public boolean setMinFrequency(String minFrequency, Integer cluster) {
