@@ -2,15 +2,18 @@
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 #define ABSTRACT_SOCK_NAME "scene_vtools_sampler_v1"
 #define BUF_SIZE 4096
+#define IO_TIMEOUT_US 500000
 
 static volatile sig_atomic_t g_running = 1;
 static uid_t g_allowed_uid = 0;
@@ -18,6 +21,50 @@ static uid_t g_allowed_uid = 0;
 static void on_signal(int sig) {
     (void) sig;
     g_running = 0;
+}
+
+static void send_all(int fd, const char *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        sent += (size_t) n;
+    }
+}
+
+static ssize_t recv_line(int fd, char *buf, size_t buf_sz) {
+    if (buf_sz < 2) return -1;
+    size_t total = 0;
+    while (total < buf_sz - 1) {
+        ssize_t n = recv(fd, buf + total, buf_sz - 1 - total, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) break;
+        total += (size_t) n;
+        if (memchr(buf + total - (size_t) n, '\n', (size_t) n) != NULL) {
+            break;
+        }
+    }
+    buf[total] = '\0';
+    return (ssize_t) total;
+}
+
+static int is_allowed_read_path(const char *path) {
+    if (!path || path[0] == '\0') return 0;
+    if (strncmp(path, "/sys/", 5) != 0 && strncmp(path, "/proc/", 6) != 0) {
+        return 0;
+    }
+    if (strstr(path, "..") != NULL) return 0;
+    for (const unsigned char *p = (const unsigned char *) path; *p != '\0'; p++) {
+        if (*p < 0x20 || *p == 0x7f) return 0;
+    }
+    return 1;
 }
 
 static int read_long_checked(const char *path, long *out) {
@@ -46,7 +93,8 @@ static void handle_bat(int client_fd) {
         n = snprintf(resp, sizeof(resp), "volt=NA|temp=NA\n");
     }
     if (n > 0) {
-        send(client_fd, resp, (size_t) n, MSG_NOSIGNAL);
+        size_t len = (size_t) n < sizeof(resp) ? (size_t) n : sizeof(resp) - 1;
+        send_all(client_fd, resp, len);
     }
 }
 
@@ -96,51 +144,61 @@ static void handle_sample(int client_fd) {
         mem_total, mem_avail, swap_total, swap_free
     );
     if (n > 0) {
-        send(client_fd, resp, (size_t) n, MSG_NOSIGNAL);
+        size_t len = (size_t) n < sizeof(resp) ? (size_t) n : sizeof(resp) - 1;
+        send_all(client_fd, resp, len);
     }
 }
 
 static void handle_client(int client_fd) {
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = IO_TIMEOUT_US;
+    setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
     struct ucred cred;
     socklen_t cred_len = sizeof(cred);
-    if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) == 0) {
-        if (cred.uid != 0 && (g_allowed_uid == 0 || cred.uid != g_allowed_uid)) {
-            close(client_fd);
-            return;
-        }
+    if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
+        cred_len != sizeof(cred)) {
+        close(client_fd);
+        return;
+    }
+    if (cred.uid != 0 && (g_allowed_uid == 0 || cred.uid != g_allowed_uid)) {
+        close(client_fd);
+        return;
     }
 
     char req[512];
-    ssize_t r = recv(client_fd, req, sizeof(req) - 1, 0);
+    ssize_t r = recv_line(client_fd, req, sizeof(req));
     if (r <= 0) {
         close(client_fd);
         return;
     }
-    req[r] = '\0';
     while (r > 0 && (req[r - 1] == '\n' || req[r - 1] == '\r')) {
         req[--r] = '\0';
     }
 
     if (strcmp(req, "PING") == 0) {
-        send(client_fd, "PONG\n", 5, MSG_NOSIGNAL);
+        send_all(client_fd, "PONG\n", 5);
     } else if (strcmp(req, "BAT") == 0) {
         handle_bat(client_fd);
     } else if (strcmp(req, "SAMPLE") == 0) {
         handle_sample(client_fd);
     } else if (strncmp(req, "READ ", 5) == 0) {
+        const char *path = req + 5;
         char val[BUF_SIZE];
-        if (read_first_line(req + 5, val, sizeof(val) - 2) == 0) {
+        if (is_allowed_read_path(path) && read_first_line(path, val, sizeof(val) - 2) == 0) {
             size_t len = strlen(val);
             val[len++] = '\n';
-            send(client_fd, val, len, MSG_NOSIGNAL);
+            send_all(client_fd, val, len);
         } else {
-            send(client_fd, "ERR\n", 4, MSG_NOSIGNAL);
+            send_all(client_fd, "ERR\n", 4);
         }
     } else if (strcmp(req, "QUIT") == 0) {
-        send(client_fd, "BYE\n", 4, MSG_NOSIGNAL);
+        send_all(client_fd, "BYE\n", 4);
         g_running = 0;
     } else {
-        send(client_fd, "ERR\n", 4, MSG_NOSIGNAL);
+        send_all(client_fd, "ERR\n", 4);
     }
     close(client_fd);
 }
