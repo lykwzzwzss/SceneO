@@ -396,7 +396,21 @@ pub fn read_battery(current_unit: i32) -> Option<BatteryReading> {
         current_unit
     } as i64;
     let raw_cur = read_sysfs_i64("/sys/class/power_supply/battery/current_now")?;
-    let current_ma = raw_cur.checked_div(safe_unit)?;
+    // current_now 的单位跟驱动走：高通和部分 MTK 给微安（-1500000），
+    // realme / OPLUS 这类直接给毫安（-63）。配置按微安算（单位绝对值 >= 1000）
+    // 却读回个位数时，说明驱动给的是毫安 —— 先补到微安再换算。
+    // 用户手动校准成 ±1（表示 raw 本身就是毫安）时走原路径，不覆盖他的手选。
+    // current_max 与 current_now 同单位、量级更大，用它判断比猜读数本身可靠 ——
+    // 待机电流太小，单看读数分不开 8mA 和 8A。读不到时才按自身量级兜底。
+    let microamps = match read_sysfs_i64("/sys/class/power_supply/battery/current_max") {
+        Some(max) if max > 0 => max > 20_000,
+        _ => raw_cur.abs() > 10_000,
+    };
+    let current_ma = if safe_unit.abs() >= 1000 && !microamps {
+        raw_cur.saturating_mul(1000).checked_div(safe_unit)?
+    } else {
+        raw_cur.checked_div(safe_unit)?
+    };
 
     let raw_volt =
         read_sysfs_i64("/sys/class/power_supply/battery/voltage_now").unwrap_or(3_850_000);
