@@ -479,7 +479,10 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 val daemonMa = GlobalStatus.batteryCurrentNow
                 val currentMa: Double? = when {
                     daemonMa != -1L -> daemonMa.toDouble()
-                    batteryCurrentNow != Long.MIN_VALUE && batteryCurrentNow != Long.MAX_VALUE -> {
+                    // framework 明确返回 0 大多意味着这台机器不支持这个 property，
+                    // 而不是电流真的为 0 —— 当成没数据，别伪装成 0.00W
+                    batteryCurrentNow != Long.MIN_VALUE && batteryCurrentNow != Long.MAX_VALUE &&
+                        batteryCurrentNow != 0L -> {
                         val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
                         val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
                         batteryCurrentNow.toDouble() / safeUnit
