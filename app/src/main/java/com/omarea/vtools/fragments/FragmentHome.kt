@@ -474,10 +474,19 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                 home_dirty.text = "" + (memInfo.dirty / 1024) + "MB"
 
                 home_running_time.text = elapsedRealtimeStr()
-                if (batteryCurrentNow != Long.MIN_VALUE && batteryCurrentNow != Long.MAX_VALUE) {
-                    val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
-                    val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
-                    val currentMa = batteryCurrentNow.toDouble() / safeUnit
+                // 电流以 daemon 的单源采样为准（已是毫安）。framework 的 CURRENT_NOW
+                // 在 realme / OPLUS 这类机型上恒返回 0，直接用会让功率一直是 0.00W。
+                val daemonMa = GlobalStatus.batteryCurrentNow
+                val currentMa: Double? = when {
+                    daemonMa != -1L -> daemonMa.toDouble()
+                    batteryCurrentNow != Long.MIN_VALUE && batteryCurrentNow != Long.MAX_VALUE -> {
+                        val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+                        val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
+                        batteryCurrentNow.toDouble() / safeUnit
+                    }
+                    else -> null
+                }
+                if (currentMa != null) {
                     val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
                     val powerW = (currentMa * voltageV) / 1000.0
                     home_battery_now.text = if (kotlin.math.abs(powerW) < 0.005) {
