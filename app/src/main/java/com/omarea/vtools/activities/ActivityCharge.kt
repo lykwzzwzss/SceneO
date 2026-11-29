@@ -16,6 +16,7 @@ import com.omarea.store.ChargeSpeedStore
 import com.omarea.vtools.R
 import com.omarea.vtools.dialogs.DialogElectricityUnit
 import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.util.*
@@ -66,6 +67,11 @@ class ActivityCharge : ActivityBase() {
     override fun onResume() {
         super.onResume()
         title = getString(R.string.menu_charge)
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (com.omarea.utils.KeepAliveManager.importDaemonCurves(applicationContext, charge = true)) {
+                updateUI()
+            }
+        }
         timer = Timer().apply {
             schedule(object : TimerTask() {
                 override fun run() {

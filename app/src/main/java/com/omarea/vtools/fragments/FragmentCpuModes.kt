@@ -83,7 +83,6 @@ class FragmentCpuModes : Fragment() {
     private var lastAppliedState: TunerState? = null
     private var hasPendingFirstFade = false
     private var pagerReady = false
-    private var initialConfigChecked = false
     private val modeDescriptions = mutableMapOf<Int, CharSequence>()
     private val activeCards = mutableMapOf<Int, Boolean>()
     private val cardAnimators = mutableMapOf<Int, ValueAnimator>()
@@ -316,14 +315,6 @@ class FragmentCpuModes : Fragment() {
             openUrl("https://github.com/yinwanxi/Uperf-Game-Turbo/releases/latest")
         }
 
-        view.findViewById<View>(R.id.source_import).setOnClickListener {
-            chooseLocalConfig()
-            dialog.dismiss()
-        }
-        view.findViewById<View>(R.id.source_download).setOnClickListener {
-            getOnlineConfig()
-            dialog.dismiss()
-        }
         view.findViewById<View>(R.id.source_custom).setOnClickListener {
             dialog.dismiss()
             if (outsideOverrode()) {
@@ -417,30 +408,85 @@ class FragmentCpuModes : Fragment() {
         modeJob = owner.lifecycleScope.launch {
             while (true) {
                 val requestedMode = pendingMode ?: break
-                val applied = withContext(Dispatchers.IO) {
+                val applyResult = withContext(Dispatchers.IO) {
                     try {
                         modeSwitcher.applyPowercfgMode(requestedMode, packageName)
                     } catch (error: Exception) {
                         android.util.Log.w("FragmentCpuModes", "Mode apply failed", error)
-                        false
+                        ModeSwitcher.ApplyResult(ModeSwitcher.ApplyOutcome.FAILED)
                     }
                 }
-                if (!applied) {
-                    confirmedMode = previousConfirmed
-                } else {
-                    confirmedMode = requestedMode
-                }
+                val outcome = applyResult.outcome
+                // 重试中不回滚卡片：daemon 还在推进，界面就停在用户选的那一档
+                confirmedMode = if (outcome == ModeSwitcher.ApplyOutcome.FAILED) previousConfirmed else requestedMode
                 if (pendingMode != requestedMode) continue
 
                 pendingMode = null
                 if (pagerReady) {
                     updateModeCards(animate = true)
-                    if (!applied) Scene.toast(R.string.schedule_apply_failed, Toast.LENGTH_SHORT)
+                    when (outcome) {
+                        ModeSwitcher.ApplyOutcome.FAILED ->
+                            Scene.toast(R.string.schedule_apply_failed, Toast.LENGTH_SHORT)
+                        ModeSwitcher.ApplyOutcome.RETRYING ->
+                            com.omarea.common.ui.AppToast.show(requireContext(), "调度模式正在应用", Toast.LENGTH_SHORT)
+                        ModeSwitcher.ApplyOutcome.APPLIED -> {}
+                    }
+                }
+                // 报「重试中」不是终点：还得盯着 daemon 把这一号请求跑出最终结果
+                if (outcome == ModeSwitcher.ApplyOutcome.RETRYING) {
+                    trackManualApply(applyResult.seq, requestedMode, previousConfirmed)
                 }
             }
             if (pagerReady) updateState()
         }
     }
+
+    /**
+     * 跟踪一次「仍在重试」的切换，直到 daemon 给出最终结果或请求被新的一次替代。
+     * 不跟踪的话，界面会永远停在「正在应用」，最终失败也不会回滚。
+     */
+    private fun trackManualApply(seq: Long, mode: String, fallback: String) {
+        if (seq == 0L) return
+        trackJob?.cancel()
+        trackJob = viewLifecycleOwner.lifecycleScope.launch {
+            val deadline = android.os.SystemClock.elapsedRealtime() + 120_000L
+            while (true) {
+                kotlinx.coroutines.delay(900L)
+                val status = withContext(Dispatchers.IO) {
+                    try {
+                        com.omarea.utils.KeepAliveManager.queryDaemonStatus(requireContext())
+                    } catch (_: Exception) {
+                        null
+                    }
+                } ?: continue
+                // 被更新的一次切换替代：界面归新请求管，这里放手
+                if (status.manualSeq > seq) return@launch
+                if (status.appliedManualSeq >= seq) {
+                    val ok = status.manualApplyOk
+                    withContext(Dispatchers.Main) {
+                        confirmedMode = if (ok) mode else fallback
+                        if (pagerReady) updateModeCards(animate = true)
+                        com.omarea.common.ui.AppToast.show(
+                            requireContext(),
+                            if (ok) "调度模式已生效" else "调度切换失败",
+                            Toast.LENGTH_SHORT
+                        )
+                    }
+                    return@launch
+                }
+                if (android.os.SystemClock.elapsedRealtime() > deadline) {
+                    withContext(Dispatchers.Main) {
+                        com.omarea.common.ui.AppToast.show(
+                            requireContext(), "调度模式仍在重试", Toast.LENGTH_SHORT
+                        )
+                    }
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private var trackJob: kotlinx.coroutines.Job? = null
 
     internal fun setPagerReady(ready: Boolean) {
         if (pagerReady == ready || (ready && (view == null || !isResumed))) return
@@ -516,10 +562,9 @@ class FragmentCpuModes : Fragment() {
         if (!pagerReady || view == null || pendingMode != null) return
         refreshJob?.cancel()
         val context = requireContext().applicationContext
-        val checkConfig = !initialConfigChecked
         refreshJob = viewLifecycleOwner.lifecycleScope.launch {
             val state = try {
-                withContext(Dispatchers.IO) { readTunerState(context, checkConfig) }
+                withContext(Dispatchers.IO) { readTunerState(context) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -527,7 +572,6 @@ class FragmentCpuModes : Fragment() {
                 return@launch
             }
             if (!pagerReady || pendingMode != null) return@launch
-            initialConfigChecked = true
             saveTunerSnapshot(state)
             val prevAuthor = author
             val authorChanged = prevAuthor.isNotEmpty() && prevAuthor != state.source
@@ -542,18 +586,10 @@ class FragmentCpuModes : Fragment() {
         }
     }
 
-    private fun readTunerState(context: Context, checkConfig: Boolean): TunerState {
+    private fun readTunerState(context: Context): TunerState {
         val root = CheckRootStatus.lastCheckResult
-        val existingSource = ModeSwitcher.getCurrentSource()
-        if (checkConfig && root && existingSource == ModeSwitcher.SOURCE_NONE &&
-            !modeSwitcher.hasCustomModes() && configInstaller.dynamicSupport(context) &&
-            configInstaller.installOfficialConfig(context, preserveCustomModes = true)
-        ) {
-            Scene.post { reStartService() }
-        }
         val source = ModeSwitcher.getCurrentSource()
         val installed = (source == ModeSwitcher.SOURCE_OUTSIDE && configInstaller.outsideConfigInstalled()) ||
-                    configInstaller.insideConfigInstalled() ||
                     source == ModeSwitcher.SOURCE_SCENE_CUSTOM
         val dynamic = globalSPF.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
         val invalid = root && dynamic && !modeSwitcher.modeConfigCompleted()
@@ -666,61 +702,6 @@ class FragmentCpuModes : Fragment() {
 
     private val configInstaller = CpuConfigInstaller()
 
-    private val REQUEST_POWERCFG_FILE = 1
-    private val REQUEST_POWERCFG_ONLINE = 2
-    // 是否使用内置的文件选择器
-    private var useInnerFileChooser = false
-    private fun chooseLocalConfig() {
-        val action = REQUEST_POWERCFG_FILE
-        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-            useInnerFileChooser = false
-            val intent = Intent(Intent.ACTION_GET_CONTENT)
-            intent.type = "*/*"
-            intent.addCategory(Intent.CATEGORY_OPENABLE)
-            startActivityForResult(intent, action)
-        } else {
-            useInnerFileChooser = true
-            try {
-                val intent = Intent(this.context, ActivityFileSelector::class.java)
-                intent.putExtra("extension", "sh")
-                startActivityForResult(intent, action)
-            } catch (ex: Exception) {
-                com.omarea.common.ui.AppToast.show(context, "启动内置文件选择器失败！", Toast.LENGTH_SHORT)
-            }
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_POWERCFG_FILE) {
-            if (resultCode == Activity.RESULT_OK && data != null) {
-                // 安卓原生文件选择器
-                if (Build.VERSION.SDK_INT >= 30 && !useInnerFileChooser) {
-                    val absPath = FilePathResolver().getPath(this.activity, data.data)
-                    if (absPath != null) {
-                        if (absPath.endsWith(".sh")) {
-                            installLocalConfig(absPath)
-                        } else {
-                            com.omarea.common.ui.AppToast.show(context, "选择的文件无效（应当是.sh文件）！", Toast.LENGTH_SHORT)
-                        }
-                    } else {
-                        com.omarea.common.ui.AppToast.show(context, "所选的文件没找到！", Toast.LENGTH_SHORT)
-                    }
-                } else { // Scene内置文件选择器
-                    if (data.extras?.containsKey("file") != true) {
-                        return
-                    }
-                    val path = data.extras!!.getString("file")!!
-                    installLocalConfig(path)
-                }
-            }
-            return
-        } else if (requestCode == REQUEST_POWERCFG_ONLINE) {
-            if (resultCode == Activity.RESULT_OK) {
-                configInstalled()
-            }
-        }
-    }
 
     private fun openUrl(link: String) {
         try {
@@ -729,117 +710,6 @@ class FragmentCpuModes : Fragment() {
             startActivity(intent)
         } catch (ex: Exception) {
         }
-    }
-
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
-
-    private fun readFileLines(file: File): String? {
-        if (file.canRead()) {
-            return file.readText(Charset.defaultCharset()).trimStart().replace("\r", "")
-        } else {
-            val ctx = context ?: return null
-            val innerPath = FileWrite.getPrivateFilePath(ctx, "powercfg.tmp")
-            val qSrc = shellQuote(file.absolutePath)
-            val qDst = shellQuote(innerPath)
-            val uid = android.os.Process.myUid()
-            KeepShellPublic.doCmdSync("cp $qSrc $qDst\nchown $uid:$uid $qDst\nchmod 600 $qDst")
-            val tmpFile = File(innerPath)
-            if (tmpFile.exists() && tmpFile.canRead()) {
-                val lines = tmpFile.readText(Charset.defaultCharset()).trimStart().replace("\r", "")
-                KeepShellPublic.doCmdSync("rm -f $qDst")
-                return lines
-            }
-        }
-        return null
-    }
-
-    private fun getOnlineConfig() {
-        val message = "目前 Scene 已不再提供旧版在线配置脚本直下功能。如需使用动态调度，请根据设备平台选择刷入以下 Uperf 模块（支持 Magisk / KernelSU / APatch），重启后即可在 Scene 内联动切换模式：\n\n" +
-                "• 偏重性能（Uperf Game Turbo）：吟惋兮维护分支，持续适配较新 SoC 与游戏场景；\n" +
-                "• 经典配置（yc9559 Uperf）：原版归档模块，仅老旧 SoC 可用，新平台请勿使用。"
-        DialogHelper.confirm(
-                this.activity!!,
-                "在线下载与模块选择",
-                message,
-                DialogHelper.DialogButton("Game Turbo 版", onClick = {
-                    openUrl("https://github.com/yinwanxi/Uperf-Game-Turbo/releases/latest")
-                }),
-                DialogHelper.DialogButton("yc9559 原版", onClick = {
-                    openUrl("https://github.com/yc9559/uperf/releases/latest")
-                })
-        )
-
-        /*
-        var i = 0
-        DialogHelper.animDialog(AlertDialog.Builder(context)
-                .setTitle(getString(R.string.config_online_options))
-                .setCancelable(true)
-                .setSingleChoiceItems(
-                        arrayOf(
-                                getString(R.string.online_config_v1),
-                                getString(R.string.online_config_v2)
-                        ), 0) { _, which ->
-                    i = which
-                }
-                .setNegativeButton(R.string.btn_confirm) { _, _ ->
-                    if (i == 0) {
-                        getOnlineConfigV1()
-                    } else if (i == 1) {
-                        getOnlineConfigV2()
-                    }
-                })
-         */
-    }
-
-    private fun installLocalConfig(path: String) {
-        if (!path.endsWith(".sh")) {
-            com.omarea.common.ui.AppToast.show(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG)
-            return
-        }
-
-        val file = File(path)
-        if (file.exists()) {
-            if (file.length() > 200 * 1024) {
-                com.omarea.common.ui.AppToast.show(context, "这个文件也太大了，配置脚本大小不能超过200KB！", Toast.LENGTH_LONG)
-                return
-            }
-            val lines = readFileLines(file)
-            if (lines == null) {
-                com.omarea.common.ui.AppToast.show(context, "Scene无法读取此文件！", Toast.LENGTH_LONG)
-                return
-            }
-            val configStar = lines.split("\n").firstOrNull()
-            if (configStar != null && (configStar.startsWith("#!/") || lines.contains("echo "))) {
-                if (configInstaller.installCustomConfig(context!!, lines, ModeSwitcher.SOURCE_SCENE_IMPORT)) {
-                    configInstalled()
-                } else {
-                    com.omarea.common.ui.AppToast.show(context, "由于某些原因，安装配置脚本失败，请重试！", Toast.LENGTH_LONG)
-                }
-            } else {
-                com.omarea.common.ui.AppToast.show(context, "这似乎是个无效的脚本文件！", Toast.LENGTH_LONG)
-            }
-        } else {
-            com.omarea.common.ui.AppToast.show(context, "所选的文件没找到！", Toast.LENGTH_LONG)
-        }
-    }
-
-    //安装调频文件
-    private fun installConfig(active: Boolean) {
-        if (!configInstaller.dynamicSupport(context!!)) {
-            Scene.toast(R.string.not_support_config, Toast.LENGTH_LONG)
-            return
-        }
-
-        if (configInstaller.installOfficialConfig(requireContext(), "", active)) {
-            configInstalled()
-        } else {
-            Scene.toast(R.string.schedule_apply_failed, Toast.LENGTH_SHORT)
-        }
-    }
-
-    private fun configInstalled() {
-        updateState()
-        reStartService()
     }
 
     private fun outsideOverrode(): Boolean {

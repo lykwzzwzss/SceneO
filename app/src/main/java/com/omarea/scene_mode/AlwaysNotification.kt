@@ -27,8 +27,27 @@ internal class AlwaysNotification(
         return eventType == EventType.SCENE_MODE_ACTION
     }
 
+    // 渲染路径会同步查一次 daemon（socket 往返，缓存过期时还可能走 shell）。
+    // 事件可能由主线程发布，直接在这里做会把主线程卡在 socket 上；
+    // 合并到单线程后台执行，连发多次也只渲染一次。
+    private val renderExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "scene-notify-render").apply { isDaemon = true }
+    }
+
+    @Volatile
+    private var renderPending: Boolean = false
+
     override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
-        notify()
+        if (renderPending) return
+        renderPending = true
+        try {
+            renderExecutor.execute {
+                renderPending = false
+                notify()
+            }
+        } catch (_: Exception) {
+            renderPending = false
+        }
     }
 
     override fun onSubscribe() {
@@ -37,6 +56,14 @@ internal class AlwaysNotification(
 
     override fun onUnsubscribe() {
 
+    }
+
+    /** 宿主服务退出时调用：本实例之后不再使用，把渲染线程收掉 */
+    internal fun release() {
+        try {
+            renderExecutor.shutdown()
+        } catch (_: Exception) {
+        }
     }
 
     // 这三个字段会被不同线程读写：
@@ -54,6 +81,12 @@ internal class AlwaysNotification(
     private var notification: Notification? = null
     @Volatile
     private var notificationManager: NotificationManager? = null
+    @Volatile
+    private var foregroundStarted: Boolean = false
+    // 由宿主（KeepAliveService）在后台线程注入的 daemon 单源电池快照，
+    // 避免在渲染路径里做 Root 查询；为 null 时回退到 App 自己的 BatteryManager。
+    @Volatile
+    private var daemonBattery: com.omarea.utils.KeepAliveManager.DaemonBattery? = null
     private val notifyLock = Any()
     private val appNameCache = java.util.concurrent.ConcurrentHashMap<String, CharSequence>()
     private var lastSignature: String? = null
@@ -84,6 +117,10 @@ internal class AlwaysNotification(
         return R.drawable.b_3
     }
 
+    internal fun setDaemonBattery(snapshot: com.omarea.utils.KeepAliveManager.DaemonBattery?) {
+        daemonBattery = snapshot
+    }
+
     //显示通知
     internal fun notify() {
         try {
@@ -104,24 +141,51 @@ internal class AlwaysNotification(
         var powerText = "--"
         var batteryTemp = ""
         val modeIcon = getModImage(mode)
+        var capacity = GlobalStatus.batteryCapacity
+        var currentMa = GlobalStatus.batteryCurrentNow
+        var tempC = GlobalStatus.temperatureCurrent
+        var charging = GlobalStatus.batteryStatus != BatteryManager.BATTERY_STATUS_DISCHARGING
+        var voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
 
         try {
-            val bm = batteryManager
-            var currentMa = GlobalStatus.batteryCurrentNow
-            if (bm != null) {
-                val rawCur = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-                if (rawCur != Long.MIN_VALUE && rawCur != Long.MAX_VALUE) {
-                    val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
-                    val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
-                    currentMa = rawCur / safeUnit
-                    GlobalStatus.batteryCurrentNow = currentMa
+            val snapshot = daemonBattery
+            if (snapshot != null) {
+                // daemon 是单源采样者，这里只做渲染
+                capacity = snapshot.capacity
+                currentMa = snapshot.currentMilliamps
+                tempC = snapshot.temperatureC
+                charging = snapshot.charging
+                if (snapshot.millivolts > 500) {
+                    voltageV = snapshot.millivolts / 1000.0
                 }
-                val cap = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                if (cap in 0..100) {
-                    GlobalStatus.batteryCapacity = cap
+                GlobalStatus.batteryCurrentNow = currentMa
+                if (capacity in 0..100) {
+                    GlobalStatus.batteryCapacity = capacity
                 }
+                if (tempC > 0) {
+                    GlobalStatus.setBatteryTemperature(tempC)
+                }
+            } else {
+                val bm = batteryManager
+                var measuredCurrent = GlobalStatus.batteryCurrentNow
+                if (bm != null) {
+                    val rawCur = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                    if (rawCur != Long.MIN_VALUE && rawCur != Long.MAX_VALUE) {
+                        val unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
+                        val safeUnit = if (unit == 0) SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT else unit
+                        measuredCurrent = rawCur / safeUnit
+                        GlobalStatus.batteryCurrentNow = measuredCurrent
+                    }
+                    val cap = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    if (cap in 0..100) {
+                        GlobalStatus.batteryCapacity = cap
+                    }
+                }
+                currentMa = measuredCurrent
+                capacity = GlobalStatus.batteryCapacity
+                tempC = GlobalStatus.temperatureCurrent
+                voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
             }
-            val voltageV = if (GlobalStatus.batteryVoltage > 0.5) GlobalStatus.batteryVoltage else 3.85
             if (currentMa != Long.MIN_VALUE && currentMa != Long.MAX_VALUE) {
                 val powerW = (currentMa * voltageV) / 1000.0
                 powerText = if (kotlin.math.abs(powerW) < 0.05) {
@@ -130,18 +194,18 @@ internal class AlwaysNotification(
                     java.lang.String.format(java.util.Locale.US, "%+.1fW", powerW)
                 }
             }
-            batteryTemp = "${GlobalStatus.temperatureCurrent}°C"
+            batteryTemp = "${tempC}°C"
 
-            batteryIcon = if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
-                getBatteryIcon(GlobalStatus.batteryCapacity)
-            } else {
+            batteryIcon = if (charging) {
                 R.drawable.b_4
+            } else {
+                getBatteryIcon(capacity)
             }
         } catch (ex: Exception) {
         }
 
         val isDark = Scene.isSystemDarkMode(context)
-        val signature = "$packageName|$mode|$powerText|${GlobalStatus.batteryCapacity}|$batteryTemp|$batteryIcon|$isDark"
+        val signature = "$packageName|$mode|$powerText|$capacity|$batteryTemp|$batteryIcon|$isDark"
 
         val modeColor = when (mode) {
             POWERSAVE -> 0xFF10B981.toInt()
@@ -155,7 +219,7 @@ internal class AlwaysNotification(
             if (!showNofity || suppressed) {
                 return
             }
-            if (signature == lastSignature && notification != null) {
+            if (signature == lastSignature && notification != null && (context !is Service || foregroundStarted)) {
                 return
             }
 
@@ -164,7 +228,7 @@ internal class AlwaysNotification(
                 setTextViewText(R.id.notify_text, getModName(mode))
                 setTextColor(R.id.notify_text, modeColor)
                 setTextViewText(R.id.notify_battery_title, powerText)
-                setTextViewText(R.id.notify_battery_text, "${GlobalStatus.batteryCapacity}% · $batteryTemp")
+                setTextViewText(R.id.notify_battery_text, "$capacity% · $batteryTemp")
                 setImageViewResource(R.id.notify_mode, modeIcon)
                 setImageViewResource(R.id.notify_battery_icon, batteryIcon)
             }
@@ -195,8 +259,8 @@ internal class AlwaysNotification(
                     builder.setSmallIcon(icon)
                             .setContent(remoteViews)
                             .setWhen(System.currentTimeMillis())
-                            .setAutoCancel(true)
-                            .setOngoing(false)
+                            .setAutoCancel(false)
+                            .setOngoing(true)
                             //.setDefaults(Notification.DEFAULT_SOUND)
                             .setContentIntent(clickIntent)
                             .build()
@@ -205,7 +269,18 @@ internal class AlwaysNotification(
             notificationManager = manager
             notification = built
             lastSignature = signature
-            manager.notify(0x100, built)
+            val hostService = context as? Service
+            if (hostService != null && !foregroundStarted) {
+                try {
+                    hostService.startForeground(0x100, built)
+                    foregroundStarted = true
+                } catch (ex: Exception) {
+                    android.util.Log.w("SceneNotify", "startForeground failed, fallback to notify: " + ex.message)
+                    manager.notify(0x100, built)
+                }
+            } else {
+                manager.notify(0x100, built)
+            }
         }
     }
 
@@ -222,6 +297,14 @@ internal class AlwaysNotification(
     internal fun hideNotify() {
         synchronized(notifyLock) {
             suppressed = true
+            val hostService = context as? Service
+            if (hostService != null && foregroundStarted) {
+                try {
+                    hostService.stopForeground(true)
+                } catch (_: Exception) {
+                }
+                foregroundStarted = false
+            }
             val manager = notificationManager
             if (notification != null || manager != null) {
                 manager?.cancel(0x100)

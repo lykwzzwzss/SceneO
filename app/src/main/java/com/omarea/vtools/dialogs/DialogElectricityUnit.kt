@@ -9,11 +9,18 @@ import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.omarea.common.ui.DialogHelper
 import com.omarea.data.GlobalStatus
-import com.omarea.store.ChargeSpeedStore
 import com.omarea.store.SpfConfig
 import com.omarea.vtools.R
+import com.omarea.utils.KeepAliveManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.*
 
 class DialogElectricityUnit {
@@ -50,7 +57,6 @@ class DialogElectricityUnit {
             }
         }
         var unit = globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, defaultUnit)
-        val origin = unit
         var alertDialog: DialogHelper.DialogWrap? = null
         val dialog = LayoutInflater.from(context).inflate(R.layout.dialog_electricity_unit, null)
         val electricity_adj_unit = dialog.findViewById<TextView>(R.id.electricity_adj_unit)
@@ -82,9 +88,21 @@ class DialogElectricityUnit {
             val currentMA = currentNow / unit
             electricity_adj_sample.setText((if (currentMA >= 0) "+" else "") + currentMA + "mA")
         }
-        dialog.findViewById<Button>(R.id.btn_confirm).setOnClickListener {
-            globalSPF.edit().putInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, unit).apply()
-            alertDialog?.dismiss()
+        dialog.findViewById<Button>(R.id.btn_confirm).setOnClickListener { button ->
+            val selectedUnit = unit
+            button.isEnabled = false
+            val scope = (context as? LifecycleOwner)?.lifecycleScope ?: CoroutineScope(Dispatchers.Main)
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    KeepAliveManager.updateCurrentUnit(context.applicationContext, selectedUnit)
+                }
+                if (saved) {
+                    alertDialog?.dismiss()
+                } else {
+                    button.isEnabled = true
+                    Toast.makeText(context, R.string.config_save_fail, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         electricity_adj_unit.setText(unit.toString())
         val handler = Handler(Looper.getMainLooper())
@@ -104,9 +122,6 @@ class DialogElectricityUnit {
         }
 
         alertDialog = DialogHelper.customDialog(context, dialog, false).setOnDismissListener {
-            if (origin != unit) {
-                ChargeSpeedStore(context).clearAll()
-            }
             timer.cancel()
         }
     }

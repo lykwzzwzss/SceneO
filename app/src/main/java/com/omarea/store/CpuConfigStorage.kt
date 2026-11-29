@@ -25,7 +25,13 @@ class CpuConfigStorage(private val context: Context) : ObjectStorage<CpuStatus>(
     fun saveCpuConfig(status: CpuStatus?, configFile: String? = null): Boolean {
         val name = if (configFile == null) defaultFile else configFile
         removeCache(name)
-        return super.save(status, name)
+        val saved = super.save(status, name)
+        if (saved && (configFile == null || configFile == defaultFile ||
+                configFile in setOf("powersave", "balance", "performance", "fast"))
+        ) {
+            com.omarea.utils.KeepAliveManager.requestConfigSync(context.applicationContext)
+        }
+        return saved
     }
 
     // 应用CPU配置参数
@@ -35,11 +41,26 @@ class CpuConfigStorage(private val context: Context) : ObjectStorage<CpuStatus>(
         KeepShellPublic.doCmdSync("sh \"$cache\"")
     }
 
-    internal fun applyModeConfig(name: String): Boolean {
-        val status = load(name) ?: return false
-        val cache = prepareScript(name, status) ?: return false
-        val completed = ShellExecutor.runBoundedRootCommand("sh \"$cache\"")
-        return completed && CpuFrequencyUtils().matchesConfiguredCpuLimits(status)
+    fun exportCustomModesConf(): String {
+        val cpuUtils = CpuFrequencyUtils()
+        val sb = StringBuilder()
+        val sections = listOf(
+            "boot" to defaultFile,
+            "powersave" to "powersave",
+            "balance" to "balance",
+            "performance" to "performance",
+            "fast" to "fast"
+        )
+        for ((section, file) in sections) {
+            val status = load(file) ?: continue
+            val ops = cpuUtils.buildCustomModeOps(status)
+            if (ops.isEmpty()) continue
+            sb.append('[').append(section).append("]\n")
+            for (op in ops) {
+                sb.append(op).append('\n')
+            }
+        }
+        return sb.toString()
     }
 
     private fun prepareScript(name: String, savedStatus: CpuStatus? = null): String? {

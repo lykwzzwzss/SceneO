@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.omarea.common.shared.RawText
 import com.omarea.common.shell.KeepShell
@@ -68,6 +69,23 @@ class BootService : IntentService("vtools-boot") {
         }
     }
 
+    /**
+     * 开机恢复上次的调度模式。模式只会由 daemon 执行，所以这里要等它真正接管，
+     * 而不是发一次命令就把失败丢掉——那正是「开机调度静默失效」的成因。
+     */
+    private fun applyBootMode(mode: String): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        while (true) {
+            if (ModeSwitcher().applyPowercfgMode(mode, "").outcome != ModeSwitcher.ApplyOutcome.FAILED) return true
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            try {
+                Thread.sleep(1_500L)
+            } catch (_: InterruptedException) {
+                return false
+            }
+        }
+    }
+
     private fun autoBoot() {
         val keepShell = KeepShell()
 
@@ -75,14 +93,7 @@ class BootService : IntentService("vtools-boot") {
             keepShell.doCmdSync(CommonCmds.DisableSELinux)
         }
 
-        val context = this.applicationContext
-        val cpuConfigStorage = CpuConfigStorage(context!!)
-        val cpuState = cpuConfigStorage.load()
-        if (cpuState != null) {
-            updateNotification(context.getString(R.string.boot_cpuset))
-            cpuConfigStorage.applyCpuConfig(context, cpuConfigStorage.default())
-        }
-
+        val context = this.applicationContext!!
         val macChangeMode = globalConfig.getInt(SpfConfig.GLOBAL_SPF_MAC_AUTOCHANGE_MODE, 0)
         val mac = globalConfig.getString(SpfConfig.GLOBAL_SPF_MAC, "")
         if (!mac.isNullOrEmpty()) {
@@ -98,20 +109,19 @@ class BootService : IntentService("vtools-boot") {
             }
         }
 
-        //判断是否开启了充电加速和充电保护，如果开启了，自动启动后台服务
-        val chargeConfig = getSharedPreferences(SpfConfig.CHARGE_SPF, Context.MODE_PRIVATE)
-        if (chargeConfig.getBoolean(SpfConfig.CHARGE_SPF_QC_BOOSTER, false) || chargeConfig!!.getBoolean(SpfConfig.CHARGE_SPF_BP, false)) {
-            updateNotification(getString(R.string.boot_charge_booster))
-            BatteryUtils().setChargeInputLimit(chargeConfig.getInt(SpfConfig.CHARGE_SPF_QC_LIMIT, SpfConfig.CHARGE_SPF_QC_LIMIT_DEFAULT), this.applicationContext)
-        }
-
         val globalPowercfg = globalConfig.getString(SpfConfig.GLOBAL_SPF_POWERCFG, "")
-        if (!globalPowercfg.isNullOrEmpty()) {
+        if (!globalPowercfg.isNullOrEmpty() && (
+                com.omarea.permissions.CheckRootStatus.lastCheckResult ||
+                    com.omarea.permissions.CheckRootStatus.syncCheckRoot()
+            )
+        ) {
             updateNotification(getString(R.string.boot_use_powercfg))
 
             val modeSwitcher = ModeSwitcher()
-            if (modeSwitcher.modeConfigCompleted()) {
-                modeSwitcher.executePowercfgMode(globalPowercfg, context.packageName)
+            if (modeSwitcher.modeConfigCompleted() && !applyBootMode(globalPowercfg)) {
+                // 调度只能由 daemon 执行。开机瞬间它常常还在部署或等待提交，
+                // 失败不影响其它开机项，但要留痕，别让「开机后调度没生效」无从排查。
+                android.util.Log.w("SceneBoot", "开机调度模式未能应用（daemon 未接管）：$globalPowercfg")
             }
         }
 
@@ -153,6 +163,10 @@ class BootService : IntentService("vtools-boot") {
                     SceneMode.freezeApp(item)
                 }
             }
+        }
+
+        if (globalConfig.getBoolean(SpfConfig.GLOBAL_SPF_KEEP_ALIVE, false)) {
+            com.omarea.utils.KeepAliveManager.applyKeepAlive(context)
         }
 
         keepShell.tryExit()

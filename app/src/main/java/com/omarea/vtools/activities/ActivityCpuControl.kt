@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.*
+import androidx.lifecycle.lifecycleScope
 import com.omarea.common.model.SelectItem
 import com.omarea.common.shell.KernelProrp
 import com.omarea.common.ui.DialogHelper
@@ -22,6 +23,8 @@ import com.omarea.store.CpuConfigStorage
 import com.omarea.store.SpfConfig
 import com.omarea.utils.AccessibleServiceHelper
 import com.omarea.vtools.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.*
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.collections.ArrayList
@@ -786,12 +789,12 @@ class ActivityCpuControl : ActivityBase() {
         statusOnBoot = storage.load(cpuModeName)
         cpu_apply_onboot.isChecked = statusOnBoot != null
 
-        if (cpuModeName != null) {
+        cpuModeName?.let { mode ->
             cpu_apply_boot.visibility = View.GONE
-
-            ModeSwitcher().executePowercfgMode(cpuModeName!!, packageName)
-
             cpu_help_text.visibility = View.GONE
+            lifecycleScope.launch(Dispatchers.IO) {
+                ModeSwitcher().executePowercfgMode(mode, packageName)
+            }
         }
     }
 

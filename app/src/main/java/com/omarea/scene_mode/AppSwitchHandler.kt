@@ -18,9 +18,14 @@ import com.omarea.library.basic.ScreenState
 import com.omarea.store.SceneConfigStore
 import com.omarea.store.SpfConfig
 import com.omarea.utils.CommonCmds
+import com.omarea.utils.KeepAliveManager
 import com.omarea.vtools.AccessibilityScenceMode
 import com.omarea.vtools.R
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.util.*
@@ -32,7 +37,9 @@ import kotlin.collections.ArrayList
  */
 class AppSwitchHandler(private var context: AccessibilityScenceMode, override val isAsync: Boolean = false) : ModeSwitcher(), IEventReceiver {
     private var lastPackage: String? = null
-    private var lastModePackage: String? = "com.system.ui"
+    @Volatile
+    private var lastModePackage: String? = null
+    @Volatile
     private var lastMode = ""
     private var spfPowercfg = context.getSharedPreferences(SpfConfig.POWER_CONFIG_SPF, Context.MODE_PRIVATE)
     private var sceneBlackList = context.getSharedPreferences(SpfConfig.SCENE_BLACK_LIST, Context.MODE_PRIVATE)
@@ -46,20 +53,30 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             return spfGlobal.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL, SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT)
         }
     private var firstMode = spfGlobal.getString(SpfConfig.GLOBAL_SPF_POWERCFG_FIRST_MODE, BALANCE)
+    @Volatile
     private var screenOn = false
     private var lastScreenOnOff: Long = 0
 
     //屏幕关闭后切换网络延迟（ms）
     private val SCREEN_OFF_SWITCH_NETWORK_DELAY: Long = 25000
     private var handler = Handler(Looper.getMainLooper())
-    private var notifyHelper = AlwaysNotification(context, true)
     private val sceneMode = SceneMode.getNewInstance(context, SceneConfigStore(context))!!
     private var freezeTimer: Timer? = null
-    private var notifyTimer: Timer? = null
     @Volatile
     private var notificationShadeVisible = false
     private var sceneAppChanged: BroadcastReceiver? = null
     private var screenState = ScreenState(context)
+
+    private val schedulerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val foregroundUpdates = Channel<String>(Channel.CONFLATED)
+    private val foregroundHeartbeat = object : Runnable {
+        override fun run() {
+            if (!screenOn) return
+            if (dynamicCore) lastModePackage?.let { foregroundUpdates.trySend(it) }
+            handler.postDelayed(this, 10_000L)
+        }
+    }
+
 
     /**
      * 更新设置
@@ -74,7 +91,6 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         firstMode = spfGlobal.getString(SpfConfig.GLOBAL_SPF_POWERCFG_FIRST_MODE, BALANCE)
 
         initConfig()
-        notifyHelper.setNotify(true)
         stopTimer()
         startTimer()
     }
@@ -82,33 +98,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     internal fun setNotificationShadeVisible(visible: Boolean) {
         if (notificationShadeVisible == visible) return
         notificationShadeVisible = visible
+        // 通知由 KeepAliveService 的宿主定时刷新，这里只在展开时补一次即时刷新
         if (visible && screenOn && screenState.isScreenOn()) {
-            startNotifyTimer()
-        } else {
-            stopNotifyTimer()
-        }
-    }
-
-    private fun startNotifyTimer() {
-        if (notifyTimer == null && screenOn && notificationShadeVisible && screenState.isScreenOn()) {
-            notifyTimer = Timer(true).apply {
-                scheduleAtFixedRate(object : TimerTask() {
-                    override fun run() {
-                        updateModeNoitfy(true)
-                    }
-                }, 0, 1000L)
-            }
-        }
-    }
-
-    private fun stopNotifyTimer() {
-        try {
-            notifyTimer?.let {
-                it.cancel()
-                it.purge()
-                notifyTimer = null
-            }
-        } catch (_: Exception) {
+            updateModeNoitfy()
         }
     }
 
@@ -122,13 +114,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
                 }, 60_000L, 60_000L)
             }
         }
-        if (notificationShadeVisible) {
-            startNotifyTimer()
-        }
     }
 
     private fun stopTimer() {
-        stopNotifyTimer()
         try {
             freezeTimer?.let {
                 it.cancel()
@@ -147,7 +135,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             return
 
         screenOn = false
+        handler.removeCallbacks(foregroundHeartbeat)
         lastScreenOnOff = System.currentTimeMillis()
+        schedulerScope.launch { KeepAliveManager.notifyScreenChanged(context.applicationContext, false) }
         sceneMode.onScreenOff()
 
         handler.postDelayed({
@@ -158,18 +148,10 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             if (!screenOn) {
                 notificationShadeVisible = false
                 stopTimer()
-                notifyHelper.hideNotify()
+                // 保持前台服务通知常驻，避免息屏后失去前台服务优先级被系统强杀
 
                 // 息屏30秒后冻结偏见应用
                 SceneMode.FreezeAppThread(context.applicationContext, true, 30).start()
-
-                // 息屏后自动切换为省电模式
-                if (dynamicCore && lastMode.isNotEmpty()) {
-                    val sleepMode = spfGlobal.getString(SpfConfig.GLOBAL_SPF_POWERCFG_SLEEP_MODE, POWERSAVE)
-                    if (sleepMode != null && sleepMode != IGONED) {
-                        toggleConfig(sleepMode, context.packageName)
-                    }
-                }
             }
         }, 10000)
     }
@@ -205,7 +187,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
 
         if (!screenOn) {
             screenOn = true
-            notifyHelper.resumeNotify() // 屏幕点亮后更新通知
+            schedulerScope.launch { KeepAliveManager.notifyScreenChanged(context.applicationContext, true) }
+            updateModeNoitfy() // 屏幕点亮后刷新常驻通知
+            handler.post(foregroundHeartbeat)
         }
         // 无论此前 screenOn 是什么值都尝试补启定时器。
         // startTimer() 内部有 timer == null 幂等保护，重复调用无副作用；
@@ -216,11 +200,11 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     }
 
     /**
-     * 更新通知
+     * 通知由 KeepAliveService 里的宿主渲染，这里只广播"模式/前台应用已变化"
      */
     private fun updateModeNoitfy(saveLog: Boolean = false) {
         if (screenOn) {
-            notifyHelper.notify()
+            EventBus.publish(EventType.SCENE_MODE_ACTION)
         }
     }
 
@@ -228,33 +212,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     private fun autoToggleMode(packageName: String?) {
         if (packageName != null && packageName != lastModePackage) {
             lastModePackage = packageName
-            if (dynamicCore) {
-                val mode = spfPowercfg.getString(packageName, firstMode)!!
-                if (mode != IGONED && lastMode != mode) {
-                    if (spfGlobal.getBoolean(SpfConfig.GLOBAL_SPF_DYNAMIC_CONTROL_DELAY, false)) {
-                        delayToggleConfig(mode, packageName)
-                    } else {
-                        toggleConfig(mode, packageName)
-                    }
-                }
-            }
-            setCurrentPowercfgApp(packageName)
+            foregroundUpdates.trySend(packageName)
             updateModeNoitfy() // 应用改变后更新通知
         }
-    }
-
-    private fun toggleConfig(mode: String, packageName: String) {
-        lastMode = mode
-        executePowercfgMode(mode, packageName)
-    }
-
-    private fun delayToggleConfig(mode: String, packageName: String) {
-        handler.postDelayed({
-            if (lastMode == mode) {
-                executePowercfgMode(mode, packageName)
-            }
-        }, 5000)
-        lastMode = mode
     }
     //#endregion
 
@@ -272,6 +232,7 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             }
             EventType.SCENE_CONFIG -> {
                 updateConfig()
+                KeepAliveManager.requestConfigSync(context.applicationContext)
                 Scene.toast("性能调节配置参数已更新，将在下次切换应用时生效！", Toast.LENGTH_SHORT)
             }
             EventType.SCENE_APP_CONFIG -> {
@@ -285,11 +246,12 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
                                 if (alreadyApplied) {
                                     lastMode = mode
                                 } else {
-                                    toggleConfig(mode, app)
+                                    foregroundUpdates.trySend(app)
                                 }
                             }
                         }
                         sceneMode.updateAppConfig()
+                        KeepAliveManager.requestConfigSync(context.applicationContext)
                     }
                 }
             }
@@ -309,6 +271,9 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
     }
 
     override fun onUnsubscribe() {
+        handler.removeCallbacks(foregroundHeartbeat)
+        foregroundUpdates.close()
+        schedulerScope.cancel()
         sceneMode.clearState()
         // clearState() 不再置空 companion 的 instance（避免重建窗口期 getCurrentInstance() 返回 null），
         // 因此这里必须显式注销，否则旧实例会连同它持有的 AccessibilityScenceMode、
@@ -316,12 +281,10 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
         sceneMode.releaseInstance()
         notificationShadeVisible = false
         stopTimer()
-        notifyHelper.hideNotify()
         if (sceneAppChanged != null) {
             context.unregisterReceiver(sceneAppChanged)
             sceneAppChanged = null
         }
-        EventBus.unsubscribe(notifyHelper)
         EventBus.unsubscribe(this)
     }
 
@@ -393,7 +356,18 @@ class AppSwitchHandler(private var context: AccessibilityScenceMode, override va
             initConfig()
         }
 
-        EventBus.subscribe(notifyHelper)
+        schedulerScope.launch {
+            for (pkg in foregroundUpdates) {
+                if (!screenOn || lastModePackage != pkg) continue
+                if (!dynamicCore) {
+                    setCurrentPowercfgApp(pkg)
+                    continue
+                }
+                if (KeepAliveManager.pushTopAppHint(pkg)) {
+                    spfPowercfg.getString(pkg, firstMode)?.takeIf { it != IGONED }?.let { lastMode = it }
+                }
+            }
+        }
         EventBus.subscribe(this)
     }
 }

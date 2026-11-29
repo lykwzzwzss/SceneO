@@ -10,6 +10,7 @@ import com.omarea.store.SpfConfig
 import java.util.*
 
 class ChargeCurve(context: Context) : IEventReceiver {
+    private val appContext: Context = context.applicationContext ?: context
     private val storage = ChargeSpeedStore(context)
     private var timer: Timer? = null
     private var batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -27,6 +28,10 @@ class ChargeCurve(context: Context) : IEventReceiver {
     }
 
     override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
+        if (com.omarea.utils.KeepAliveManager.isDaemonManagingCurves(appContext)) {
+            cancelUpdate()
+            return
+        }
         when (eventType) {
             EventType.POWER_CONNECTED -> {
                 val last = storage.lastCapacity()
@@ -62,6 +67,10 @@ class ChargeCurve(context: Context) : IEventReceiver {
 
     @Synchronized
     private fun startUpdate() {
+        if (com.omarea.utils.KeepAliveManager.isDaemonManagingCurves(appContext)) {
+            cancelUpdate()
+            return
+        }
         if (timer == null) {
             timer = Timer().apply {
                 schedule(object : TimerTask() {
@@ -74,23 +83,25 @@ class ChargeCurve(context: Context) : IEventReceiver {
     }
 
     private fun saveLog() {
-        if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING) {
-            // 电流
-            GlobalStatus.batteryCurrentNow = (
-                batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) /
-                globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
-            )
-            // batteryManager.getIntProperty(BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE)
-
-            if (Math.abs(GlobalStatus.batteryCurrentNow) > 100) {
-                storage.addHistory(
-                        GlobalStatus.batteryCurrentNow,
-                        GlobalStatus.batteryCapacity,
-                        GlobalStatus.updateBatteryTemperature()
+        // Rust scene_daemon 声明支持 curve 能力时由其单源采样，避免与 App 端重复写入
+        com.omarea.utils.KeepAliveManager.runAppCurveWrite(appContext) {
+            if (GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING) {
+                // 电流
+                GlobalStatus.batteryCurrentNow = (
+                    batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) /
+                    globalSPF.getInt(SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT, SpfConfig.GLOBAL_SPF_CURRENT_NOW_UNIT_DEFAULT)
                 )
+
+                if (Math.abs(GlobalStatus.batteryCurrentNow) > 100) {
+                    storage.addHistory(
+                            GlobalStatus.batteryCurrentNow,
+                            GlobalStatus.batteryCapacity,
+                            GlobalStatus.updateBatteryTemperature()
+                    )
+                }
+            } else {
+                cancelUpdate()
             }
-        } else {
-            cancelUpdate()
         }
     }
 

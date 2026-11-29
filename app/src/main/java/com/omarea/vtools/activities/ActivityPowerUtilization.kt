@@ -90,6 +90,14 @@ class ActivityPowerUtilization : ActivityBase() {
         title = getString(R.string.menu_power_utilization)
         findViewById<android.widget.TextView?>(R.id.screen_off_summary)?.text =
             com.omarea.library.device.ScreenOffBattery.formatSummary(this)
+        lifecycleScope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                com.omarea.utils.KeepAliveManager.importDaemonCurves(applicationContext, charge = false)
+            }
+            if (imported && !isFinishing && !isDestroyed) {
+                updateUI()
+            }
+        }
         updateUI()
     }
 
@@ -131,7 +139,7 @@ class ActivityPowerUtilization : ActivityBase() {
                 val temp = GlobalStatus.updateBatteryTemperature()
                 val kernelCapacity = batteryUtils.getKernelCapacity(level)
                 val batteryMAH = BatteryCapacity().getBatteryCapacity(this@ActivityPowerUtilization).toInt().toString() + "mAh" + "   "
-                val voltage = GlobalStatus.batteryVoltage
+                val voltage = GlobalStatus.batteryVoltageForSnapshot()
                 val data = storage.getAvgData()
                 val curve = storage.curve
                 val maxInput = abs(storage.getMaxIO(BatteryManager.BATTERY_STATUS_CHARGING))

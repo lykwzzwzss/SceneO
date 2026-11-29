@@ -26,6 +26,7 @@ public class CpuFrequencyUtils {
     // 原来是实例字段，每 new 一个 CpuFrequencyUtil 都要重新读一遍 related_cpus
     //（每个 policy 目录一条 root 往返），FloatFpsWatch 一处就连 new 了两个。
     private static volatile ArrayList<String[]> cpuClusterInfo;
+    private static volatile java.util.Set<String> existingOnlineNodes;
     private static final ArrayList<String> clusterPaths = new ArrayList<>();
     private static final String PPM_MIN = "/proc/ppm/policy/hard_userlimit_min_cpu_freq";
     private static final String PPM_MAX = "/proc/ppm/policy/hard_userlimit_max_cpu_freq";
@@ -536,5 +537,152 @@ public class CpuFrequencyUtils {
         }
 
         return commands;
+    }
+
+    private static java.util.Set<String> getExistingOnlineNodes() {
+        java.util.Set<String> cached = existingOnlineNodes;
+        if (cached != null) return cached;
+        if (!com.omarea.permissions.CheckRootStatus.Companion.getLastCheckResult()) {
+            return java.util.Collections.emptySet();
+        }
+        String out = KeepShellPublic.INSTANCE.doCmdSync("ls -d /sys/devices/system/cpu/cpu*/online 2>/dev/null");
+        java.util.HashSet<String> found = new java.util.HashSet<>();
+        if (out != null && !"error".equals(out.trim())) {
+            for (String line : out.split("\\r?\\n")) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("/sys/devices/system/cpu/cpu") && trimmed.endsWith("/online")) {
+                    found.add(trimmed);
+                }
+            }
+        }
+        if (!found.isEmpty()) {
+            existingOnlineNodes = found;
+        }
+        return found;
+    }
+
+    public ArrayList<String> buildCustomModeOps(CpuStatus cpuStatus) {
+        ArrayList<String> ops = new ArrayList<>();
+        if (cpuStatus == null) return ops;
+
+        // 1. Thermal
+        if (cpuStatus.coreControl != null && !cpuStatus.coreControl.isEmpty()) {
+            ops.add("w\t/sys/module/msm_thermal/core_control/enabled\t" + cpuStatus.coreControl);
+        }
+        if (cpuStatus.vdd != null && !cpuStatus.vdd.isEmpty()) {
+            ops.add("w\t/sys/module/msm_thermal/vdd_restriction/enabled\t" + cpuStatus.vdd);
+        }
+        if (cpuStatus.msmThermal != null && !cpuStatus.msmThermal.isEmpty()) {
+            ops.add("w\t/sys/module/msm_thermal/parameters/enabled\t" + cpuStatus.msmThermal);
+        }
+
+        // 2. Core online
+        if (cpuStatus.coreOnline != null && cpuStatus.coreOnline.size() > 0) {
+            if (exynosCpuhotplugSupport() && getExynosHotplug()) {
+                ops.add("w\t/sys/devices/system/cpu/cpuhotplug/enabled\t0");
+            }
+            boolean anyOnlineNodeVisible = false;
+            for (int i = 0; i < cpuStatus.coreOnline.size(); i++) {
+                if (new File("/sys/devices/system/cpu/cpu" + i + "/online").exists()) {
+                    anyOnlineNodeVisible = true;
+                    break;
+                }
+            }
+            java.util.Set<String> rootOnlineNodes = anyOnlineNodeVisible ? null : getExistingOnlineNodes();
+            for (int i = 0; i < cpuStatus.coreOnline.size(); i++) {
+                String path = "/sys/devices/system/cpu/cpu" + i + "/online";
+                boolean exists = anyOnlineNodeVisible ? new File(path).exists() : rootOnlineNodes.contains(path);
+                if (exists) {
+                    ops.add("w\t" + path + "\t" + (cpuStatus.coreOnline.get(i) ? "1" : "0"));
+                }
+            }
+        }
+
+        // 3. CPU clusters
+        if (cpuStatus.cpuClusterStatuses != null && cpuStatus.cpuClusterStatuses.size() > 0) {
+            ArrayList<CpuClusterStatus> params = cpuStatus.cpuClusterStatuses;
+            if (params.size() <= getClusterInfo().size()) {
+                for (int cluster = 0; cluster < params.size(); cluster++) {
+                    CpuClusterStatus config = params.get(cluster);
+                    if (config == null) continue;
+                    String dir = clusterPaths.get(cluster);
+                    if (config.governor != null && config.governor.matches("[A-Za-z0-9_-]+")) {
+                        ops.add("wv\t" + dir + "/scaling_governor\t" + config.governor);
+                    }
+                    String min = validFrequency(config.min_freq) ? config.min_freq : "";
+                    String max = validFrequency(config.max_freq) ? config.max_freq : "";
+                    if (!min.isEmpty() || !max.isEmpty()) {
+                        ops.add("freq\t" + cluster + "\t" + dir + "\t" + min + "\t" + max);
+                    }
+                }
+            }
+        }
+
+        // 4. GPU (Adreno)
+        String gpuDir = GpuUtils.getGpuParamsDir();
+        if (gpuDir != null && !gpuDir.isEmpty()) {
+            if (cpuStatus.adrenoGovernor != null && !cpuStatus.adrenoGovernor.isEmpty()) {
+                ops.add("wv\t" + gpuDir + "/governor\t" + cpuStatus.adrenoGovernor);
+            }
+            if (cpuStatus.adrenoMinFreq != null && !cpuStatus.adrenoMinFreq.isEmpty()) {
+                ops.add("wv\t" + gpuDir + "/min_freq\t" + cpuStatus.adrenoMinFreq);
+            }
+            if (cpuStatus.adrenoMaxFreq != null && !cpuStatus.adrenoMaxFreq.isEmpty()) {
+                ops.add("wv\t" + gpuDir + "/max_freq\t" + cpuStatus.adrenoMaxFreq);
+            }
+        }
+        if (cpuStatus.adrenoMinPL != null && !cpuStatus.adrenoMinPL.isEmpty()) {
+            ops.add("w\t/sys/class/kgsl/kgsl-3d0/min_pwrlevel\t" + cpuStatus.adrenoMinPL);
+        }
+        if (cpuStatus.adrenoMaxPL != null && !cpuStatus.adrenoMaxPL.isEmpty()) {
+            ops.add("w\t/sys/class/kgsl/kgsl-3d0/max_pwrlevel\t" + cpuStatus.adrenoMaxPL);
+        }
+        if (cpuStatus.adrenoDefaultPL != null && !cpuStatus.adrenoDefaultPL.isEmpty()) {
+            ops.add("w\t/sys/class/kgsl/kgsl-3d0/default_pwrlevel\t" + cpuStatus.adrenoDefaultPL);
+        }
+
+        // 5. Exynos HMP
+        if (exynosHMP()) {
+            ops.add("w\t/sys/devices/system/cpu/cpuhotplug/enabled\t" + (cpuStatus.exynosHotplug ? "1" : "0"));
+            ops.add("w\t/sys/kernel/hmp/down_threshold\t" + cpuStatus.exynosHmpDown);
+            ops.add("w\t/sys/kernel/hmp/up_threshold\t" + cpuStatus.exynosHmpUP);
+            ops.add("w\t/sys/kernel/hmp/boost\t" + (cpuStatus.exynosHmpBooster ? "1" : "0"));
+        }
+
+        // 6. Cpuset
+        if (cpuStatus.cpusetBackground != null && !cpuStatus.cpusetBackground.isEmpty()) {
+            ops.add("w\t/dev/cpuset/background/cpus\t" + cpuStatus.cpusetBackground);
+        }
+        if (cpuStatus.cpusetSysBackground != null && !cpuStatus.cpusetSysBackground.isEmpty()) {
+            ops.add("w\t/dev/cpuset/system-background/cpus\t" + cpuStatus.cpusetSysBackground);
+        }
+        if (cpuStatus.cpusetForeground != null && !cpuStatus.cpusetForeground.isEmpty()) {
+            ops.add("w\t/dev/cpuset/foreground/cpus\t" + cpuStatus.cpusetForeground);
+        }
+        if (cpuStatus.cpusetRestricted != null && !cpuStatus.cpusetRestricted.isEmpty()) {
+            ops.add("w\t/dev/cpuset/restricted/cpus\t" + cpuStatus.cpusetRestricted);
+        }
+        if (cpuStatus.cpusetTopApp != null && !cpuStatus.cpusetTopApp.isEmpty()) {
+            ops.add("w\t/dev/cpuset/top-app/cpus\t" + cpuStatus.cpusetTopApp);
+        }
+
+        // 7. Verification (matchesConfiguredCpuLimits)
+        if (cpuStatus.cpuClusterStatuses != null && cpuStatus.cpuClusterStatuses.size() <= getClusterInfo().size()) {
+            for (int cluster = 0; cluster < cpuStatus.cpuClusterStatuses.size(); cluster++) {
+                CpuClusterStatus config = cpuStatus.cpuClusterStatuses.get(cluster);
+                if (config == null) continue;
+                String dir = clusterPaths.get(cluster);
+                if (config.min_freq != null && !config.min_freq.isEmpty()) {
+                    ops.add("verify\t" + dir + "/scaling_min_freq\t" + config.min_freq);
+                }
+                if (config.max_freq != null && !config.max_freq.isEmpty()) {
+                    ops.add("verify\t" + dir + "/scaling_max_freq\t" + config.max_freq);
+                }
+                if (config.governor != null && !config.governor.isEmpty()) {
+                    ops.add("verify\t" + dir + "/scaling_governor\t" + config.governor);
+                }
+            }
+        }
+        return ops;
     }
 }

@@ -5,10 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.SystemClock
 import com.omarea.data.EventBus
 import com.omarea.data.EventType
 import com.omarea.data.GlobalStatus
 import com.omarea.data.customer.BatteryReceiver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class BatteryState(private val applicationContext: Context) : BroadcastReceiver() {
 
@@ -20,6 +26,10 @@ class BatteryState(private val applicationContext: Context) : BroadcastReceiver(
 
     // bms
     private var batteryManager: BatteryManager? = null
+    private val voltageScope = CoroutineScope(Dispatchers.Main)
+    private var voltageRead: Job? = null
+    private var lastVoltageProbe: Long? = null
+    private var lastBroadcastVoltage: Int? = null
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
@@ -32,13 +42,6 @@ class BatteryState(private val applicationContext: Context) : BroadcastReceiver(
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
             var capacity = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val temp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1).toDouble() / 10.0f
-            var voltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0).toDouble()
-            if (voltage > 1000)
-                voltage /= 1000.0
-            if (voltage > 100)
-                voltage /= 100.0
-            else if (voltage > 10)
-                voltage /= 10.0
             if (capacity == -1) {
                 if (batteryManager == null) {
                     batteryManager = context.applicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -47,9 +50,26 @@ class BatteryState(private val applicationContext: Context) : BroadcastReceiver(
             }
 
             GlobalStatus.batteryStatus = status
+            // 引擎在跑时以它的 sysfs 读数为准（通知、曲线、各页面同源）；
+            // 引擎不在才退回收到的广播值。缓存读取，不做阻塞 IPC。
+            val daemonBattery = com.omarea.utils.KeepAliveManager.cachedDaemonBattery()
+            val useDaemon = daemonBattery != null && daemonBattery.capacity > 0
+            if (useDaemon) {
+                capacity = daemonBattery!!.capacity
+                GlobalStatus.batteryCurrentNow = daemonBattery.currentMilliamps
+                if (daemonBattery.temperatureC in 1.0..100.0) {
+                    GlobalStatus.setBatteryTemperature(daemonBattery.temperatureC)
+                }
+                if (daemonBattery.millivolts > 0) {
+                    GlobalStatus.batteryVoltage = daemonBattery.millivolts / 1000.0
+                }
+            } else if (intent.hasExtra(BatteryManager.EXTRA_VOLTAGE)) {
+                updateVoltage(intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0))
+            }
+            if (!useDaemon) {
+                GlobalStatus.setBatteryTemperature(temp)
+            }
             GlobalStatus.batteryCapacity = capacity
-            GlobalStatus.batteryVoltage = voltage
-            GlobalStatus.setBatteryTemperature(temp)
 
             // 判断是否在充电
             // val chargePlug = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
@@ -80,6 +100,33 @@ class BatteryState(private val applicationContext: Context) : BroadcastReceiver(
         } catch (ex: Exception) {
         } finally {
             pendingResult.finish()
+        }
+    }
+
+    private fun updateVoltage(raw: Int) {
+        val previous = lastBroadcastVoltage
+        lastBroadcastVoltage = raw
+        val broadcastVolts = GlobalStatus.parseMeasuredBatteryVoltage(raw.toString()) ?: when {
+            raw > 1000 -> raw / 1000.0
+            raw > 100 -> raw / 100.0
+            raw > 10 -> raw / 10.0
+            else -> raw.toDouble()
+        }
+        if (previous != raw || raw > 6) {
+            GlobalStatus.batteryVoltage = broadcastVolts
+        }
+        // Some ROMs expose only whole volts through ACTION_BATTERY_CHANGED.
+        if (raw > 6 || voltageRead?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastVoltageProbe?.let { now - it < 5000L } == true) return
+        lastVoltageProbe = now
+        voltageRead = voltageScope.launch {
+            val measured = withContext(Dispatchers.IO) {
+                GlobalStatus.readPreciseBatteryVoltage()
+            }
+            if (lastBroadcastVoltage == raw) {
+                GlobalStatus.batteryVoltage = measured ?: broadcastVolts
+            }
         }
     }
 

@@ -215,8 +215,8 @@ class FloatPowercfgSelector(context: Context) {
                 if (modeSwitchGen.get() != gen) {
                     return@execute
                 }
-                val applied = modeSwitcher.applyPowercfgMode(targetMode, packageName)
-                if (!applied) {
+                val outcome = modeSwitcher.applyPowercfgMode(targetMode, packageName).outcome
+                if (outcome == ModeSwitcher.ApplyOutcome.FAILED) {
                     if (modeSwitchGen.get() == gen) {
                         val rollbackMode = lastConfirmedMode
                         if (isDynamic && !packageName.equals(context.packageName)) {
@@ -241,6 +241,11 @@ class FloatPowercfgSelector(context: Context) {
                     return@execute
                 }
                 lastConfirmedMode = targetMode
+                if (outcome == ModeSwitcher.ApplyOutcome.RETRYING) {
+                    view.post {
+                        com.omarea.common.ui.AppToast.show(context, "调度模式正在应用", Toast.LENGTH_SHORT)
+                    }
+                }
                 if (isDynamic && modeSwitchGen.get() == gen) {
                     if (!packageName.equals(context.packageName)) {
                         reStartService(packageName, targetMode, alreadyApplied = true)

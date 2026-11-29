@@ -330,6 +330,10 @@
             android:enabled="true"
             android:exported="false" />
         <service
+            android:name=".services.KeepAliveService"
+            android:enabled="true"
+            android:exported="false" />
+        <service
             android:name=".services.CompileService"
             android:enabled="true"
             android:exported="false" />

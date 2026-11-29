@@ -20,22 +20,10 @@ import org.json.JSONObject
 open class ModeSwitcher {
     companion object {
         const val SOURCE_UNKNOWN = "UNKNOWN"
-        const val SOURCE_SCENE_ACTIVE = "SOURCE_SCENE_ACTIVE"
-        const val SOURCE_SCENE_CONSERVATIVE = "SOURCE_SCENE_CONSERVATIVE"
         const val SOURCE_SCENE_CUSTOM = "SOURCE_SCENE_CUSTOM"
-        const val SOURCE_SCENE_IMPORT = "SOURCE_SCENE_IMPORT"
-        const val SOURCE_SCENE_ONLINE = "SOURCE_SCENE_ONLINE"
         const val SOURCE_OUTSIDE = "SOURCE_OUTSIDE"
         const val SOURCE_NONE = "SOURCE_NONE"
-        // 安装在 数据目录的配置文件
-        const val PROVIDER_INSIDE = "PROVIDER_INSIDE"
-        // 安装在 /data目录的配置文件
-        const val PROVIDER_OUTSIDE = "PROVIDER_OUTSIDE"
-        const val PROVIDER_NONE = "PROVIDER_NONE"
-
         private var inited = false
-        // 最后使用的配置提供者
-        var lastInitProvider = PROVIDER_NONE
         // 配置提供文件
         private var configProvider: String = ""
 
@@ -47,6 +35,34 @@ open class ModeSwitcher {
             return active || pending
         }
 
+        /**
+         * 外部模块声明的入口脚本路径。模块安装时会把 /data/powercfg.json 写到设备上，
+         * 其中 entry 字段就是它生成的入口脚本；应用不再硬编码该路径。
+         */
+        @Volatile
+        private var cachedOutsideEntry: String? = null
+        @Volatile
+        private var cachedOutsideEntryAt: Long = 0L
+
+        fun outsideEntryPath(): String {
+            val now = System.currentTimeMillis()
+            cachedOutsideEntry?.let {
+                if (now - cachedOutsideEntryAt < OUTSIDE_ENTRY_TTL_MS) return it
+            }
+            val raw = KeepShellPublic.doCmdSync("cat /data/powercfg.json 2>/dev/null").trim()
+            val declared = Regex("\"entry\"\\s*:\\s*\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
+            val resolved = if (declared != null && declared.startsWith("/") &&
+                !declared.contains("..") && RootFile.fileNotEmpty(declared)
+            ) {
+                declared
+            } else {
+                OUTSIDE_POWER_CFG_PATH
+            }
+            cachedOutsideEntry = resolved
+            cachedOutsideEntryAt = now
+            return resolved
+        }
+
         fun getCurrentSource(): String {
             if (CpuConfigInstaller().outsideConfigInstalled() || uperfModuleExists()) {
                 return SOURCE_OUTSIDE
@@ -54,7 +70,7 @@ open class ModeSwitcher {
             val config = Scene.context
                     .getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
                     .getString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, SOURCE_UNKNOWN)
-            if (config == SOURCE_SCENE_CUSTOM || CpuConfigInstaller().insideConfigInstalled()) {
+            if (config == SOURCE_SCENE_CUSTOM) {
                 return config!!
             }
             return SOURCE_NONE
@@ -107,20 +123,8 @@ open class ModeSwitcher {
                 "SOURCE_OUTSIDE" -> {
                     detectOutsideSourceName()
                 }
-                "SOURCE_SCENE_CONSERVATIVE" -> {
-                    "Uperf"
-                }
-                "SOURCE_SCENE_ACTIVE" -> {
-                    "Uperf GT"
-                }
                 "SOURCE_SCENE_CUSTOM" -> {
                     "自定义"
-                }
-                "SOURCE_SCENE_IMPORT" -> {
-                    "文件导入"
-                }
-                "SOURCE_SCENE_ONLINE" -> {
-                    "在线下载"
                 }
                 "SOURCE_NONE" -> {
                     "未配置"
@@ -132,10 +136,11 @@ open class ModeSwitcher {
         }
 
         // 是否已经完成内置配置文件的自动更新（如果使用的是Scene自带的配置，每次切换调度前，先安装配置）
-        private var innerConfigUpdated = false
-
+    
         const val OUTSIDE_POWER_CFG_PATH = "/data/powercfg.sh"
         const val OUTSIDE_POWER_CFG_BASE = "/data/powercfg-base.sh"
+        // 模块可能在运行中被装/卸/换版本，入口路径缓存不能永久有效
+        private const val OUTSIDE_ENTRY_TTL_MS = 10_000L
 
         internal var POWERSAVE = "powersave"
         internal var PERFORMANCE = "performance"
@@ -163,6 +168,10 @@ open class ModeSwitcher {
         private var currentPowercfgApp: String = ""
 
         public fun getCurrentPowerMode(): String {
+            val status = com.omarea.utils.KeepAliveManager.getCachedDaemonStatus(Scene.context)
+            if (status.running && !status.staged && status.currentMode.isNotEmpty()) {
+                return status.currentMode
+            }
             if (!currentPowercfg.isEmpty()) {
                 return currentPowercfg
             }
@@ -170,6 +179,10 @@ open class ModeSwitcher {
         }
 
         public fun getCurrentPowermodeApp(): String {
+            val status = com.omarea.utils.KeepAliveManager.getCachedDaemonStatus(Scene.context)
+            if (status.running && !status.staged && status.topApp.isNotEmpty()) {
+                return status.topApp
+            }
             if (!currentPowercfgApp.isEmpty()) {
                 return currentPowercfgApp
             }
@@ -228,54 +241,45 @@ open class ModeSwitcher {
     private fun initProvider() {
         val installer = CpuConfigInstaller()
         if (installer.outsideConfigInstalled()) {
-            configProvider = OUTSIDE_POWER_CFG_PATH
+            configProvider = outsideEntryPath()
             installer.configCodeVerify()
-            lastInitProvider = PROVIDER_OUTSIDE
         } else {
-            if (!innerConfigUpdated) {
-                installer.applyConfigNewVersion(Scene.context)
-                innerConfigUpdated = true
-            }
-            lastInitProvider = PROVIDER_INSIDE
-            configProvider = FileWrite.getPrivateFilePath(Scene.context, "powercfg.sh")
+            // 不再有内置脚本兜底：没有外部模块就没有可执行的调度源
+            configProvider = ""
         }
         inited = configProvider.isNotEmpty()
-        if (inited && lastInitProvider != PROVIDER_OUTSIDE) {
-            keepShellExec("sh \"$configProvider\" $INIT > /dev/null 2>&1")
-        }
     }
 
-    private fun executeMode(mode: String, packageName: String): Boolean {
-        if (mode == IGONED) return true
+    /** 模式切换的三态结果：不能把「还在重试」说成失败，也不能说成已生效 */
+    enum class ApplyOutcome { APPLIED, RETRYING, FAILED }
 
-        val source = getCurrentSource()
-        val applied = if (source == SOURCE_SCENE_CUSTOM) {
-            CpuConfigStorage(Scene.context).applyModeConfig(mode)
-        } else {
-            val provider = if (source == SOURCE_OUTSIDE) PROVIDER_OUTSIDE else PROVIDER_INSIDE
-            if (!inited || lastInitProvider != provider) initProvider()
-            if (!inited || configProvider.isEmpty()) return false
-
-            keepShellExec("export top_app=''\nsh \"$configProvider\" '$mode' > /dev/null 2>&1")
-        }
-        if (applied) setCurrentPowercfg(mode)
-        return applied
-    }
+    /** seq 是 daemon 分配的请求号，RETRYING 时调用方用它继续跟踪最终结果 */
+    data class ApplyResult(val outcome: ApplyOutcome, val seq: Long = 0L)
 
     internal fun executePowercfgMode(mode: String, app: String): ModeSwitcher {
         applyPowercfgMode(mode, app)
         return this
     }
 
-    internal fun applyPowercfgMode(mode: String, app: String): Boolean = synchronized(modeLock) {
+    internal fun applyPowercfgMode(mode: String, app: String): ApplyResult = synchronized(modeLock) {
         if (mode != POWERSAVE && mode != BALANCE && mode != PERFORMANCE && mode != FAST && mode != IGONED) {
-            return@synchronized false
+            return@synchronized ApplyResult(ApplyOutcome.FAILED)
         }
-        if (app.isNotEmpty() && !packageNamePattern.matches(app)) return@synchronized false
+        if (app.isNotEmpty() && !packageNamePattern.matches(app)) {
+            return@synchronized ApplyResult(ApplyOutcome.FAILED)
+        }
         val target = if (app == Scene.thisPackageName) "" else app
-        if (!executeMode(mode, target)) return@synchronized false
-        setCurrentPowercfgApp(target)
-        true
+        val result = com.omarea.utils.KeepAliveManager.setManualMode(Scene.context, mode, target)
+        val outcome = when (result.outcome) {
+            com.omarea.utils.KeepAliveManager.CommandOutcome.EXECUTED -> ApplyOutcome.APPLIED
+            com.omarea.utils.KeepAliveManager.CommandOutcome.RETRYING -> ApplyOutcome.RETRYING
+            else -> ApplyOutcome.FAILED
+        }
+        if (outcome == ApplyOutcome.FAILED) return@synchronized ApplyResult(outcome, result.seq)
+        // 重试中的 detail 是当前模式而不是目标模式，不能拿它覆盖当前值
+        currentPowercfg = if (outcome == ApplyOutcome.APPLIED) result.detail.ifEmpty { mode } else mode
+        currentPowercfgApp = target
+        ApplyResult(outcome, result.seq)
     }
 
     // 是否已经完成指定模式的自定义
@@ -292,19 +296,9 @@ open class ModeSwitcher {
     public fun modeConfigCompleted(): Boolean {
         if (CpuConfigInstaller().outsideConfigInstalled()) {
             return true
-        } else {
-            val source = getCurrentSource()
-            when (source) {
-                SOURCE_SCENE_CUSTOM -> {
-                    return allModeReplaced()
-                }
-                SOURCE_SCENE_ACTIVE,
-                SOURCE_SCENE_CONSERVATIVE,
-                SOURCE_SCENE_IMPORT,
-                SOURCE_SCENE_ONLINE -> {
-                    return CpuConfigInstaller().insideConfigInstalled()
-                }
-            }
+        }
+        if (getCurrentSource() == SOURCE_SCENE_CUSTOM) {
+            return allModeReplaced()
         }
         return false
     }

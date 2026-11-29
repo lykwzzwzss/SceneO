@@ -2,11 +2,11 @@ package com.omarea.data.customer
 
 import android.content.Context
 import android.os.BatteryManager
+import com.omarea.common.shell.KernelProrp
 import com.omarea.data.EventType
 import com.omarea.data.GlobalStatus
 import com.omarea.data.IEventReceiver
 import com.omarea.library.basic.ScreenState
-import com.omarea.library.shell.UnixDaemonClient
 import com.omarea.model.BatteryStatus
 import com.omarea.scene_mode.ModeSwitcher
 import com.omarea.store.BatteryHistoryStore
@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class PowerUtilizationCurve(context: Context) : IEventReceiver {
+    private val appContext: Context = context.applicationContext ?: context
     private val storage = BatteryHistoryStore(context)
     private val screenState = ScreenState(context)
     private var timer: Timer? = null
@@ -35,6 +36,11 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
 
         fun clearHistory(storage: BatteryHistoryStore, onCleared: (Boolean) -> Unit) {
             dbExecutor.execute {
+                val context = activeInstance?.appContext ?: com.omarea.Scene.context
+                if (!com.omarea.utils.KeepAliveManager.clearDaemonCurves(context, charge = false)) {
+                    onCleared(false)
+                    return@execute
+                }
                 val cleared = storage.clearData()
                 if (cleared) activeInstance?.pendingBatch?.clear()
                 onCleared(cleared)
@@ -56,6 +62,10 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
     // 充电前的电量
     private var capacityBeforeRecharge = -1
     override fun onReceive(eventType: EventType, data: HashMap<String, Any>?) {
+        if (com.omarea.utils.KeepAliveManager.isDaemonManagingCurves(appContext)) {
+            cancelUpdate()
+            return
+        }
         when (eventType) {
             EventType.SCREEN_ON -> startUpdate()
             EventType.SCREEN_OFF -> {
@@ -98,7 +108,9 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
 
     override fun onSubscribe() {
         activeInstance = this
-        startUpdate()
+        if (!com.omarea.utils.KeepAliveManager.isDaemonManagingCurves(appContext)) {
+            startUpdate()
+        }
     }
 
     override fun onUnsubscribe() {
@@ -110,6 +122,10 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
 
     @Synchronized
     private fun startUpdate() {
+        if (com.omarea.utils.KeepAliveManager.isDaemonManagingCurves(appContext)) {
+            cancelUpdate()
+            return
+        }
         if (screenState.isScreenOn()) {
             if (timer == null) {
                 timer = Timer().apply {
@@ -138,17 +154,6 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
         GlobalStatus.updateBatteryTemperature()
     }
 
-    private fun parseMeasuredVoltage(rawStr: String?): Double? {
-        if (rawStr == null || rawStr == "NA") return null
-        val raw = rawStr.toDoubleOrNull() ?: return null
-        val volts = when {
-            raw > 100_000.0 -> raw / 1_000_000.0
-            raw > 100.0 -> raw / 1_000.0
-            else -> raw
-        }
-        return if (volts in 2.5..6.0) volts else null
-    }
-
     private fun parseMeasuredTemp(rawStr: String?): Double? {
         if (rawStr == null || rawStr == "NA") return null
         val raw = rawStr.toDoubleOrNull() ?: return null
@@ -156,6 +161,13 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
     }
 
     private fun recordSampleLocked() {
+        // Rust scene_daemon 声明支持 curve 能力时由其单源采样，避免双端重复写入
+        com.omarea.utils.KeepAliveManager.runAppCurveWrite(appContext) {
+            recordSampleInnerLocked()
+        }
+    }
+
+    private fun recordSampleInnerLocked() {
         if (GlobalStatus.batteryCapacity < 1 || GlobalStatus.batteryStatus == BatteryManager.BATTERY_STATUS_UNKNOWN) {
             updateBatteryStatus()
         } else {
@@ -165,9 +177,14 @@ class PowerUtilizationCurve(context: Context) : IEventReceiver {
             )
         }
 
-        val bat = UnixDaemonClient.sampleBattery()
-        val measuredVoltage = parseMeasuredVoltage(bat?.get("volt"))
-        val measuredTemp = parseMeasuredTemp(bat?.get("temp"))
+        val bat = KernelProrp.getProps(
+            listOf(
+                "/sys/class/power_supply/battery/voltage_now",
+                "/sys/class/power_supply/battery/temp"
+            )
+        )
+        val measuredVoltage = GlobalStatus.parseMeasuredBatteryVoltage(bat.getOrNull(0))
+        val measuredTemp = parseMeasuredTemp(bat.getOrNull(1))
             ?: GlobalStatus.temperatureCurrent.toDouble()
 
         val status = BatteryStatus().apply {

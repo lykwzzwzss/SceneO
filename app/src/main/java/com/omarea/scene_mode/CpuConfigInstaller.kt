@@ -1,168 +1,48 @@
 package com.omarea.scene_mode
 
 import android.content.Context
-import com.omarea.Scene
-import com.omarea.common.shared.FileWrite
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.shell.RootFile
-import com.omarea.library.shell.PlatformUtils
-import com.omarea.store.CpuConfigStorage
-import com.omarea.store.SpfConfig
-import java.io.File
-import java.nio.charset.Charset
 
+/**
+ * 调度配置相关操作。
+ *
+ * 应用不再内置调度脚本：模式执行只有两条通道，
+ * 1. 外部模块（uperf / uperf Game Turbo）安装时自动生成的入口脚本；
+ * 2. 自定义模式（custom_modes.conf，由 daemon 直接执行）。
+ */
 class CpuConfigInstaller {
-    val rootDir = "powercfg"
-
-    private fun getPowerCfgDir(): String {
-        return rootDir + "/" + PlatformUtils().getCPUName()
-    }
-
-    // 移除自定义的各个模式
-    fun removeCustomModes(context: Context) {
-        val storage = CpuConfigStorage(context)
-        storage.remove(ModeSwitcher.POWERSAVE)
-        storage.remove(ModeSwitcher.BALANCE)
-        storage.remove(ModeSwitcher.PERFORMANCE)
-        storage.remove(ModeSwitcher.FAST)
-    }
+    // 模块声明的路径来自外部 JSON，可能带空格，必须整体作为一个 shell 参数传入
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     fun removeOutsideConfig() {
-        KeepShellPublic.doCmdSync("rm -f " + ModeSwitcher.OUTSIDE_POWER_CFG_PATH)
-        KeepShellPublic.doCmdSync("rm -f " + ModeSwitcher.OUTSIDE_POWER_CFG_BASE)
+        KeepShellPublic.doCmdSync("rm -f " + quote(ModeSwitcher.outsideEntryPath()))
+        KeepShellPublic.doCmdSync("rm -f " + quote(ModeSwitcher.OUTSIDE_POWER_CFG_BASE))
     }
 
-    // 安装应用内自带的配置
-    fun installOfficialConfig(
-        context: Context,
-        afterCmds: String = "",
-        active: Boolean = false,
-        preserveCustomModes: Boolean = false
-    ): Boolean {
-        if (!dynamicSupport(context)) {
-            return false
-        }
-        try {
-            val dir = getPowerCfgDir()
-            val powercfg = FileWrite.writePrivateShellFile(dir + (if (active) "/active.sh" else "/conservative.sh"), "powercfg.sh", context)
-            var powercfgBase = FileWrite.writePrivateShellFile(dir + (if (active) "/active-base.sh" else "/conservative-base.sh"), "powercfg-base.sh", context)
-            if (powercfgBase == null) {
-                powercfgBase = FileWrite.writePrivateShellFile(dir + "/powercfg-base.sh", "powercfg-base.sh", context)
-            }
-            // 工具函数
-            FileWrite.writePrivateShellFile(dir + "/powercfg-utils.sh", "powercfg-utils.sh", context)
-
-            if (powercfg == null) {
-                return false
-            } else {
-                File(powercfg).run {
-                    setExecutable(true, false)
-                    setWritable(true)
-                    setReadable(true)
-                }
-                if (powercfgBase != null) {
-                    File(powercfgBase).run {
-                        setExecutable(true, false)
-                        setWritable(true)
-                        setReadable(true)
-                    }
-                }
-
-                ModeSwitcher().setCurrentPowercfg("")
-                if (!afterCmds.isEmpty()) {
-                    KeepShellPublic.doCmdSync(afterCmds)
-                }
-                val config =  context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).edit()
-                config.putString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, (
-                        if (active) {
-                            ModeSwitcher.SOURCE_SCENE_ACTIVE
-                        } else {
-                            ModeSwitcher.SOURCE_SCENE_CONSERVATIVE
-                        }
-                        )
-                ).apply()
-                if (!preserveCustomModes) removeCustomModes(context)
-                return true
-            }
-        } catch (ex: Exception) {
-        }
-        return false
-    }
-
-    // 尝试更新调度配置文件（目前仅支持自动更新内置的调度文件）
-    fun applyConfigNewVersion(context: Context) {
-        if (!outsideConfigInstalled()) {
-            val config = Scene.context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
-            val source = config.getString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, ModeSwitcher.SOURCE_UNKNOWN)
-            when (source) {
-                ModeSwitcher.SOURCE_SCENE_ACTIVE -> {
-                    installOfficialConfig(context, active = true, preserveCustomModes = true)
-                }
-                ModeSwitcher.SOURCE_SCENE_CONSERVATIVE -> {
-                    installOfficialConfig(context, preserveCustomModes = true)
-                }
-            }
-        }
-    }
-
-    // 安装自定义配置
-    fun installCustomConfig(context: Context, powercfg: String, author: String): Boolean {
-        try {
-            FileWrite.writePrivateFile(powercfg
-                    .replace(Regex("\r\n"), "\n").replace(Regex("\r\t"), "\t")
-                    .toByteArray(Charset.forName("UTF-8")), "powercfg.sh", context)
-            File(FileWrite.getPrivateFilePath(context, "powercfg.sh")).run {
-                setExecutable(true, false)
-                setWritable(true)
-                setReadable(true)
-            }
-            ModeSwitcher().setCurrentPowercfg("")
-            context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).edit().putString(SpfConfig.GLOBAL_SPF_PROFILE_SOURCE, author).apply()
-            removeCustomModes(context)
-            return true
-        } catch (ex: Exception) {
-            return false
-        }
-    }
-
-    // 校验编码
+    // 校验外部脚本编码/权限（模块生成的脚本可能带 CRLF）
     fun configCodeVerify() {
         try {
+            val entry = quote(ModeSwitcher.outsideEntryPath())
+            val base = quote(ModeSwitcher.OUTSIDE_POWER_CFG_BASE)
             val cmd = StringBuilder()
-            cmd.append("if [[ -f ${ModeSwitcher.OUTSIDE_POWER_CFG_PATH} ]]; then \n")
-            cmd.append("busybox sed -i 's/\\r//' ${ModeSwitcher.OUTSIDE_POWER_CFG_PATH};\n")
-            cmd.append("chmod 0775 ${ModeSwitcher.OUTSIDE_POWER_CFG_PATH};\n")
+            cmd.append("if [[ -f $entry ]]; then \n")
+            cmd.append("busybox sed -i 's/\\r//' $entry;\n")
+            cmd.append("chown 0:0 $entry;\n")
+            cmd.append("chmod 0755 $entry;\n")
             cmd.append("fi;\n")
-            cmd.append("if [[ -f ${ModeSwitcher.OUTSIDE_POWER_CFG_BASE} ]]; then \n")
-            cmd.append("busybox sed -i 's/\\r//' ${ModeSwitcher.OUTSIDE_POWER_CFG_BASE};\n")
-            cmd.append("chmod 0777 ${ModeSwitcher.OUTSIDE_POWER_CFG_BASE};\n")
+            cmd.append("if [[ -f $base ]]; then \n")
+            cmd.append("busybox sed -i 's/\\r//' $base;\n")
+            cmd.append("chown 0:0 $base;\n")
+            cmd.append("chmod 0755 $base;\n")
             cmd.append("fi;\n")
             KeepShellPublic.doCmdSync(cmd.toString())
-        } catch (ex: Exception) {
+        } catch (_: Exception) {
         }
-    }
-
-    // 检查是否支持动态响应
-    fun dynamicSupport(context: Context): Boolean {
-        val cpuName = PlatformUtils().getCPUName()
-        val names = context.assets.list(rootDir)
-        if (names != null) {
-            for (i in names.indices) {
-                if (names[i].equals(cpuName)) {
-                    return true
-                }
-            }
-        }
-        return false;
     }
 
     // 是否已经安装外部配置文件
     fun outsideConfigInstalled(): Boolean {
-        return RootFile.fileNotEmpty(ModeSwitcher.OUTSIDE_POWER_CFG_PATH)
-    }
-
-    // 是否已经安装内部配置文件
-    fun insideConfigInstalled(): Boolean {
-        return File(FileWrite.getPrivateFilePath(Scene.context, "powercfg.sh")).exists()
+        return RootFile.fileNotEmpty(ModeSwitcher.outsideEntryPath())
     }
 }

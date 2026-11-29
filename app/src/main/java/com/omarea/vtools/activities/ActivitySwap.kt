@@ -583,13 +583,13 @@ class ActivitySwap : ActivityBase() {
 
     internal val getSwaps = {
         val zramEnabled = swapUtils.zramEnabled
-        val swappiness = KernelProrp.getProp("/proc/sys/vm/swappiness")
-        val watermarkScale = KernelProrp.getProp("/proc/sys/vm/watermark_scale_factor")
-        val memInfo = KernelProrp.getProp("/proc/meminfo")
+        val (swappiness, watermarkScale, memInfo, extraFreeKbytes) = KernelProrp.getProps(listOf(
+            "/proc/sys/vm/swappiness", "/proc/sys/vm/watermark_scale_factor",
+            "/proc/meminfo", "/proc/sys/vm/extra_free_kbytes"
+        ))
         val swapFileExists = swapUtils.swapExists
         val currentSwap = swapUtils.sceneSwaps
         val rows = swapUtils.procSwaps
-        val extraFreeKbytes = KernelProrp.getProp("/proc/sys/vm/extra_free_kbytes")
         // 压缩算法
         val compAlgorithm = swapUtils.compAlgorithm
         // zram统计

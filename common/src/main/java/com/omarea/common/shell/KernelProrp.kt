@@ -13,14 +13,29 @@ object KernelProrp {
      * @return
      */
     fun getProp(propName: String): String {
-        val qProp = shellQuote(propName)
-        return KeepShellPublic.doCmdSync("if [[ -e $qProp ]]; then cat $qProp; fi;")
+        DaemonKernelClient.readKernelProp(propName)?.let { return it }
+        return readFromShell(propName)
+    }
+
+    fun getProps(paths: List<String>): List<String> {
+        val batch = DaemonKernelClient.readKernelProps(paths)?.takeIf { it.size == paths.size }
+        return paths.mapIndexed { index, path ->
+            batch?.get(index) ?: readFromShell(path)
+        }
+    }
+
+    private fun readFromShell(path: String): String {
+        val quoted = shellQuote(path)
+        return KeepShellPublic.doCmdSync("if [[ -e $quoted ]]; then cat $quoted; fi;")
     }
 
     fun getProp(propName: String, grep: String): String {
-        val qProp = shellQuote(propName)
-        val qGrep = shellQuote(grep)
-        return KeepShellPublic.doCmdSync("if [[ -e $qProp ]]; then cat $qProp | grep -F $qGrep; fi;")
+        val content = getProp(propName)
+        if (content == "error") return content
+        val prefix = if (grep.startsWith("^")) grep.substring(1) else null
+        return content.lineSequence()
+            .filter { if (prefix != null) it.startsWith(prefix) else it.contains(grep) }
+            .joinToString("\n")
     }
 
     /**

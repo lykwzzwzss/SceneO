@@ -176,7 +176,8 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
             }
         } else if (eventType == EventType.SCREEN_ON) {
             if (!serviceIsConnected) {
-                Scene.toast("辅助服务已失效，请重新激活辅助服务！")
+                // 引擎能自行轮询前台应用，这里不再催用户去系统设置里重开无障碍
+                Scene.toast("当前由引擎轮询切换前台应用（延迟约数秒）；开启无障碍可让切换更跟手")
             }
         } else if (eventType == EventType.SCREEN_OFF) {
             autoClickInstall.reset()
@@ -216,6 +217,9 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         if (appSwitchHandler == null) {
             appSwitchHandler = AppSwitchHandler(this)
         }
+        com.omarea.utils.KeepAliveManager.requestConfigSync(applicationContext)
+        // 无障碍连上顺带确认引擎在跑（幂等 + 60s 节流，无 Root 直接跳过）
+        com.omarea.utils.KeepAliveManager.ensureDaemonFromAccessibility(applicationContext)
 
         getDisplaySize()
         setLogView()
@@ -668,6 +672,7 @@ public class AccessibilityScenceMode : AccessibilityService(), IEventReceiver {
         serviceIsConnected = false
         autoClickInstall.reset()
         autoSkipAd?.reset()
+        com.omarea.utils.KeepAliveManager.requestConfigSync(applicationContext)
         destroy()
         stopSelf()
         return super.onUnbind(intent)

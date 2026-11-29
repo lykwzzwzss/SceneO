@@ -31,6 +31,7 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
     var therad: Thread? = null
     public fun forceGetRoot() {
         if (lastCheckResult) {
+            reconcileDaemonFromUserEntry()
             if (next != null) {
                 myHandler.post(next)
             }
@@ -46,6 +47,7 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
                 }
 
                 if (lastCheckResult) {
+                    reconcileDaemonFromUserEntry()
                     if (disableSeLinux) {
                         KeepShellPublic.doCmdSync(CommonCmds.DisableSELinux)
                     }
@@ -110,12 +112,19 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
     }
 
     companion object {
+        @Volatile
         private var rootStatus = false
 
         public fun checkRootAsync() {
             GlobalScope.launch(Dispatchers.IO) {
                 setRootStatus(KeepShellPublic.checkRoot())
             }
+        }
+
+        public fun syncCheckRoot(): Boolean {
+            val root = KeepShellPublic.checkRoot()
+            setRootStatus(root)
+            return root
         }
 
         // 最后的ROOT检测结果
@@ -127,6 +136,12 @@ public class CheckRootStatus(var context: Context, private val next: Runnable? =
         private fun setRootStatus(root: Boolean) {
             rootStatus = root
             Scene.setBoolean("root", root)
+        }
+
+        private fun reconcileDaemonFromUserEntry() {
+            GlobalScope.launch(Dispatchers.IO) {
+                com.omarea.utils.KeepAliveManager.reconcileInstalledDaemon(Scene.context)
+            }
         }
     }
 }

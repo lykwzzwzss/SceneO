@@ -168,9 +168,6 @@ class ActivityMain : ActivityBase() {
         pagerInitialized = true
 
         if (CheckRootStatus.lastCheckResult) {
-            Thread {
-                com.omarea.library.shell.UnixDaemonClient.ensureStarted(applicationContext)
-            }.start()
             try {
                 if (MagiskExtend.magiskSupported() &&
                         !(MagiskExtend.moduleInstalled() || globalSPF.getBoolean("magisk_dot_show", false))

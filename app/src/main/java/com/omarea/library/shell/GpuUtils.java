@@ -168,7 +168,7 @@ public class GpuUtils {
         return $isMaliGPU;
     }
 
-    private static String getGpuParamsDir() {
+    public static String getGpuParamsDir() {
         if (gpuParamsDir == null) {
             if (isAdrenoGPU()) {
                 gpuParamsDir = gpuParamsDirAdreno + "/devfreq";

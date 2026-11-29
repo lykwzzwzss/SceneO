@@ -13,6 +13,7 @@ import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.view.View
 import android.widget.*
+import androidx.lifecycle.lifecycleScope
 import com.omarea.Scene
 import com.omarea.common.shared.FileWrite
 import com.omarea.common.shell.KeepShellPublic
@@ -94,7 +95,6 @@ class ActivityChargeController : ActivityBase() {
         }
 
 
-        ResumeCharge = "sh " + FileWrite.writePrivateShellFile("addin/resume_charge.sh", "addin/resume_charge.sh", this)
         spf = getSharedPreferences(SpfConfig.CHARGE_SPF, Context.MODE_PRIVATE)
         qcSettingSuupport = batteryUtils.qcSettingSupport()
         pdSettingSupport = batteryUtils.pdSupported()
@@ -102,8 +102,8 @@ class ActivityChargeController : ActivityBase() {
         settings_qc.setOnClickListener {
             val checked = (it as CompoundButton).isChecked
             spf.edit().putBoolean(SpfConfig.CHARGE_SPF_QC_BOOSTER, checked).apply()
+            notifyConfigChanged()
             if (checked) {
-                notifyConfigChanged()
                 Scene.toast(R.string.battery_auto_boot_desc, Toast.LENGTH_LONG)
             } else {
                 Scene.toast(R.string.battery_qc_rehoot_desc, Toast.LENGTH_LONG)
@@ -118,11 +118,13 @@ class ActivityChargeController : ActivityBase() {
         }
         settings_bp.setOnClickListener {
             spf.edit().putBoolean(SpfConfig.CHARGE_SPF_BP, settings_bp.isChecked).apply()
-            //禁用电池保护：恢复充电功能
+            notifyConfigChanged()
+            // 禁用电池保护：统一由 daemon 恢复充电
             if (!settings_bp.isChecked) {
-                KeepShellPublic.doCmdSync(ResumeCharge)
+                GlobalScope.launch(Dispatchers.IO) {
+                    com.omarea.utils.KeepAliveManager.setManualCharge(applicationContext, false)
+                }
             } else {
-                notifyConfigChanged()
                 Scene.toast(R.string.battery_auto_boot_desc, Toast.LENGTH_LONG)
             }
         }
@@ -131,10 +133,6 @@ class ActivityChargeController : ActivityBase() {
             notifyConfigChanged()
         }, spf, battery_bp_level_desc))
         settings_qc_limit.setOnSeekBarChangeListener(OnSeekBarChangeListener2({
-            val level = spf.getInt(SpfConfig.CHARGE_SPF_QC_LIMIT, SpfConfig.CHARGE_SPF_QC_LIMIT_DEFAULT)
-            if (spf.getBoolean(SpfConfig.CHARGE_SPF_QC_BOOSTER, false)) {
-                batteryUtils.setChargeInputLimit(level, this)
-            }
             notifyConfigChanged()
         }, spf, settings_qc_limit_desc))
 
@@ -211,15 +209,8 @@ class ActivityChargeController : ActivityBase() {
                     })
         }
 
-        bp_disable_charge.setOnClickListener {
-            KeepShellPublic.doCmdSync("sh " + FileWrite.writePrivateShellFile("addin/disable_charge.sh", "addin/disable_charge.sh", this.context))
-            Scene.toast(R.string.battery_charge_disabled, Toast.LENGTH_LONG)
-        }
-        bp_enable_charge.setOnClickListener {
-            KeepShellPublic.doCmdSync(ResumeCharge)
-            Scene.toast(R.string.battery_charge_resumed, Toast.LENGTH_LONG)
-        }
-
+        bp_disable_charge.setOnClickListener { changeManualCharge(true) }
+        bp_enable_charge.setOnClickListener { changeManualCharge(false) }
         battery_get_up.setText(minutes2Str(spf.getInt(SpfConfig.CHARGE_SPF_TIME_GET_UP, SpfConfig.CHARGE_SPF_TIME_GET_UP_DEFAULT)))
         battery_get_up.setOnClickListener {
             val nightModeGetUp = spf.getInt(SpfConfig.CHARGE_SPF_TIME_GET_UP, SpfConfig.CHARGE_SPF_TIME_GET_UP_DEFAULT)
@@ -308,11 +299,13 @@ class ActivityChargeController : ActivityBase() {
                 val kernelCapacity = batteryUtils.getKernelCapacity(level)
                 val batteryMAH = BatteryCapacity().getBatteryCapacity(context).toInt().toString() + "mAh" + "   "
                 val voltage = GlobalStatus.batteryVoltage
+                val daemonStatus = com.omarea.utils.KeepAliveManager.getCachedDaemonStatus(applicationContext)
 
                 myHandler.post {
                     try {
                         if (qcSettingSuupport) {
-                            settings_qc_limit_current.text = getString(R.string.battery_reality_limit) + limit
+                            val recoveryHint = if (daemonStatus.chargeRecoveryNeeded) " [需要恢复]" else if (daemonStatus.chargePaused) " [已暂停]" else ""
+                            settings_qc_limit_current.text = getString(R.string.battery_reality_limit) + limit + recoveryHint
                         }
                         battryStatus.text = getString(R.string.battery_title) +
                                 batteryMAH +
@@ -421,7 +414,34 @@ class ActivityChargeController : ActivityBase() {
 
     private var qcSettingSuupport = false
     private var pdSettingSupport = false
-    private var ResumeCharge = ""
+
+    private fun changeManualCharge(paused: Boolean) {
+        bp_disable_charge.isEnabled = false
+        bp_enable_charge.isEnabled = false
+        Scene.toast(if (paused) "已发送暂停充电命令，等待引擎执行…" else "已发送恢复充电命令，等待引擎执行…", Toast.LENGTH_SHORT)
+        lifecycleScope.launch {
+            val result = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    com.omarea.utils.KeepAliveManager.setManualCharge(applicationContext, paused)
+                }
+            } finally {
+                bp_disable_charge.isEnabled = true
+                bp_enable_charge.isEnabled = true
+            }
+            if (result.succeeded) {
+                Scene.toast(if (paused) R.string.battery_charge_disabled else R.string.battery_charge_resumed,
+                    Toast.LENGTH_LONG)
+            } else {
+                val reason = when (result.detail) {
+                    "recovery_needed" -> "上次断充恢复失败，请重试恢复"
+                    "unsupported" -> "当前设备不支持或硬件写入失败"
+                    "unavailable" -> "后台引擎未就绪"
+                    else -> if (paused) "暂停充电失败 (${result.detail})" else "恢复充电失败 (${result.detail})"
+                }
+                Scene.toast(reason, Toast.LENGTH_LONG)
+            }
+        }
+    }
 
     private fun notifyConfigChanged() {
         GlobalScope.launch(Dispatchers.IO) {

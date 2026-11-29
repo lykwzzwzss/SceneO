@@ -52,6 +52,12 @@ public class SpfConfig {
     public static String GLOBAL_SPF_START_DELAY = "start_delay";
     public static String GLOBAL_SPF_SCENE_LOG = "scene_logview";
     public static String GLOBAL_SPF_AUTO_EXIT = "auto_exit";
+    public static String GLOBAL_SPF_KEEP_ALIVE = "keep_alive_mode";
+    public static String GLOBAL_SPF_KEEP_ALIVE_ENHANCED = "keep_alive_enhanced";
+    public static String GLOBAL_SPF_DAEMON_AUTOSTART = "daemon_autostart";
+    public static String GLOBAL_SPF_DAEMON_AUTOSTART_INIT = "daemon_autostart_initialized";
+    public static String GLOBAL_SPF_DAEMON_BUILD_ID = "daemon_build_id_cache";
+    public static String GLOBAL_SPF_DAEMON_BUILD_STAMP = "daemon_build_apk_stamp";
     public static String GLOBAL_SPF_NIGHT_MODE = "app_night_mode";
     public static String GLOBAL_SPF_THEME = "app_theme5";
     public static String GLOBAL_SPF_MAC = "wifi_mac";
@@ -64,6 +70,8 @@ public class SpfConfig {
     public static boolean GLOBAL_SPF_DYNAMIC_CONTROL_DEFAULT = false;
     public static String GLOBAL_SPF_DYNAMIC_CONTROL_STRICT = "dynamic_control_strict";
     public static String GLOBAL_SPF_DYNAMIC_CONTROL_DELAY = "dynamic_control_delay";
+    // 无障碍保活：系统关掉 Scene 无障碍时由引擎自动写回（默认开启）
+    public static String GLOBAL_SPF_A11Y_KEEP = "a11y_keep_enabled";
     public static String GLOBAL_SPF_PROFILE_SOURCE = "scene_profile_source";
     public static String GLOBAL_SPF_POWERCFG = "global_powercfg";
     public static String GLOBAL_SPF_CONTRACT = "global_contract_scene5";

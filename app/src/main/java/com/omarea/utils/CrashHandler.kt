@@ -3,7 +3,6 @@ package com.omarea.utils
 import android.content.Context
 import android.os.Environment
 import com.omarea.common.shell.KeepShellPublic
-import com.omarea.scene_mode.AlwaysNotification
 import com.omarea.shell_utils.AppErrorLogcatUtils
 import com.omarea.store.SpfConfig
 import java.io.File
@@ -40,17 +39,13 @@ class CrashHandler : Thread.UncaughtExceptionHandler {
         }
         AppErrorLogcatUtils().catLogInfo2File(android.os.Process.myPid())
         mContext?.run {
-            try {
-                if (mContext != null) {
-                    AlwaysNotification(mContext!!, true).hideNotify()
-                }
-            } catch (ex: Exception) {
-            }
+            // 常驻通知现在由 KeepAliveService 的宿主渲染；这里不再碰通知，
+            // 只在自动退出时重启自己，随后由 daemon 的亮屏拉活路径把 App 和通知一起带回来。
             if (getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).getBoolean(SpfConfig.GLOBAL_SPF_AUTO_EXIT, true)) {
-                val serviceHelper = AccessibleServiceHelper()
-                if (serviceHelper.serviceRunning(mContext!!)) {
-                    serviceHelper.stopSceneModeService(mContext!!)
-                }
+                // 崩溃退出只重启自己，不动无障碍服务：
+                // 这里曾经把 Scene 无障碍从 enabled_accessibility_services 里移除，
+                // 一次崩溃就会永久失去场景模式与低延迟切换，用户只能手动回系统设置里重开。
+                // 设置保留时，系统会在 App 进程回来（开机广播、daemon 拉活）后自动重新绑定。
                 KeepShellPublic.doCmdSync("killall -9 $packageName || am force-stop $packageName")
 
                 // Thread.setDefaultUncaughtExceptionHandler(mDefaultHandler)

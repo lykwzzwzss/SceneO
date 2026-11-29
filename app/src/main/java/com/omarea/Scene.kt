@@ -206,6 +206,7 @@ class Scene : Application() {
         EventBus.subscribe(TriggerIEventMonitor(this))
 
         // 充电曲线
+        com.omarea.utils.KeepAliveManager.observeConfig(this)
         EventBus.subscribe(ChargeCurve(this))
         // 耗电曲线
         EventBus.subscribe(PowerUtilizationCurve(this))
