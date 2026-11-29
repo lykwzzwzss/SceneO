@@ -27,7 +27,7 @@
 
 ## 核心特性与改进
 
-- **原生 C 采样守护进程（`scene_sampler`）**：轻量级原生守护进程替代高频 Shell 轮询，支持 Android 15/16 的 16 KB 页大小对齐，并加固进程鉴权与 `/sys/` `/proc/` 路径白名单。
+- **Rust 常驻守护进程（`scene_daemon`）**：一次 `su` 拉起后常驻的 root 服务，supervisor + worker 两层结构，通过 abstract socket 通信，支持 Android 15/16 的 16 KB 页大小对齐。调度、充电、曲线采样与进程保活统一由它接管，取代原先每次操作 fork root shell 加独立采样进程的做法；调度只跟随 `/data/powercfg.json` 中外部模块声明的入口，没有模块时降级为只读。
 - **帧率录制与图表重构**：新增 SurfaceFlinger 图层帧率采集器（`LayerFpsCollector`）、空闲/加载帧识别、全新帧率详情图表与**多条帧率记录对比**。
 - **MIUI / HyperOS 温控编辑重写**：全新卡片式编辑界面，强化备份与「完整恢复」校验，避免误删配置。
 - **常驻通知与悬浮调度弹窗**：
@@ -58,6 +58,7 @@
   ```bash
   ./gradlew :app:assembleRelease
   ```
+- **守护进程（`daemon/`）**：Rust 工程，产物 `app/src/main/jniLibs/arm64-v8a/libscene_daemon.so` 已随仓库提供，正常编译 APK 不需要 Rust 工具链。如需改动，安装 Rust 与 `aarch64-linux-android` target 后执行 `daemon/build_android.ps1`（内含 clippy、release 构建、build_id 与 16 KB 对齐校验）。
 
 ---
 
