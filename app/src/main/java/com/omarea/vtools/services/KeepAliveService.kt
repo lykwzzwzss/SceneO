@@ -9,10 +9,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.omarea.data.EventBus
 import com.omarea.scene_mode.AlwaysNotification
@@ -46,6 +48,10 @@ class KeepAliveService : Service() {
         private var running = false
 
         fun start(context: Context): Boolean {
+            val enabled = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, MODE_PRIVATE)
+                .getBoolean(SpfConfig.GLOBAL_SPF_KEEP_ALIVE, false)
+            val interactive = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+            if (!enabled || !interactive) return false
             return try {
                 val intent = Intent(context, KeepAliveService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -54,7 +60,7 @@ class KeepAliveService : Service() {
                     context.startService(intent)
                 }
                 true
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 false
             }
         }
@@ -80,6 +86,15 @@ class KeepAliveService : Service() {
         val enabled = getSharedPreferences(SpfConfig.GLOBAL_SPF, MODE_PRIVATE)
             .getBoolean(SpfConfig.GLOBAL_SPF_KEEP_ALIVE, false)
         if (!enabled || !isInteractive()) {
+            // 若由 startForegroundService 拉起，必须先履行 startForeground() 再停服，避免 RemoteServiceException
+            if (notifier == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (ensurePlaceholder()) {
+                    try {
+                        stopForeground(true)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -161,9 +176,18 @@ class KeepAliveService : Service() {
             .setContentIntent(openAppIntent)
             .build()
         return try {
-            startForeground(PLACEHOLDER_ID, notification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceCompat.startForeground(
+                    this,
+                    PLACEHOLDER_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(PLACEHOLDER_ID, notification)
+            }
             true
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             android.util.Log.w("SceneKeepAlive", "无法启动前台保活服务", error)
             false
         }

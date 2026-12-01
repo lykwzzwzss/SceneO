@@ -15,8 +15,12 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
+import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
 import com.omarea.Scene
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.omarea.common.shared.MagiskExtend
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.shell.KernelProrp
@@ -168,25 +172,32 @@ class ActivityMain : ActivityBase() {
         pagerInitialized = true
 
         if (CheckRootStatus.lastCheckResult) {
-            try {
-                if (MagiskExtend.magiskSupported() &&
-                        !(MagiskExtend.moduleInstalled() || globalSPF.getBoolean("magisk_dot_show", false))
-                ) {
-                    DialogHelper.confirm(this,
+            lifecycleScope.launch {
+                try {
+                    val shouldPromptMagisk = withContext(Dispatchers.IO) {
+                        !globalSPF.getBoolean("magisk_dot_show", false) &&
+                            MagiskExtend.magiskSupported() &&
+                            !MagiskExtend.moduleInstalled()
+                    }
+                    if (shouldPromptMagisk && !isFinishing && !isDestroyed) {
+                        DialogHelper.confirm(this@ActivityMain,
                             getString(R.string.magisk_install_title),
                             getString(R.string.magisk_install_desc),
                             {
-                                MagiskExtend.magiskModuleInstall(this)
+                                MagiskExtend.magiskModuleInstall(this@ActivityMain)
                             })
-                    // 不再提示 globalSPF.edit().putBoolean("magisk_dot_show", true).apply()
-                }
-            } catch (ex: Exception) {
-                DialogHelper.alert(
-                        this,
-                        getString(R.string.sorry),
-                        "启动应用失败\n" + ex.message
-                ) {
-                    recreate()
+                        // 不再提示 globalSPF.edit().putBoolean("magisk_dot_show", true).apply()
+                    }
+                } catch (ex: Exception) {
+                    if (!isFinishing && !isDestroyed) {
+                        DialogHelper.alert(
+                            this@ActivityMain,
+                            getString(R.string.sorry),
+                            "启动应用失败\n" + ex.message
+                        ) {
+                            recreate()
+                        }
+                    }
                 }
             }
             ThermalCheckThread(this).start()

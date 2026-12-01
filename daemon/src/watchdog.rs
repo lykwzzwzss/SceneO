@@ -12,6 +12,8 @@ const ALIVE_CHECK_INTERVAL_SECS: u64 = 15;
 const REVIVE_WINDOW_SECS: u64 = 120;
 const REVIVE_MAX_IN_WINDOW: usize = 5;
 const CIRCUIT_BREAKER_PAUSE_SECS: u64 = 600;
+const DEGRADED_DAEMON_ONLY_PAUSE_SECS: u64 = 1800;
+const CONSECUTIVE_REVIVE_FAIL_LIMIT: u32 = 3;
 const A11Y_POLL_SECS: u64 = 30;
 /// 用户想要无障碍但被系统关掉时，最多每 10 分钟写回一次
 const A11Y_KEEP_MIN_INTERVAL_SECS: u64 = 600;
@@ -38,6 +40,7 @@ pub fn run_watchdog_loop(state: Arc<Mutex<SharedState>>, supervisor_pid: Option<
     let mut last_battery_probe = Instant::now() - Duration::from_secs(BATTERY_POLL_SCREEN_OFF_SECS);
     let mut revive_history: VecDeque<Instant> = VecDeque::new();
     let mut paused_until: Option<Instant> = None;
+    let mut consecutive_revive_failures: u32 = 0;
     let mut protected_app = None;
     let mut supervisor_lost = false;
 
@@ -144,6 +147,7 @@ pub fn run_watchdog_loop(state: Arc<Mutex<SharedState>>, supervisor_pid: Option<
                 &backlight_paths,
                 &mut revive_history,
                 &mut paused_until,
+                &mut consecutive_revive_failures,
                 &mut protected_app,
                 woke_up,
             );
@@ -182,6 +186,7 @@ fn check_once(
     backlight_paths: &[std::path::PathBuf],
     revive_history: &mut VecDeque<Instant>,
     paused_until: &mut Option<Instant>,
+    consecutive_revive_failures: &mut u32,
     protected_app: &mut Option<(i32, i32, i32)>,
     woke_up: bool,
 ) {
@@ -202,6 +207,7 @@ fn check_once(
         sys::find_process_pid(PKG_NAME)
     };
     if let Some(pid) = found {
+        *consecutive_revive_failures = 0;
         if pid != cached_pid {
             if let Ok(mut st) = state.lock() {
                 st.app_pid = pid;
@@ -272,6 +278,7 @@ fn check_once(
     // Apply oom_score_adj to the newly spawned app process.
     sleep_interruptible(2);
     if let Some(new_pid) = sys::find_process_pid(PKG_NAME) {
+        *consecutive_revive_failures = 0;
         adjust_app_priority(new_pid, cfg.oom_adj, protected_app);
         if let Ok(mut st) = state.lock() {
             st.app_pid = new_pid;
@@ -279,7 +286,17 @@ fn check_once(
         }
         sys::log_line(&format!("watchdog: revived app pid={new_pid}"));
     } else {
-        sys::log_line("watchdog: revive attempted, app pid not visible yet");
+        *consecutive_revive_failures = consecutive_revive_failures.saturating_add(1);
+        sys::log_line(&format!(
+            "watchdog: revive attempted, app pid not visible yet (failures={consecutive_revive_failures})"
+        ));
+        if *consecutive_revive_failures >= CONSECUTIVE_REVIVE_FAIL_LIMIT {
+            *paused_until = Some(now + Duration::from_secs(DEGRADED_DAEMON_ONLY_PAUSE_SECS));
+            *consecutive_revive_failures = 0;
+            sys::log_line(&format!(
+                "watchdog: app revive blocked or unstable, degrading to daemon-only mode for {DEGRADED_DAEMON_ONLY_PAUSE_SECS}s"
+            ));
+        }
     }
 }
 

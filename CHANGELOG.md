@@ -1,5 +1,15 @@
 # SceneO 更新日志 (Changelog)
 
+## 5.0.2 (20261201) - 2026-12-01
+
+针对高版本 Android / 定制 ROM 启动卡死、锁竞争与后台保活兼容性进行稳定性修复。
+
+### 修复与兼容性
+- **启动去阻塞与锁隔离**：将 `ActivityMain` 中的 `MagiskExtend` 检测移至后台协程执行；为 `KeepAliveManager` 独立 `daemonShell`，避免与 `KeepShellPublic` 全局锁竞争导致启动白屏卡死。
+- **前台保活服务合规加固**：为 `KeepAliveService` 补充 `FOREGROUND_SERVICE_SPECIAL_USE`、`POST_NOTIFICATIONS` 与 `foregroundServiceType="specialUse"` 声明，完善 `start()` 前置条件检查及 `stopSelf()` 前的前台通知生命周期兜底。
+- **崩溃日志与防循环熔断**：`CrashHandler` 优先将崩溃日志写入应用私有目录（Android 11+ 无需存储权限即可落盘），修复空消息异常不写日志的问题，并增加启动快速连续崩溃熔断，避免无限重启闪退。
+- **守护进程降级保活**：`scene_daemon` 连续 3 次拉活 App 失败后自动退避进入 30 分钟纯 daemon 降级模式，避免在强管控 ROM 上反复对抗导致异常。
+
 ## 5.0.1 (20261129) - 2026-11-29
 
 root 侧的执行模型整体换血：原先每次操作 fork 一个 root shell，现在由常驻的 Rust 守护进程统一接管。跨度较大，升级后如有异常请清空应用数据重试。

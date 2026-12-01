@@ -41,8 +41,8 @@ android {
         applicationId "com.omarea.vtools"
         minSdk 29
         targetSdk 29
-        versionCode 20261129
-        versionName "5.0.1"
+        versionCode 20261201
+        versionName "5.0.2"
         externalNativeBuild {
             cmake {
                 cppFlags ""

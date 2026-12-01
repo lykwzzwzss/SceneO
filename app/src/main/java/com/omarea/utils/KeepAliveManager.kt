@@ -8,7 +8,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.omarea.common.shared.FileWrite
 import com.omarea.common.shell.DaemonKernelClient
-import com.omarea.common.shell.KeepShellPublic
+import com.omarea.common.shell.KeepShell
 import com.omarea.library.basic.AccessibleServiceState
 import com.omarea.library.device.BatteryCapacity
 import com.omarea.model.BatteryStatus
@@ -34,6 +34,8 @@ object KeepAliveManager {
     private const val CHARGE_UNIT_REVISION = "charge_unit_revision"
     private val curveImportLock = Any()
     private val statusLock = Any()
+    // 独立 Root Shell，避免部署/停机等长耗时操作阻塞 KeepShellPublic 的全局锁（启动权限检查、UI 探测等）
+    private val daemonShell by lazy { KeepShell(true) }
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingSync: Job? = null
     private val configListeners = ArrayList<SharedPreferences.OnSharedPreferenceChangeListener>()
@@ -252,11 +254,11 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
     }
 
     private fun hasGlobalBootDirectory(): Boolean =
-        "YES" in KeepShellPublic.doCmdSync("""[ -d "$SERVICE_D_DIR" ] && echo YES""").lines()
+        "YES" in daemonShell.doCmdSync("""[ -d "$SERVICE_D_DIR" ] && echo YES""").lines()
 
     fun daemonBootEntry(): String? {
         if (!CheckRootStatus.lastCheckResult) return null
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             if grep -Fxq 'autostart=1' "$LIFECYCLE_CONF" && [ -x "$SERVICE_D_SCRIPT" ]; then
               echo SERVICE_D
             fi
@@ -267,7 +269,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
     fun isBootVerifiedThisSession(context: Context): Boolean {
         if (!CheckRootStatus.lastCheckResult) return false
         val expectedBuildId = getPackagedBuildId(context)
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             (
               [ -f "$BOOT_MARK_FILE" ] || exit 1
               sys_boot=${'$'}(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
@@ -368,7 +370,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             )
         """.trimIndent()
 
-        val out = KeepShellPublic.doCmdSync(script)
+        val out = daemonShell.doCmdSync(script)
         val foreground = ensureForegroundIfNeeded(context)
         val failures = out.lineSequence().filter { it.startsWith("FAIL:") }
             .map { it.removePrefix("FAIL:") }.joinToString("、")
@@ -478,7 +480,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             fi
             )
         """.trimIndent()
-        val out = KeepShellPublic.doCmdSync(revertScript)
+        val out = daemonShell.doCmdSync(revertScript)
         if ("RESTORED" in out.lines()) return "已关闭 Scene App 保活，系统设置已还原"
         val failures = out.lineSequence().filter { it.startsWith("FAIL:") }
             .map { it.removePrefix("FAIL:") }.joinToString("、")
@@ -519,7 +521,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         // 上次关保活时没有 Root，系统保活名单还挂着，这里补做一次
         completePendingKeepAliveRevert(context)
         completePendingCurveWipe(context)
-        KeepShellPublic.doCmdSync("pkill -f libscene_sampler.so >/dev/null 2>&1 || killall libscene_sampler.so >/dev/null 2>&1 || true")
+        daemonShell.doCmdSync("pkill -f libscene_sampler.so >/dev/null 2>&1 || killall libscene_sampler.so >/dev/null 2>&1 || true")
         val spf = context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE)
         ensureAutostartInitialized(spf)
 
@@ -550,7 +552,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val pending = shellQuote(buildLifecycleText(disabled = false, autostart = autostart, stage = "pending"))
 
         // Gate both boot entries before sending STOP. Keep hardware recovery records and curves in place.
-        val stopOut = KeepShellPublic.doCmdSync("""
+        val stopOut = daemonShell.doCmdSync("""
             (
               umask 077
               mkdir -p "$CONFIG_DIR" && chmod 700 "$BASE_DIR" "$CONFIG_DIR" || exit 1
@@ -569,7 +571,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val modes = shellQuote(buildAppModesText(context))
         val customModes = shellQuote(com.omarea.store.CpuConfigStorage(context).exportCustomModesConf())
         val expectedBuild = shellQuote(buildId)
-        val prepareOut = KeepShellPublic.doCmdSync("""
+        val prepareOut = daemonShell.doCmdSync("""
             (
               umask 077
               mkdir -p "$BIN_DIR" "$RUN_DIR" "$STATE_DIR" &&
@@ -614,7 +616,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             if (!waitAppWritesQuiescent(caps)) {
                 return finishFailedDeployment(control, pending, "等待 App 写入停止超时")
             }
-            val commitOut = KeepShellPublic.doCmdSync("""
+            val commitOut = daemonShell.doCmdSync("""
                 (
                   [ "${'$'}("$DAEMON_BIN" --commit ${shellQuote(readyCaps.joinToString(","))})" = "OK" ] || exit 1
                   ${writeLifecycleFile(committed)}
@@ -637,7 +639,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
     }
 
     private fun finishFailedDeployment(control: String, pending: String, reason: String): Pair<Boolean, String> {
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             (
               ${writeLifecycleFile(pending)}
               $control --stop >/dev/null || exit 1
@@ -657,7 +659,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         if (!CheckRootStatus.lastCheckResult) {
             return Pair(false, "无 Root 权限")
         }
-        KeepShellPublic.doCmdSync("pkill -f libscene_sampler.so >/dev/null 2>&1 || killall libscene_sampler.so >/dev/null 2>&1 || true")
+        daemonShell.doCmdSync("pkill -f libscene_sampler.so >/dev/null 2>&1 || killall libscene_sampler.so >/dev/null 2>&1 || true")
         val control = packagedControl(context)
         val disabledLifecycle = shellQuote(buildLifecycleText(disabled = true, autostart = isDaemonAutostart(context), stage = "committed"))
         val stopScript = """
@@ -670,7 +672,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
               echo STOPPED
             )
         """.trimIndent()
-        val out = KeepShellPublic.doCmdSync(stopScript)
+        val out = daemonShell.doCmdSync(stopScript)
         lastDaemonCheckMs = 0L
         return when {
             out.lines().any { it == "STOPPED" } -> {
@@ -691,7 +693,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
     fun uninstallAndCleanDaemon(context: Context): Pair<Boolean, String> {
         val (stopped, stopMsg) = stopDaemon(context)
         if (!stopped) return Pair(false, stopMsg)
-        val cleanOut = KeepShellPublic.doCmdSync("""
+        val cleanOut = daemonShell.doCmdSync("""
             (
               rm -rf "$BIN_DIR" "$CONFIG_DIR" "$STATE_DIR" || exit 1
               rm -f "$RUN_DIR/daemon.pid" "$BOOT_MARK_FILE" || exit 1
@@ -712,7 +714,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
     fun setDaemonAutostart(context: Context, enabled: Boolean): Pair<Boolean, String> {
         if (!CheckRootStatus.lastCheckResult) return Pair(false, "需要 Root 权限才能设置开机自启")
         if (enabled && !hasGlobalBootDirectory()) {
-            val created = KeepShellPublic.doCmdSync("""mkdir -p "$SERVICE_D_DIR" && echo OK""")
+            val created = daemonShell.doCmdSync("""mkdir -p "$SERVICE_D_DIR" && echo OK""")
             if ("OK" !in created.lines()) return Pair(false, "无法创建 /data/adb/service.d 目录")
         }
         val result = syncAutostartScript(context, enabled = enabled)
@@ -741,7 +743,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             fi
         """.trimIndent() else ""
         if (!enabled) {
-            val out = KeepShellPublic.doCmdSync("""
+            val out = daemonShell.doCmdSync("""
                 (
                   $autostartEdit
                   rm -f "$SERVICE_D_SCRIPT" || exit 1
@@ -757,7 +759,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             return Pair(false, "当前 APK 缺少开机启动脚本")
         }
         val script = "#!/system/bin/sh\n$bootScript"
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             (
               [ -x "$DAEMON_BIN" ] && [ -f "$LIFECYCLE_CONF" ] || exit 1
               mkdir -p "$SERVICE_D_DIR" || exit 1
@@ -872,7 +874,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
               fi
             )
         """.trimIndent()
-        val result = KeepShellPublic.doCmdSync(cmd)
+        val result = daemonShell.doCmdSync(cmd)
         lastDaemonCheckMs = 0L
         if ("OK" !in result.lines()) return
 
@@ -890,7 +892,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         committingCaps = acquiring
         try {
             if (!waitAppWritesQuiescent(acquiring)) return
-            KeepShellPublic.doCmdSync("""
+            daemonShell.doCmdSync("""
                 "$DAEMON_BIN" --commit ${shellQuote(ready.joinToString(","))}
             """.trimIndent())
         } finally {
@@ -903,7 +905,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         if (packageName.isBlank()) return false
         val reply = DaemonKernelClient.sendCommand("SET_TOP_APP $packageName")
         if (reply != null) return reply == "OK"
-        return KeepShellPublic.doCmdSync(
+        return daemonShell.doCmdSync(
             """[ -x "$DAEMON_BIN" ] && "$DAEMON_BIN" --set-top-app ${shellQuote(packageName)}"""
         ).trim() == "OK"
     }
@@ -926,7 +928,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         }
         val pkgArg = if (app.isEmpty()) "-" else app
         val reply = (DaemonKernelClient.sendCommand("SET_MODE $mode $pkgArg 0")
-            ?: KeepShellPublic.doCmdSync(
+            ?: daemonShell.doCmdSync(
                 """[ -x "$DAEMON_BIN" ] && "$DAEMON_BIN" --set-mode ${shellQuote(mode)} ${shellQuote(pkgArg)} 0"""
             )).trim()
         if (!reply.startsWith("OK")) {
@@ -974,7 +976,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val command = if (paused) "CHARGE_PAUSE" else "CHARGE_RESUME"
         val arg = if (paused) "--charge-pause" else "--charge-resume"
         val reply = (DaemonKernelClient.sendCommand(command)
-            ?: KeepShellPublic.doCmdSync("""[ -x "$DAEMON_BIN" ] && "$DAEMON_BIN" $arg""").trim())
+            ?: daemonShell.doCmdSync("""[ -x "$DAEMON_BIN" ] && "$DAEMON_BIN" $arg""").trim())
             .trim()
         lastDaemonCheckMs = 0L
         return when {
@@ -1082,7 +1084,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val active = if (charge) CHARGE_SAMPLES_PATH else POWER_SAMPLES_PATH
         val command = if (charge) "--drain-charge" else "--drain-power"
         var imported = false
-        val raw = KeepShellPublic.doCmdSync("""
+        val raw = daemonShell.doCmdSync("""
             if [ ! -f "$pending" ]; then
               if [ -x "$DAEMON_BIN" ]; then
                 "$DAEMON_BIN" $command >/dev/null 2>&1
@@ -1110,7 +1112,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val pending = if (charge) CHARGE_DRAIN_PATH else POWER_DRAIN_PATH
         val active = if (charge) CHARGE_SAMPLES_PATH else POWER_SAMPLES_PATH
         val clearArg = if (charge) "--clear-charge" else "--clear-power"
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             if [ "${'$'}(${packagedControl(context)} --is-stopped)" = STOPPED ]; then
               rm -f "$pending" "$active" || exit 1
             elif [ -x "$DAEMON_BIN" ]; then
@@ -1136,7 +1138,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         val payload = raw.removeSuffix(marker).trimEnd('\r', '\n')
         val committed = if (charge) importCharge(context, payload) else importPower(context, payload)
         if (!committed) return false
-        return "REMOVED" in KeepShellPublic.doCmdSync("""rm -f "$path" && echo REMOVED""").lines()
+        return "REMOVED" in daemonShell.doCmdSync("""rm -f "$path" && echo REMOVED""").lines()
     }
 
     private fun importCharge(context: Context, payload: String): Boolean {
@@ -1215,7 +1217,7 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         return DaemonStatus(running = false)
         }
         val control = packagedControl(context)
-        val out = KeepShellPublic.doCmdSync("""
+        val out = daemonShell.doCmdSync("""
             status=${'$'}($control --status 2>/dev/null)
             case "${'$'}status" in
               "OK "*) printf '%s\n' "${'$'}status" ;;
