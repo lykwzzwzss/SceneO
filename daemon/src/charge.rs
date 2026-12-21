@@ -288,14 +288,18 @@ impl Controller {
         });
         // 内核可能拒写（节点被别的驱动占用），write 成功不代表真的生效；
         // 不读回就会把「没暂停」当成功上报，用户看到已暂停但仍在充电。
-        if self.persist()
-            && write_sysfs(path, target)
-            && read_sysfs_i64(path) == Some(target)
-        {
+        if self.persist() && write_sysfs(path, target) && read_sysfs_i64(path) == Some(target) {
             return true;
         }
-        *self.slot(pause) = None;
-        self.persist();
+        // 写失败时节点可能已被写动但读回不一致：先尽力恢复原值，确认已恢复才丢弃记录。
+        // 回滚也确认不了就保留 SavedNode（状态文件仍有原始值），交给 restore_defaults 重试。
+        if read_sysfs_i64(path) != Some(value) {
+            let _ = write_sysfs(path, value);
+        }
+        if read_sysfs_i64(path) == Some(value) {
+            *self.slot(pause) = None;
+            self.persist();
+        }
         false
     }
 
@@ -320,6 +324,10 @@ impl Controller {
             if self.remember_and_write(path, value, true) {
                 set_pause_property(true);
                 return true;
+            }
+            if self.paused() {
+                // 上一个节点写动后无法确认恢复，记录仍是待恢复状态，不能再用下一个节点覆盖它。
+                return false;
             }
         }
         false
@@ -346,11 +354,19 @@ impl Controller {
         };
         let target = i64::from(limit.clamp(100, 12000)) * 1000;
         if let Some(node) = &self.limit {
-            return read_sysfs_i64(&node.path) == Some(target) || write_sysfs(&node.path, target);
+            return read_sysfs_i64(&node.path) == Some(target)
+                || (write_sysfs(&node.path, target) && read_sysfs_i64(&node.path) == Some(target));
         }
-        CURRENT_LIMIT_NODES
-            .iter()
-            .any(|path| self.remember_and_write(path, target, false))
+        for path in CURRENT_LIMIT_NODES {
+            if self.remember_and_write(path, target, false) {
+                return true;
+            }
+            if self.limit.is_some() {
+                // 写动后无法确认恢复，保留原值记录，避免尝试下一个节点时把它覆盖掉。
+                return false;
+            }
+        }
+        false
     }
 }
 
@@ -404,9 +420,9 @@ pub fn read_battery(current_unit: i32) -> Option<BatteryReading> {
     // 待机电流太小，单看读数分不开 8mA 和 8A。读不到时才按自身量级兜底。
     let microamps = match read_sysfs_i64("/sys/class/power_supply/battery/current_max") {
         Some(max) if max > 0 => max > 20_000,
-        _ => raw_cur.abs() > 10_000,
+        _ => raw_cur.unsigned_abs() > 10_000,
     };
-    let current_ma = if safe_unit.abs() >= 1000 && !microamps {
+    let current_ma = if safe_unit.unsigned_abs() >= 1000 && !microamps {
         raw_cur.saturating_mul(1000).checked_div(safe_unit)?
     } else {
         raw_cur.checked_div(safe_unit)?

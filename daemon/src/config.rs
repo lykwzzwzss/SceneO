@@ -128,8 +128,23 @@ pub fn write_active_caps(mask: u8) -> std::io::Result<()> {
         .mode(0o600)
         .custom_flags(crate::sys::O_NOFOLLOW)
         .open(&tmp)?;
-    writeln!(file, "{mask}")?;
-    fs::rename(tmp, CAPS_PATH)
+    let written = (|| -> std::io::Result<()> {
+        writeln!(file, "{mask}")?;
+        // COMMIT 的授权结果要能扛住掉电/重启：先 fsync 临时文件，再原子 rename。
+        file.sync_all()
+    })();
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
+    match fs::rename(&tmp, CAPS_PATH) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = fs::remove_file(&tmp);
+            Err(error)
+        }
+    }
 }
 
 pub fn read_lifecycle_caps() -> u8 {

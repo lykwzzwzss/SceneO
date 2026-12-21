@@ -428,6 +428,7 @@ class ActivityMiuiThermal : ActivityBase() {
             if (bytes == null) {
                 runOnUiThread {
                     progress.hideDialog()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     AppToast.show(this, "无法读取文件，请检查 Root 权限！", Toast.LENGTH_LONG)
                 }
                 return@Thread
@@ -494,12 +495,38 @@ class ActivityMiuiThermal : ActivityBase() {
     private fun ensureOriginalBackup(targetPath: String, rawBytes: ByteArray): Boolean {
         val backup = getBackupFile(targetPath)
         if (backup.exists() && backup.length() > 0) return true
+        // 先写同目录临时文件并 fsync，校验长度后再改名：避免写到一半断电/磁盘满留下
+        // 长度大于 0 的残缺备份被后续打开当成「已备份」。
         return try {
-            backup.writeBytes(rawBytes)
-            backup.exists() && backup.length() == rawBytes.size.toLong()
+            val tmp = writePrivateTemp(backup.name + ".tmp", rawBytes)
+            val ok = tmp.length() == rawBytes.size.toLong()
+            if (ok && !tmp.renameTo(backup)) {
+                backup.delete()
+                if (!tmp.renameTo(backup)) {
+                    tmp.delete()
+                    return false
+                }
+            }
+            ok && backup.exists() && backup.length() == rawBytes.size.toLong()
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** 将内容写入应用私有目录下的临时文件并 fsync，返回该文件；调用方负责删除。失败时清理残留并抛出。 */
+    private fun writePrivateTemp(prefix: String, content: ByteArray): File {
+        val tmp = File.createTempFile(prefix, ".conf", filesDir)
+        try {
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(content)
+                out.flush()
+                out.fd.sync()
+            }
+        } catch (ex: Exception) {
+            tmp.delete()
+            throw ex
+        }
+        return tmp
     }
 
     private fun restoreBackup() {
@@ -682,10 +709,24 @@ class ActivityMiuiThermal : ActivityBase() {
         progress.showDialog("正在保存温控配置...")
 
         Thread {
-            val bytes = currentContent.toByteArray(Charset.forName("UTF-8"))
-            val data = if (isEnc) MiuiThermalAESUtil.encrypt(bytes) else bytes
-            val tempFile = File(filesDir, "thermal-temp.conf")
-            tempFile.writeBytes(data)
+            // 准备阶段（AES、磁盘写入）失败时不能静默杀死线程进程，也不能让进度框永久停留。
+            val prepared = try {
+                val bytes = currentContent.toByteArray(Charset.forName("UTF-8"))
+                val data = if (isEnc) MiuiThermalAESUtil.encrypt(bytes) else bytes
+                // 每次保存用独立临时文件，避免快速连点/并发保存互相覆盖同一份待写内容。
+                Pair(writePrivateTemp("thermal-save-", data), data)
+            } catch (ex: Exception) {
+                android.util.Log.e("ActivityMiuiThermal", "prepare save failed", ex)
+                runOnUiThread {
+                    progress.hideDialog()
+                    if (!isFinishing && !isDestroyed) {
+                        AppToast.show(this, "保存失败：${ex.message ?: ex.javaClass.simpleName}", Toast.LENGTH_LONG)
+                    }
+                }
+                return@Thread
+            }
+            val tempFile = prepared.first
+            val data = prepared.second
 
             if (isReadOnlyPartitionPath(targetPath)) {
                 if (MagiskExtend.magiskSupported()) {
@@ -822,10 +863,20 @@ class ActivityMiuiThermal : ActivityBase() {
             }
 
             val beforeSnapshot = readDecryptSnapshot()
-            val bytes = currentContent.toByteArray(Charset.forName("UTF-8"))
-            val data = if (isEnc) MiuiThermalAESUtil.encrypt(bytes) else bytes
-            val tempFile = File(filesDir, "thermal-temp.conf")
-            tempFile.writeBytes(data)
+            val tempFile = try {
+                val bytes = currentContent.toByteArray(Charset.forName("UTF-8"))
+                val data = if (isEnc) MiuiThermalAESUtil.encrypt(bytes) else bytes
+                writePrivateTemp("thermal-apply-", data)
+            } catch (ex: Exception) {
+                android.util.Log.e("ActivityMiuiThermal", "prepare apply failed", ex)
+                runOnUiThread {
+                    progress.hideDialog()
+                    if (!isFinishing && !isDestroyed) {
+                        AppToast.show(this, "热应用失败：${ex.message ?: ex.javaClass.simpleName}", Toast.LENGTH_LONG)
+                    }
+                }
+                return@Thread
+            }
 
             val fileName = File(targetPath).name
             val outPath = "/data/vendor/thermal/config/$fileName"

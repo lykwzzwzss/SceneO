@@ -7,19 +7,20 @@ import java.io.OutputStream;
 import java.util.concurrent.TimeUnit;
 
 public class ShellExecutor {
-    private static String extraEnvPath = "";
-    private static String defaultEnvPath = ""; // /sbin:/system/sbin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
+    private static volatile String extraEnvPath = "";
+    private static volatile String defaultEnvPath = ""; // /sbin:/system/sbin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
 
     public static void setExtraEnvPath(String extraEnvPath) {
         ShellExecutor.extraEnvPath = extraEnvPath;
     }
 
-    private static String getEnvPath() {
+    private static synchronized String getEnvPath() {
         // FIXME:非root模式下，默认的 TMPDIR=/data/local/tmp 变量可能会导致某些需要写缓存的场景（例如使用source指令）脚本执行失败！
         if (extraEnvPath != null && !extraEnvPath.isEmpty()) {
             if (defaultEnvPath.isEmpty()) {
+                Process process = null;
                 try {
-                    Process process = Runtime.getRuntime().exec("sh");
+                    process = Runtime.getRuntime().exec("sh");
                     OutputStream outputStream = process.getOutputStream();
                     outputStream.write("echo $PATH".getBytes());
                     outputStream.flush();
@@ -29,22 +30,32 @@ public class ShellExecutor {
                     byte[] cache = new byte[16384];
                     int length = inputStream.read(cache);
                     inputStream.close();
-                    process.destroy();
 
-                    String path = new String(cache, 0, length).trim();
-                    if (path.length() > 0) {
-                        defaultEnvPath = path;
+                    if (length > 0) {
+                        String path = new String(cache, 0, length).trim();
+                        if (path.length() > 0) {
+                            defaultEnvPath = path;
+                        } else {
+                            throw new RuntimeException("未能获取到$PATH参数");
+                        }
                     } else {
                         throw new RuntimeException("未能获取到$PATH参数");
                     }
                 } catch (Exception ex) {
                     defaultEnvPath = "/sbin:/system/sbin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin";
+                } finally {
+                    if (process != null) {
+                        try {
+                            process.destroy();
+                        } catch (Exception ignored) {
+                        }
+                    }
                 }
             }
 
             String path = defaultEnvPath;
 
-            return ( "PATH=" + path + ":" + extraEnvPath);
+            return ("PATH=" + path + ":" + extraEnvPath);
         }
 
         return null;
@@ -63,11 +74,17 @@ public class ShellExecutor {
         */
         Process process = runtime.exec(run);
         if (env != null) {
-            OutputStream outputStream = process.getOutputStream();
-            outputStream.write("export ".getBytes());
-            outputStream.write(env.getBytes());
-            outputStream.write("\n".getBytes());
-            outputStream.flush();
+            try {
+                OutputStream outputStream = process.getOutputStream();
+                outputStream.write("export ".getBytes());
+                outputStream.write(env.getBytes());
+                outputStream.write("\n".getBytes());
+                outputStream.flush();
+            } catch (IOException ex) {
+                // 写环境变量失败时不能把已启动的 su/sh 进程遗留成孤儿进程
+                process.destroyForcibly();
+                throw ex;
+            }
         }
         return process;
     }
@@ -76,17 +93,13 @@ public class ShellExecutor {
         return getProcess("su");
     }
 
-    private static String quote(String value) {
-        return "'" + value.replace("'", "'\\''") + "'";
-    }
-
     public static boolean runBoundedRootCommand(String command) {
         String path = extraEnvPath;
         String script = "[ \"$(id -u)\" = 0 ] || exit 1\n";
         if (path != null && !path.isEmpty()) {
-            script += "export PATH=\"$PATH\":" + quote(path) + "\n";
+            script += "export PATH=\"$PATH\":" + ShellQuote.quote(path) + "\n";
         }
-        script += "exec /system/bin/toybox timeout -k 2 12 /system/bin/sh -c " + quote(command);
+        script += "exec /system/bin/toybox timeout -k 2 12 /system/bin/sh -c " + ShellQuote.quote(command);
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", script)

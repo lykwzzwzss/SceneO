@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::charge;
 use crate::config::{read_lifecycle_caps, DaemonConfig, BUILD_ID, PKG_NAME};
@@ -10,8 +10,8 @@ use crate::sampler;
 use crate::scheduler;
 use crate::sys::{
     self, accept, bind, close, connect, get_app_uid, get_peer_uid, listen, make_abstract_addr,
-    read_line_fd, request_stop, set_socket_timeout, socket, stop_requested, write_all_fd, AF_UNIX,
-    SOCK_CLOEXEC, SOCK_STREAM,
+    read_line_fd, request_stop, set_cloexec, set_socket_timeout, socket, stop_requested,
+    write_all_fd, AF_UNIX, SOCK_CLOEXEC, SOCK_STREAM,
 };
 
 pub const SOCKET_NAME: &str = "scene_o_daemon";
@@ -139,27 +139,48 @@ pub fn start_ipc_server(
     }
     set_socket_timeout(fd, 1);
     Ok(thread::spawn(move || {
+        let mut last_accept_error_log: Option<Instant> = None;
         while !stop_requested() {
             let client = unsafe { accept(fd, std::ptr::null_mut(), std::ptr::null_mut()) };
             if client < 0 {
+                let error = std::io::Error::last_os_error();
+                if !matches!(
+                    error.kind(),
+                    std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+                ) {
+                    // EMFILE/ENFILE 等持续性错误：不能空转烧 CPU，退避后重试（日志最多每分钟一条）。
+                    if last_accept_error_log
+                        .is_none_or(|at| at.elapsed() >= Duration::from_secs(60))
+                    {
+                        last_accept_error_log = Some(Instant::now());
+                        sys::log_line(&format!("ipc: accept failed: {error}"));
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
                 continue;
             }
-            set_socket_timeout(client, 2);
+            set_cloexec(client);
+            // 帧的总截止时间由 read_line_fd 的 3s 控制；单次 read 1s 唤醒一次，
+            // 避免不带换行的连接把唯一的 accept 循环占住超过截止时间。
+            set_socket_timeout(client, 1);
             let uid = get_peer_uid(client);
             let root = uid == Some(0);
             let allowed = root || uid.is_some_and(|uid| Some(uid) == get_app_uid(PKG_NAME));
             if allowed {
-                if let Some(cmd) = read_line_fd(client, 9 * 1024) {
+                if let Some(cmd) = read_line_fd(client, 9 * 1024, Duration::from_secs(3)) {
                     let cmd = cmd.trim().to_string();
                     // 本循环是唯一的 IPC 分发线程：任何慢命令都会让其它客户端排队到超时。
                     // A11Y_SET 要 fork 2~3 个 settings 进程；COMMIT 要读配置、抢四把锁再写
-                    // active_caps；CLEAR_/DRAIN_ 要动采样文件。这些都挪到独立线程。
+                    // active_caps；CLEAR_/DRAIN_ 要动采样文件；CHARGE_PAUSE/RESUME 要写 sysfs
+                    // 并可能调用 setprop（最长 5s）。这些都挪到独立线程。
                     let slow = cmd.starts_with("A11Y_SET ")
                         || cmd == "RELOAD"
                         || cmd == "COMMIT"
                         || cmd.starts_with("COMMIT ")
                         || cmd.starts_with("CLEAR_")
-                        || cmd.starts_with("DRAIN_");
+                        || cmd.starts_with("DRAIN_")
+                        || cmd == "CHARGE_PAUSE"
+                        || cmd == "CHARGE_RESUME";
                     if slow {
                         let state = Arc::clone(&state);
                         let controller = Arc::clone(&controller);
@@ -530,7 +551,9 @@ pub fn send_cli_command(cmd: &str) -> Result<String, String> {
         unsafe { close(fd) };
         return Err("write failed".to_string());
     }
-    let reply = read_line_fd(fd, 2 * 1024 * 1024 + 64);
+    // 服务端慢命令（例如 COMMIT/CHARGE_* 里的 setprop）最长可能阻塞 5s，CLI 必须等得比它久；
+    // 单次 read 仍由 SO_RCVTIMEO=2s 唤醒以检查总截止时间。
+    let reply = read_line_fd(fd, 2 * 1024 * 1024 + 64, Duration::from_secs(8));
     unsafe { close(fd) };
     reply.ok_or_else(|| "incomplete daemon reply".to_string())
 }
@@ -564,5 +587,31 @@ mod tests {
         assert_eq!(parse_caps_mask(""), 0);
         assert_eq!(parse_caps_mask("charge, sched"), CAP_CHARGE | CAP_SCHED);
         assert_eq!(parse_caps_mask("unknown"), 0);
+    }
+
+    #[test]
+    fn manual_mode_rejects_undefined_custom_mode_and_seq_overflow() {
+        let config = DaemonConfig {
+            sched_custom_enabled: true,
+            ..DaemonConfig::default()
+        };
+        let mut shared = SharedState::new(config, 0, false);
+        shared.staged = false;
+        shared.committed_caps = CAP_SCHED;
+        shared.custom_modes.insert("balance".to_owned(), Vec::new());
+        let state = Arc::new(Mutex::new(shared));
+
+        assert_eq!(
+            scheduler::handle_manual_mode(&state, "performance", "", 0).unwrap_err(),
+            "unsupported"
+        );
+        assert_eq!(
+            scheduler::handle_manual_mode(&state, "balance", "", u64::MAX).unwrap(),
+            u64::MAX
+        );
+        assert_eq!(
+            scheduler::handle_manual_mode(&state, "balance", "", 0).unwrap_err(),
+            "exhausted"
+        );
     }
 }

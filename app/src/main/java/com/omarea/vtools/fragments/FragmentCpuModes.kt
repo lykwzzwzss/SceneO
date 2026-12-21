@@ -458,26 +458,32 @@ class FragmentCpuModes : Fragment() {
                     } catch (_: Exception) {
                         null
                     }
-                } ?: continue
-                // 被更新的一次切换替代：界面归新请求管，这里放手
-                if (status.manualSeq > seq) return@launch
-                if (status.appliedManualSeq >= seq) {
-                    val ok = status.manualApplyOk
-                    withContext(Dispatchers.Main) {
-                        confirmedMode = if (ok) mode else fallback
-                        if (pagerReady) updateModeCards(animate = true)
-                        com.omarea.common.ui.AppToast.show(
-                            requireContext(),
-                            if (ok) "调度模式已生效" else "调度切换失败",
-                            Toast.LENGTH_SHORT
-                        )
+                }
+                // 查询失败（守护进程不可达）时 status 为 null：不能 continue，
+                // 否则会绕过下面的 deadline 检查，每 900ms 无限轮询且永不提示超时。
+                if (status != null) {
+                    // 被更新的一次切换替代：界面归新请求管，这里放手
+                    if (status.manualSeq > seq) return@launch
+                    if (status.appliedManualSeq >= seq) {
+                        val ok = status.manualApplyOk
+                        withContext(Dispatchers.Main) {
+                            confirmedMode = if (ok) mode else fallback
+                            if (pagerReady) updateModeCards(animate = true)
+                            com.omarea.common.ui.AppToast.show(
+                                requireContext(),
+                                if (ok) "调度模式已生效" else "调度切换失败",
+                                Toast.LENGTH_SHORT
+                            )
+                        }
+                        return@launch
                     }
-                    return@launch
                 }
                 if (android.os.SystemClock.elapsedRealtime() > deadline) {
                     withContext(Dispatchers.Main) {
                         com.omarea.common.ui.AppToast.show(
-                            requireContext(), "调度模式仍在重试", Toast.LENGTH_SHORT
+                            requireContext(),
+                            if (status == null) "无法获取守护进程状态，调度切换结果未知" else "调度模式仍在重试",
+                            Toast.LENGTH_SHORT
                         )
                     }
                     return@launch

@@ -10,7 +10,8 @@ import com.omarea.model.FpsWatchSession;
 import java.util.ArrayList;
 
 public class FpsWatchStore extends SQLiteOpenHelper {
-    private static final int DB_VERSION = 3;
+    private static final int DB_VERSION = 4;
+    private static final String TAG = "FpsWatchStore";
 
     public FpsWatchStore(Context context) {
         super(context, "fps_watch_log2", null, DB_VERSION);
@@ -43,6 +44,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                     "is_idle INTEGER default(-1)," +
                     "jank_count INTEGER default(0)" +
                     ")");
+            createSessionIndex(db);
         } catch (Exception ignored) {
         }
     }
@@ -76,6 +78,17 @@ public class FpsWatchStore extends SQLiteOpenHelper {
                 }
             }
         }
+        if (oldVersion < 4) {
+            // v4：为按会话查询补索引，避免每次打开详细曲线都全表扫描 fps_history。
+            try {
+                createSessionIndex(db);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static void createSessionIndex(SQLiteDatabase db) {
+        db.execSQL("create index if not exists idx_fps_history_session on fps_history(session)");
     }
 
     // 获取总充入电量
@@ -290,7 +303,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
     // 创建会话
     public long createSession(String packageName) {
         SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        database.beginTransaction();
         long time = System.currentTimeMillis();
         try {
             database.execSQL("insert into session(id, package_name, time_begin) values (?, ?, ?)", new Object[]{
@@ -391,7 +404,7 @@ public class FpsWatchStore extends SQLiteOpenHelper {
     // 添加记录（含功耗、频率、静止标记与 Jank）
     public boolean addHistory(long session, float fps, double cpuLoad, double gpuLoad, int capacity, double temperature, String powerMode, double powerMw, int cpuFreqMhz, int gpuFreqMhz, int isIdle, int jankCount) {
         SQLiteDatabase database = getWritableDatabase();
-        getWritableDatabase().beginTransaction();
+        database.beginTransaction();
         try {
             database.execSQL("insert into fps_history(time, session, fps, cpu_load, gpu_load, capacity, temperature, power_mode, power_mw, cpu_freq, gpu_freq, is_idle, jank_count) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", new Object[]{
                 System.currentTimeMillis(),
@@ -417,32 +430,41 @@ public class FpsWatchStore extends SQLiteOpenHelper {
         }
     }
 
-    // 清空全部数据
+    // 清空全部数据（单事务：两张表要么一起清空，要么都不动）
     public boolean clearAll() {
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
         try {
-            SQLiteDatabase database = getWritableDatabase();
             database.execSQL("delete from session", new String[]{});
             database.execSQL("delete from fps_history", new String[]{});
+            database.setTransactionSuccessful();
             return true;
         } catch (Exception ex) {
+            android.util.Log.w(TAG, "clearAll failed", ex);
             return false;
+        } finally {
+            database.endTransaction();
         }
     }
 
-    // 删除会话记录
+    // 删除会话记录（单事务：避免只删掉 session 留下孤儿采样行）
     public boolean deleteSession(long sessionId) {
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
         try {
-            SQLiteDatabase database = getWritableDatabase();
             database.execSQL("delete from session where id = ?", new Object[]{
                 sessionId
             });
             database.execSQL("delete from fps_history where session = ?", new Object[]{
                 sessionId
             });
+            database.setTransactionSuccessful();
             return true;
         } catch (Exception ex) {
+            android.util.Log.w(TAG, "deleteSession failed: " + sessionId, ex);
             return false;
+        } finally {
+            database.endTransaction();
         }
     }
 }
-

@@ -165,9 +165,16 @@ fn adjust_app_priority(pid: i32, score: i32, saved: &mut Option<(i32, i32, i32)>
     let Some(current) = sys::read_oom_score_adj(pid) else {
         return;
     };
-    if current != score && sys::set_oom_score_adj(pid, score) {
-        *saved = Some((pid, current, score));
+    if current == score || !sys::set_oom_score_adj(pid, score) {
+        return;
     }
+    // 同一 pid 再次调分（配置的 oom_adj 变了）时保留最初保存的原值，
+    // 不能把上一轮 daemon 自己写入的值当成“原值”覆盖掉，否则关闭保活后恢复不回去。
+    let original = match *saved {
+        Some((saved_pid, original, applied)) if saved_pid == pid && current == applied => original,
+        _ => current,
+    };
+    *saved = Some((pid, original, score));
 }
 
 fn restore_app_priority(saved: &mut Option<(i32, i32, i32)>) {

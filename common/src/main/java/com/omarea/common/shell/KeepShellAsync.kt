@@ -92,16 +92,32 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
 
     //获取ROOT超时时间
     private val GET_ROOT_TIMEOUT = 20000L
+    // threadStarted / startGeneration / cmdsCache 均由 mLock 保护
     private var threadStarted = false
+    private var startGeneration = 0
     private var cmdsCache = StringBuilder()
 
     private fun getRuntimeShell(cmd: String?, error: Runnable?) {
-        if (threadStarted) {
-            cmdsCache.append(cmd)
-            cmdsCache.append("\n\n")
-            return
+        var generation = 0
+        mLock.lock()
+        try {
+            if (threadStarted) {
+                if (cmd != null) {
+                    cmdsCache.append(cmd)
+                    cmdsCache.append("\n\n")
+                }
+                return
+            }
+            threadStarted = true
+            startGeneration++
+            generation = startGeneration
+        } finally {
+            mLock.unlock()
         }
+
         val thread = Thread(Runnable {
+            var startFailed = false
+            var notifyFailure = false
             try {
                 tryExit()
                 p = if (rootMode) ShellExecutor.getSuperUserRuntime() else ShellExecutor.getRuntime()
@@ -159,7 +175,7 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                 try {
                     out = writer
                     if (writer == null) {
-                        error?.run()
+                        startFailed = true
                     } else if (cmd != null) {
                         writer.write(cmd)
                         writer.write("\n\n")
@@ -174,26 +190,58 @@ public class KeepShellAsync(private var context: Context?, private var rootMode:
                 }
             } catch (e: Exception) {
                 if (out == null) {
-                    error?.run()
+                    startFailed = true
                 } else {
-                    showMsg("获取ROOT权限失败！")
+                    notifyFailure = true
                 }
             } finally {
-                threadStarted = false
+                // 先复位“正在启动”标记，再触发失败回调：回调里的 doCmd(cmd, true) 需要能真正发起下一次启动
+                var currentAttempt = false
+                mLock.lock()
+                try {
+                    currentAttempt = generation == startGeneration
+                    if (currentAttempt && startFailed) {
+                        // 仍处于“启动中”时先清理进程，避免其他线程抢先发起的新启动被这次 tryExit 误杀
+                        tryExit()
+                    }
+                    if (currentAttempt) {
+                        threadStarted = false
+                    }
+                } finally {
+                    mLock.unlock()
+                }
+                if (currentAttempt) {
+                    if (startFailed) {
+                        error?.run()
+                    } else if (notifyFailure) {
+                        showMsg("获取ROOT权限失败！")
+                    }
+                }
             }
         })
         thread.start()
-        threadStarted = true
         handler.postDelayed({
-            if (p == null && thread.isAlive && !thread.isInterrupted) {
+            var timedOut = false
+            mLock.lock()
+            try {
+                if (threadStarted && generation == startGeneration) {
+                    // 使本次启动的 generation 失效，防止旧的启动线程在超时后回写 threadStarted；
+                    // 在仍持有 mLock 时回收进程，避免刚被别人发起的新启动被误杀
+                    startGeneration++
+                    tryExit()
+                    threadStarted = false
+                    timedOut = true
+                }
+            } finally {
+                mLock.unlock()
+            }
+            if (timedOut) {
                 thread.interrupt()
-                tryExit()
                 if (error != null) {
                     error.run()
                 } else {
                     showMsg("获取Root权限超时！")
                 }
-                threadStarted = false
             }
         }, GET_ROOT_TIMEOUT)
     }

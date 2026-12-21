@@ -13,7 +13,7 @@ fi
 device=$(getprop ro.product.device)
 # Xiaomi 11Pro/Ultra
 if [[ "$device" == "mars" ]] || [[ "$device" == "star" ]]; then
-  echo "${1}000" > /sys/class/power_supply/battery/constant_charge_current
+  echo "${limit_value}000" > /sys/class/power_supply/battery/constant_charge_current
   return
 fi
 
@@ -39,7 +39,7 @@ change_limit() {
 }
 
 if [[ `getprop vtools.fastcharge` = "" ]]; then
-  ./fast_charge_run_once.sh
+  "$(dirname "$0")/fast_charge_run_once.sh"
   setprop vtools.fastcharge 1
 fi
 

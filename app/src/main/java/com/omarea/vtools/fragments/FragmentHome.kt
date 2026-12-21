@@ -301,7 +301,15 @@ class FragmentHome : androidx.fragment.app.Fragment() {
         timer = Timer().apply {
             schedule(object : TimerTask() {
                 override fun run() {
-                    if (generation == samplingGeneration) updateInfo(generation)
+                    if (generation != samplingGeneration) return
+                    try {
+                        updateInfo(generation)
+                    } catch (ex: Exception) {
+                        // updateInfo 里还有 JNI / 内核节点 / 框架属性解析等未逐个包 try 的采样调用。
+                        // 异常一旦逃出 TimerTask 会杀死 Timer 线程，而 timer 字段仍非空，
+                        // setPagerReady 之后会一直早退、首页永久停更；同时未捕获异常还会触发 CrashHandler 杀进程。
+                        android.util.Log.w("SceneHome", "updateInfo failed: ${ex.message}")
+                    }
                 }
             }, 0, 1500)
         }
@@ -574,7 +582,11 @@ class FragmentHome : androidx.fragment.app.Fragment() {
                                 status.forEachIndexed { index, b ->
                                     CpuFrequencyUtil.setCoreOnlineState(index, b)
                                 }
-                                updateInfo()
+                                try {
+                                    updateInfo()
+                                } catch (ex: Exception) {
+                                    android.util.Log.w("SceneHome", "updateInfo after core switch failed: ${ex.message}")
+                                }
                             }
                         } else {
                             com.omarea.common.ui.AppToast.show(activity, getString(R.string.home_core_required), Toast.LENGTH_SHORT)

@@ -6,6 +6,7 @@ import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.shell.RootFile
 import com.omarea.krscript.FileOwner
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 
 class PathAnalysis(private var context: Context, private var parentDir: String = "") {
@@ -65,19 +66,36 @@ class PathAnalysis(private var context: Context, private var parentDir: String =
                 dir.mkdirs()
             }
 
-            val cacheFile = File.createTempFile("outside_", ".cache", dir)
+            val cacheFile = try {
+                File.createTempFile("outside_", ".cache", dir)
+            } catch (ex: Exception) {
+                return null
+            }
             val cachePath = cacheFile.absolutePath
             val fileOwner = FileOwner(context).fileOwner
             val qFilePath = shellQuote(filePath)
             val qCachePath = shellQuote(cachePath)
             val qOwner = shellQuote("$fileOwner:$fileOwner")
-            KeepShellPublic.doCmdSync(
-                    "cp -f $qFilePath $qCachePath\n" +
+            // createTempFile 已创建空文件，必须显式检查 cp 是否成功，否则会把空文件当成配置内容读取
+            val result = KeepShellPublic.doCmdSync(
+                    "if cp -f $qFilePath $qCachePath; then\n" +
                             "chown $qOwner $qCachePath\n" +
-                            "chmod 600 $qCachePath\n")
-            if (cacheFile.exists() && cacheFile.canRead()) {
-                return cacheFile.inputStream()
+                            "chmod 600 $qCachePath\n" +
+                            "echo 1\n" +
+                            "fi\n")
+            if (result.trim() == "1" && cacheFile.exists() && cacheFile.canRead()) {
+                // 调用方关闭流时删除临时缓存，避免每次以 root 读取配置都在 kr-script/ 留下永久的 outside_*.cache
+                return object : FilterInputStream(cacheFile.inputStream()) {
+                    override fun close() {
+                        try {
+                            super.close()
+                        } finally {
+                            cacheFile.delete()
+                        }
+                    }
+                }
             }
+            cacheFile.delete()
         }
         return null
     }

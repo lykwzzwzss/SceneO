@@ -42,7 +42,7 @@ function uninstall_thermal() {
 
   if [[ -d "$install_dir" ]]; then
     chattr -R -i "$install_dir" # 2> /dev/null
-    rm -rf "$install_dir/*" 2> /dev/null
+    rm -rf "${install_dir:?}"/* 2> /dev/null
   elif [[ -f "$install_dir" ]]; then
     chattr -i "$install_dir" # 2> /dev/null
     rm -f "$install_dir"

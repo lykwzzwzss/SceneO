@@ -407,7 +407,8 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             prefs.edit().putBoolean(KEEP_ALIVE_REVERT_PENDING, false).apply()
             return null
         }
-        prefs.edit().putBoolean(KEEP_ALIVE_REVERT_PENDING, false).apply()
+        // 待办标记不在这里清：只有 disableKeepAlive() 确认系统设置全部还原（RESTORED）后才清，
+        // 否则一次部分失败（journal 里还留着失败项）之后就再也没人自动重试了
         return disableKeepAlive(context)
     }
 
@@ -481,7 +482,17 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
             )
         """.trimIndent()
         val out = daemonShell.doCmdSync(revertScript)
-        if ("RESTORED" in out.lines()) return "已关闭 Scene App 保活，系统设置已还原"
+        if ("RESTORED" in out.lines()) {
+            context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEEP_ALIVE_REVERT_PENDING, false)
+                .apply()
+            return "已关闭 Scene App 保活，系统设置已还原"
+        }
+        // 没能确认系统设置全部还原：保留待办（失败项仍记录在 journal 中），
+        // 下次拿到 Root 的 reconcile 入口会继续补做
+        context.getSharedPreferences(SpfConfig.GLOBAL_SPF, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEEP_ALIVE_REVERT_PENDING, true)
+            .apply()
         val failures = out.lineSequence().filter { it.startsWith("FAIL:") }
             .map { it.removePrefix("FAIL:") }.joinToString("、")
         return if (failures.isNotEmpty()) "App 保活已关闭，以下设置尚未还原：$failures"
@@ -531,6 +542,9 @@ private const val CURVE_WIPE_PENDING_POWER = "curve_wipe_pending_power"
         if (status.running && !status.staged && status.proto == DAEMON_PROTOCOL &&
             (packagedBuildId.isEmpty() || status.buildId == packagedBuildId)
         ) {
+            // 客户端可能因上一次连接失败正处于 30s 退避；这里已经确认引擎存活，立即解除退避，
+            // 否则通知/状态读取还会继续走降级路径最多半分钟
+            DaemonKernelClient.resetBackoff()
             syncDaemonConfig(context)
             syncAutostartScript(context)
             // 重装或被杀后，常驻通知服务不会自己回来：开关是开的时候就顺手恢复

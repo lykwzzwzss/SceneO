@@ -8,8 +8,12 @@ import java.io.File
 import java.io.IOException
 
 object GlobalStatus {
+    // 这些字段由主线程广播/daemon 通知渲染线程写，被首页 Timer 线程与 UI 线程读；
+    // 没有同步时 Java 内存模型不保证可见性，统一用 @Volatile 发布最新快照。
+    @Volatile
     var temperatureCurrent = -1.0
         private set
+    @Volatile
     private var batteryTempTime = 0L
     fun setBatteryTemperature(temperature: Double) {
         batteryTempTime = System.currentTimeMillis()
@@ -31,6 +35,7 @@ object GlobalStatus {
         return temperatureCurrent
     }
 
+    @Volatile
     var batteryCapacity = -1
     private val voltageNode = File("/sys/class/power_supply/battery/voltage_now")
     @Volatile
@@ -68,7 +73,10 @@ object GlobalStatus {
         }
         return volts.takeIf { it in 2.5..6.0 }
     }
+    @Volatile
     var batteryCurrentNow: Long = -1
+    @Volatile
     var batteryStatus = BatteryManager.BATTERY_STATUS_UNKNOWN
+    @Volatile
     var lastPackageName = ""
 }

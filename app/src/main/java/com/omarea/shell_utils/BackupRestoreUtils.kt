@@ -30,6 +30,11 @@ class BackupRestoreUtils(var context: Activity) {
         private const val PROBE_CACHE_TTL_MS = 30_000L
         @Volatile private var lastProbeTime = 0L
 
+        /** 单引号 shell 字面量：镜像路径来自用户文件，可含空格、引号、$()、反引号等任意字符。 */
+        private fun shellLiteral(value: String): String {
+            return "'" + value.replace("'", "'\"'\"'") + "'"
+        }
+
         private fun resolvePartitionPath(name: String, slotSuffix: String): String {
             val candidates = ArrayList<String>()
             if (slotSuffix.isNotEmpty()) {
@@ -150,7 +155,7 @@ class BackupRestoreUtils(var context: Activity) {
             }
             owner.get()?.showMsg("即将刷入\n$inputPath\n请勿操作手机！", true)
             owner.get()?.showProgressBar()
-            val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outputPath\" && sync && echo __OK__")
+            val result = KeepShellPublic.doCmdSync("dd if=${shellLiteral(inputPath)} of=${shellLiteral(outputPath)} && sync && echo __OK__")
             val done = owner.get()
             if (result.contains("__OK__")) {
                 done?.showMsg("操作成功！", true)
@@ -195,7 +200,7 @@ class BackupRestoreUtils(var context: Activity) {
                 return
             }
             owner.get()?.showProgressBar()
-            val result = KeepShellPublic.doCmdSync("dd if=\"$inputPath\" of=\"$outPath\" && sync && echo __OK__")
+            val result = KeepShellPublic.doCmdSync("dd if=${shellLiteral(inputPath)} of=${shellLiteral(outPath)} && sync && echo __OK__")
             val done = owner.get()
             if (result.contains("__OK__")) {
                 done?.showMsg("分区镜像导出成功，已保存为$outPath ！", true)

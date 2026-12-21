@@ -2,7 +2,7 @@
 
 use std::ffi::{c_void, CString};
 use std::fs::{self, OpenOptions};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
@@ -36,6 +36,8 @@ pub const O_APPEND: i32 = 0o2000;
 pub const O_NONBLOCK: i32 = 0o4000;
 pub const O_NOFOLLOW: i32 = 0o400000;
 pub const O_CLOEXEC: i32 = 0o2000000;
+pub const F_SETFD: i32 = 2;
+pub const FD_CLOEXEC: i32 = 1;
 
 #[repr(C)]
 pub struct sockaddr_un {
@@ -84,6 +86,7 @@ extern "C" {
         -> i32;
     pub fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
     pub fn write(fd: i32, buf: *const c_void, count: usize) -> isize;
+    pub fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }
 
 pub static CHARGE_THREAD: OnceLock<Thread> = OnceLock::new();
@@ -236,6 +239,14 @@ pub fn set_socket_timeout(fd: RawFd, secs: isize) {
             (&tv as *const timeval) as *const u8,
             std::mem::size_of::<timeval>() as u32,
         );
+    }
+}
+
+/// accept() 返回的 fd 默认不带 CLOEXEC；不设置的话子进程（settings/am 以及 --recover-supervisor）
+/// 会继承正在使用的客户端连接，导致对端迟迟等不到 EOF。
+pub fn set_cloexec(fd: RawFd) {
+    unsafe {
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
     }
 }
 
@@ -643,13 +654,25 @@ pub fn write_all_fd(fd: RawFd, data: &[u8]) -> bool {
 }
 
 // Each IPC connection carries exactly one newline-terminated frame.
-pub fn read_line_fd(fd: RawFd, max_len: usize) -> Option<String> {
+// `timeout` bounds the total wait; SO_RCVTIMEO only bounds a single read, so an EAGAIN/超时
+// 只是让这里检查总截止时间后继续等（否则 2s 的 SO_RCVTIMEO 会把合法的慢命令回复截断）。
+pub fn read_line_fd(fd: RawFd, max_len: usize, timeout: Duration) -> Option<String> {
     let mut buffer = Vec::with_capacity(256);
     let mut chunk = [0u8; 4096];
     let started = std::time::Instant::now();
     loop {
+        if started.elapsed() >= timeout {
+            return None;
+        }
         let count = unsafe { read(fd, chunk.as_mut_ptr().cast(), chunk.len()) };
-        if count <= 0 || started.elapsed() >= Duration::from_secs(3) {
+        if count == 0 {
+            return None;
+        }
+        if count < 0 {
+            let error = std::io::Error::last_os_error();
+            if matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock) {
+                continue;
+            }
             return None;
         }
         let bytes = &chunk[..count as usize];

@@ -221,6 +221,16 @@ pub fn is_ready(config: &DaemonConfig, custom_modes: &HashMap<String, Vec<Custom
     }
 }
 
+/// 自定义模式下目标模式必须在 custom_modes.conf 里定义；否则 apply_mode 必然返回 false，
+/// 调度器会每 RETRY_DELAY(2s) 重试一次，无限循环。
+fn mode_configured(
+    config: &DaemonConfig,
+    custom_modes: &HashMap<String, Vec<CustomModeOp>>,
+    mode: &str,
+) -> bool {
+    mode == "igoned" || !config.sched_custom_enabled || custom_modes.contains_key(mode)
+}
+
 fn read_trimmed(path: &str) -> Option<String> {
     fs::read_to_string(path).ok().map(|s| s.trim().to_string())
 }
@@ -424,7 +434,15 @@ pub fn handle_manual_mode(
     if !is_ready(&st.config, &st.custom_modes) {
         return Err("unsupported");
     }
-    let assigned_seq = if seq != 0 { seq } else { st.manual_seq + 1 };
+    if st.config.sched_custom_enabled && mode != "igoned" && !st.custom_modes.contains_key(mode) {
+        // 接受一个不存在的模式只会让调度器每 2s 重试到天荒地老；直接按不支持拒绝。
+        return Err("unsupported");
+    }
+    let assigned_seq = if seq != 0 {
+        seq
+    } else {
+        st.manual_seq.checked_add(1).ok_or("exhausted")?
+    };
     st.manual_mode = Some((mode.to_owned(), app.to_owned()));
     st.manual_seq = assigned_seq;
     st.applied_manual_seq = 0;
@@ -531,6 +549,15 @@ pub fn start_scheduler_thread(state: Arc<Mutex<SharedState>>) -> thread::JoinHan
                 continue;
             }
 
+            // 手动请求在排队/重试期间配置被改成不再包含该模式：给出确定的失败结论，别无限重试。
+            let manual_unavailable = st
+                .manual_mode
+                .as_ref()
+                .is_some_and(|(mode, _)| !mode_configured(&config, &st.custom_modes, mode));
+            if manual_unavailable {
+                st.cancel_manual_mode();
+            }
+
             let screen = st.screen_on;
             let woke = screen && !last_screen_on;
             if !screen && last_screen_on {
@@ -588,6 +615,7 @@ pub fn start_scheduler_thread(state: Arc<Mutex<SharedState>>) -> thread::JoinHan
                     )
                 } else if now >= screen_off_at + SCREEN_OFF_DELAY
                     && config.sched_sleep_mode != "igoned"
+                    && mode_configured(&config, &st.custom_modes, &config.sched_sleep_mode)
                 {
                     (
                         Some(Target {
@@ -613,18 +641,24 @@ pub fn start_scheduler_thread(state: Arc<Mutex<SharedState>>) -> thread::JoinHan
                         .get(&app)
                         .cloned()
                         .unwrap_or_else(|| config.sched_default_mode.clone());
-                    (
-                        Some(Target {
-                            app,
-                            mode,
-                            generation,
-                        }),
-                        false,
-                    )
+                    if mode_configured(&config, &st.custom_modes, &mode) {
+                        (
+                            Some(Target {
+                                app,
+                                mode,
+                                generation,
+                            }),
+                            false,
+                        )
+                    } else {
+                        (None, false)
+                    }
                 } else {
                     (None, false)
                 }
-            } else if now >= screen_off_at + SCREEN_OFF_DELAY && config.sched_sleep_mode != "igoned"
+            } else if now >= screen_off_at + SCREEN_OFF_DELAY
+                && config.sched_sleep_mode != "igoned"
+                && mode_configured(&config, &st.custom_modes, &config.sched_sleep_mode)
             {
                 (
                     Some(Target {
@@ -698,13 +732,7 @@ pub fn start_scheduler_thread(state: Arc<Mutex<SharedState>>) -> thread::JoinHan
                             .unwrap_or_default();
                         let need_init =
                             !config.sched_custom_enabled && init_generation != generation;
-                        let ok = apply_mode(
-                            &config,
-                            &rules,
-                            &target.mode,
-                            &target.app,
-                            need_init,
-                        );
+                        let ok = apply_mode(&config, &rules, &target.mode, &target.app, need_init);
                         if ok && need_init {
                             init_generation = generation;
                         }

@@ -14,6 +14,9 @@ import java.io.InputStreamReader
 object DaemonKernelClient {
     private const val SOCKET_NAME = "scene_o_daemon"
     private const val BACKOFF_MS = 30_000L
+    // 与 daemon CLI 的 8s 对齐：A11Y_SET/COMMIT/CHARGE_* 等慢命令内部执行上限约 5s，
+    // 之前 1s 会在正常慢命令上误报超时并让调用方回退
+    private const val SOCKET_TIMEOUT_MS = 8_000
 
     @Volatile
     private var unavailableUntilMs: Long = 0L
@@ -34,7 +37,7 @@ object DaemonKernelClient {
                 unavailableUntilMs = now + BACKOFF_MS
                 return null
             }
-            socket.soTimeout = 1000
+            socket.soTimeout = SOCKET_TIMEOUT_MS
             val out = socket.outputStream
             out.write((command + "\n").toByteArray(Charsets.UTF_8))
             out.flush()
@@ -58,7 +61,8 @@ object DaemonKernelClient {
     }
 
     fun readKernelProp(path: String): String? {
-        if ((!path.startsWith("/sys/") && !path.startsWith("/proc/")) || path.contains("..")) {
+        // 与批量读取共用同一套校验：拒绝 /sys、/proc 之外的路径以及换行/竖线/空白等行协议注入字符
+        if (!KernelPathValidator.isValidReadPath(path)) {
             return null
         }
         val reply = sendCommand("KGET $path") ?: return null
@@ -71,7 +75,7 @@ object DaemonKernelClient {
 
     fun readKernelProps(paths: List<String>): List<String?>? {
         if (paths.isEmpty() || paths.size > 32) return null
-        if (paths.any { it.any { ch -> ch == '|' || ch == '\n' || ch == '\r' } }) return null
+        if (paths.any { !KernelPathValidator.isValidReadPath(it) }) return null
         val reply = sendCommand("KGETM2 " + paths.joinToString("|")) ?: return null
         if (!reply.startsWith("OK ")) return null
         return reply.substring(3).split('\t').map { field ->

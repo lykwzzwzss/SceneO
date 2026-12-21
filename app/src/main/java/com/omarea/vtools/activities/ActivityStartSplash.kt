@@ -121,8 +121,15 @@ class ActivityStartSplash : Activity() {
     private class InstallBusybox(private val context: ActivityStartSplash) : Runnable {
         override fun run() {
             context.start_state_text.text = "正在准备工具组件..."
-            Busybox(context).forceInstall {
-                context.startToFinish()
+            // 首次启动要把 busybox 资产复制到私有目录并通过 root shell 安装 applet 链接，
+            // 原实现跑在主线程上（StrictMode 磁盘/Shell 违规，慢机容易 ANR）；改到 IO 线程，
+            // Busybox.forceInstall 负责把完成回调和错误弹窗切回主线程。
+            GlobalScope.launch(Dispatchers.Main) {
+                withContext(Dispatchers.IO) {
+                    Busybox(context).forceInstall {
+                        context.startToFinish()
+                    }
+                }
             }
         }
 
@@ -164,7 +171,9 @@ class ActivityStartSplash : Activity() {
                         writeSettings.setPermissionByRoot(applicationContext)
                     }
                 } else {
-                    writeSettings.requestPermission(applicationContext)
+                    // 必须传 Activity：applicationContext 调 startActivity 缺少 NEW_TASK，
+                    // 抛出的 AndroidRuntimeException 被 WriteSettings 内部吞掉，授权页永远不会弹出
+                    writeSettings.requestPermission(activity)
                 }
             }
             next.run()
@@ -188,6 +197,8 @@ class ActivityStartSplash : Activity() {
      * 启动完成
      */
     private fun startToFinish() {
+        // 等待 root 检查/安装期间用户可能已经返回退出，此时不要再把界面拉回主页面
+        if (isFinishing || isDestroyed) return
         start_state_text.text = "准备就绪"
 
         val intent = Intent(this.applicationContext, ActivityMain::class.java)

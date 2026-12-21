@@ -10,6 +10,7 @@ import com.omarea.common.shared.FileWrite;
 import com.omarea.common.shared.MagiskExtend;
 import com.omarea.common.shell.KeepShell;
 import com.omarea.common.shell.KeepShellPublic;
+import com.omarea.common.shell.ShellQuote;
 import com.omarea.krscript.FileOwner;
 import com.omarea.krscript.model.NodeInfoBase;
 
@@ -35,7 +36,7 @@ public class ScriptEnvironmen {
         return inited;
     }
 
-    private static boolean init(Context context) {
+    private static synchronized boolean init(Context context) {
         SharedPreferences configSpf = context.getSharedPreferences("kr-script-config", Context.MODE_PRIVATE);
 
         return init(context, configSpf.getString("executor", "kr-script/executor.sh"), configSpf.getString("toolkitDir", "kr-script/toolkit"));
@@ -48,7 +49,7 @@ public class ScriptEnvironmen {
      * @param executor 执行器在Assets中的位置
      * @return 是否初始化成功
      */
-    public static boolean init(Context context, String executor, String toolkitDir) {
+    public static synchronized boolean init(Context context, String executor, String toolkitDir) {
         if (inited) {
             return true;
         }
@@ -198,15 +199,16 @@ public class ScriptEnvironmen {
         if (nodeInfoBase != null && !nodeInfoBase.getCurrentPageConfigPath().isEmpty()) {
             String parentPageConfigDir = nodeInfoBase.getPageConfigDir();
             String currentPageConfigPath = nodeInfoBase.getCurrentPageConfigPath();
-            stringBuilder.append("export PAGE_CONFIG_DIR='").append(parentPageConfigDir).append("'\n");
-            stringBuilder.append("export PAGE_CONFIG_FILE='").append(currentPageConfigPath).append("'\n");
+            // 路径可能包含单引号等 shell 元字符，必须使用统一转义，不能直接拼进单引号字面量
+            stringBuilder.append("export PAGE_CONFIG_DIR=").append(ShellQuote.quote(parentPageConfigDir)).append("\n");
+            stringBuilder.append("export PAGE_CONFIG_FILE=").append(ShellQuote.quote(currentPageConfigPath)).append("\n");
 
             if (currentPageConfigPath.startsWith("file:///android_asset/")) {
-                stringBuilder.append("export PAGE_WORK_DIR='").append(new ExtractAssets(context).getExtractPath(parentPageConfigDir)).append("'\n");
-                stringBuilder.append("export PAGE_WORK_FILE='").append(new ExtractAssets(context).getExtractPath(currentPageConfigPath)).append("'\n");
+                stringBuilder.append("export PAGE_WORK_DIR=").append(ShellQuote.quote(new ExtractAssets(context).getExtractPath(parentPageConfigDir))).append("\n");
+                stringBuilder.append("export PAGE_WORK_FILE=").append(ShellQuote.quote(new ExtractAssets(context).getExtractPath(currentPageConfigPath))).append("\n");
             } else {
-                stringBuilder.append("export PAGE_WORK_DIR='").append(parentPageConfigDir).append("'\n");
-                stringBuilder.append("export PAGE_WORK_FILE='").append(currentPageConfigPath).append("'\n");
+                stringBuilder.append("export PAGE_WORK_DIR=").append(ShellQuote.quote(parentPageConfigDir)).append("\n");
+                stringBuilder.append("export PAGE_WORK_FILE=").append(ShellQuote.quote(currentPageConfigPath)).append("\n");
             }
         } else {
             stringBuilder.append("export PAGE_CONFIG_DIR=''\n");
@@ -216,7 +218,7 @@ public class ScriptEnvironmen {
         }
 
         stringBuilder.append("\n\n");
-        stringBuilder.append(environmentPath + " \"" + path + "\"");
+        stringBuilder.append(ShellQuote.quote(environmentPath)).append(" ").append(ShellQuote.quote(path));
         if (privateShell == null) {
             return "";
         }
@@ -347,7 +349,7 @@ public class ScriptEnvironmen {
         }
 
 
-        return environmentPath + " \"" + cachePath + "\" \"" + tag +  "\"";
+        return ShellQuote.quote(environmentPath) + " " + ShellQuote.quote(cachePath) + " \"" + tag + "\"";
     }
 
     static Process getRuntime() {

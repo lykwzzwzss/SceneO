@@ -96,8 +96,10 @@ public class KeepShell(private var rootMode: Boolean = true) {
     private fun getRuntimeShell() {
         if (p != null) return
         val getSu = Thread(Runnable {
-            mLock.lockInterruptibly()
+            var locked = false
             try {
+                mLock.lockInterruptibly()
+                locked = true
                 enterLockTime = System.currentTimeMillis()
                 p = if (rootMode) ShellExecutor.getSuperUserRuntime() else ShellExecutor.getRuntime()
                 out = p!!.outputStream
@@ -125,14 +127,22 @@ public class KeepShell(private var rootMode: Boolean = true) {
                 Log.e("getRuntime", "" + ex.message)
             } finally {
                 enterLockTime = 0L
-                mLock.unlock()
+                // 只有真正拿到锁的线程才能 unlock；等待锁时被 interrupt 的线程并未持有锁
+                if (locked) {
+                    try {
+                        mLock.unlock()
+                    } catch (ex: IllegalMonitorStateException) {
+                    }
+                }
             }
         })
         getSu.start()
         getSu.join(10000)
-        if (p == null && getSu.state != Thread.State.TERMINATED) {
+        if (getSu.state != Thread.State.TERMINATED) {
+            // 启动线程仍卡在 su 授权/写入：中断并回收进程，避免它继续占着 mLock 让后续命令永久等待
             enterLockTime = 0L
             getSu.interrupt()
+            tryExit()
         }
     }
 
@@ -152,7 +162,13 @@ public class KeepShell(private var rootMode: Boolean = true) {
         }
         getRuntimeShell()
 
-        mLock.lockInterruptibly()
+        // 等待锁时被 interrupt 不应把 InterruptedException 抛给调用方：恢复中断标记并按现有约定返回 "error"
+        try {
+            mLock.lockInterruptibly()
+        } catch (ex: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return "error"
+        }
         try {
             enterLockTime = System.currentTimeMillis()
             currentIsIdle = false
@@ -166,10 +182,12 @@ public class KeepShell(private var rootMode: Boolean = true) {
 
             shellOutputCache.clear()
             var unstart = true
+            var finished = false
             while (true) {
                 val line = currentReader.readLine() ?: break
                 if (line.contains(endTag)) {
                     shellOutputCache.append(line.substring(0, line.indexOf(endTag)))
+                    finished = true
                     break
                 } else if (line.contains(startTag)) {
                     shellOutputCache.clear()
@@ -179,6 +197,11 @@ public class KeepShell(private var rootMode: Boolean = true) {
                     shellOutputCache.append(line)
                     shellOutputCache.append("\n")
                 }
+            }
+            if (!finished) {
+                // shell 在结束标记之前退出/EOF：绝不能把残留缓存当作成功结果返回
+                tryExit()
+                return "error"
             }
             return shellOutputCache.toString().trim()
         }

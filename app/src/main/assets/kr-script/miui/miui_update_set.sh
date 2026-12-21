@@ -3,17 +3,17 @@ file="/system/etc/hosts"
 if [[ "$MAGISK_PATH" != "" ]]; then
     # Magisk 替换
 
-    if [[ ! -f $MAGISK_PATH$file ]]; then
-        mkdir -p $MAGISK_PATH/system/etc
-        cp $file $MAGISK_PATH$file
+    if [[ ! -f "$MAGISK_PATH$file" ]]; then
+        mkdir -p "$MAGISK_PATH/system/etc" || { echo '创建Magisk目录失败，已中止'; exit 1; }
+        cp "$file" "$MAGISK_PATH$file" || { echo '复制hosts到Magisk模块失败，已中止'; exit 1; }
     fi
 
     if [[ $state == 1 ]]; then
         # 恢复更新 移除规则
-        $BUSYBOX sed -i '/127.0.0.1\ \ \ \ \ \ \ update.miui.com/'d $MAGISK_PATH$file
+        $BUSYBOX sed -i '/127.0.0.1\ \ \ \ \ \ \ update.miui.com/'d "$MAGISK_PATH$file" || { echo '修改hosts失败，已中止'; exit 1; }
     else
         # 屏蔽更新 添加规则
-        $BUSYBOX sed -i '$a127.0.0.1\ \ \ \ \ \ \ update.miui.com' $MAGISK_PATH$file
+        echo '127.0.0.1        update.miui.com' >> "$MAGISK_PATH$file" || { echo '修改hosts失败，已中止'; exit 1; }
     fi
     pm clear com.android.updater 2> /dev/null
 
@@ -27,17 +27,35 @@ else
     echo '屏蔽MIUI在线更新下载地址(需要解锁System分区)...'
 
     path="/system/etc/hosts"
-    $BUSYBOX sed '/127.0.0.1\ \ \ \ \ \ \ update.miui.com/'d $path > /cache/hosts
+    if [ ! -r "$path" ]; then
+        echo "无法读取 $path，已中止"
+        exit 1
+    fi
+
+    tmp="/cache/hosts.$$"
+    if ! $BUSYBOX sed '/127.0.0.1\ \ \ \ \ \ \ update.miui.com/'d "$path" > "$tmp" || [ ! -s "$tmp" ]; then
+        rm -f "$tmp"
+        echo "读取或处理 $path 失败，已中止（未覆盖原文件）"
+        exit 1
+    fi
 
     if [[ ! $state = 1 ]]; then
-        $BUSYBOX sed -i '$a127.0.0.1\ \ \ \ \ \ \ update.miui.com' /cache/hosts
+        if ! echo '127.0.0.1        update.miui.com' >> "$tmp"; then
+            rm -f "$tmp"
+            echo '写入临时hosts失败，已中止（未覆盖原文件）'
+            exit 1
+        fi
         pm clear com.android.updater 2> /dev/null
         echo '已添加“127.0.0.1        update.miui.com”到hosts'
     fi;
 
-    cp /cache/hosts $path
-    chmod 0755 $path
-    rm /cache/hosts
+    if ! cp "$tmp" "$path"; then
+        rm -f "$tmp"
+        echo "写入 $path 失败，已中止"
+        exit 1
+    fi
+    chmod 0755 "$path"
+    rm -f "$tmp"
     sync
 
     echo '可能需要重启手机才会生效！'

@@ -1,5 +1,22 @@
 # SceneO 更新日志 (Changelog)
 
+## 5.0.3 (20261202) - 2026-12-21
+
+### 安全
+- 限制扩展脚本 `TryOpenActivity` 仅接受 `am start` / `am start-activity`，校验参数与特殊字符并做单引号转义，防止命令注入。
+- 统一 `BackupRestoreUtils`、`ScriptEnvironmen`、`MagiskExtend` 的 shell 参数转义。
+- `DaemonKernelClient` 增加路径校验，仅允许读写 `/sys/` 与 `/proc/` 下的合法路径。
+
+### 修复
+- **守护进程**：修复充电控制写入失败时丢失原状态与记录、节点未校验回读、慢命令被 2 秒超时截断、未定义模式反复重试、`manual_seq` 溢出、`waitpid` 信号中断、退出时未等待采样线程、关闭保活后无法恢复原始 `oom_score_adj`、`accept` 失败空转与 fd 继承、以及能力配置写入缺少 `fsync` 和临时文件清理的问题。
+- **启动 / 崩溃 / 保活**：`CrashHandler` 熔断计数改为同步写入并扩大捕获范围至 `Throwable`；分离崩溃堆栈与异步 logcat 日志，避免互相覆盖；首次启动 `busybox` 复制与检查移至后台线程；修复非 Root 设备无法弹出“修改系统设置”授权页、Root 检查超时竞态、保活“待还原”标记过早清除、以及首页采样异常后停更的问题。
+- **文件写入与 Shell**：新增原子写入（先写同目录临时文件并 `fsync`，再替换目标；不支持原子移动时退化为普通替换），用于配置与脚本保存；修复 `KeepShell` / `KeepShellAsync` 锁释放、EOF 误判与启动竞态；`DaemonKernelClient` 读超时调整为 8 秒；修复 `FragmentCpuModes` 无法获取守护进程状态时无限轮询，以及 `ActivityMiuiThermal` 备份写入中断可能留存残缺文件的问题。
+- **内置脚本**：修复 `thermal_conf2/config.sh` 清理目录时通配符被引号包裹、`ab_updater.sh` 路径未加引号与条件判断写反、`377_key/support.sh` 非法变量名、`low_ram/get.sh` 正则多余 `=`、`fast_charge.sh` 空参与相对路径问题；为 `props.sh`、`miui_update_set.sh`、`threads_set.sh` 增加源文件可读检查、唯一临时文件、退出码及非空校验，避免异常时覆盖原系统文件。
+
+### 性能
+- 帧率历史数据库升级至 v4，为 `fps_history(session)` 添加索引，清理操作改为单事务。
+- 资源解压缓存改用 `ConcurrentHashMap`；参数输入超长粘贴按剩余额度截断。
+
 ## 5.0.2 (20261201) - 2026-12-01
 
 针对高版本 Android / 定制 ROM 启动卡死、锁竞争与后台保活兼容性进行稳定性修复。

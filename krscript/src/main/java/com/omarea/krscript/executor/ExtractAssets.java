@@ -4,15 +4,16 @@ import android.content.Context;
 
 import com.omarea.common.shared.FileWrite;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Created by Hello on 2018/04/03.
  */
 
 public class ExtractAssets {
-    // 用于记录已经提取过的资源，避免重复提取浪费性能
-    private static HashMap<String, String> extractHisotry = new HashMap<String, String>();
+    private static final String ASSETS_PREFIX = "file:///android_asset/";
+    // 用于记录已经提取过的资源，避免重复提取浪费性能；可能被多个线程并发访问
+    private static final ConcurrentHashMap<String, String> extractHisotry = new ConcurrentHashMap<>();
 
     private Context context;
 
@@ -20,17 +21,23 @@ public class ExtractAssets {
         this.context = context;
     }
 
+    private static String normalize(String path) {
+        if (path.startsWith(ASSETS_PREFIX)) {
+            return path.substring(ASSETS_PREFIX.length());
+        }
+        return path;
+    }
+
     private String extractScript(String fileName) {
         if (fileName == null || fileName.isEmpty()) {
             return null;
         }
+        // 先规范化再查缓存，否则 file:/// 形式与普通形式会被当成两个不同的键而重复提取
+        fileName = normalize(fileName);
 
-        if (extractHisotry.containsKey(fileName)) {
-            return extractHisotry.get(fileName);
-        }
-
-        if (fileName.startsWith("file:///android_asset/")) {
-            fileName = fileName.substring("file:///android_asset/".length());
+        String cached = extractHisotry.get(fileName);
+        if (cached != null) {
+            return cached;
         }
 
         String filePath = FileWrite.INSTANCE.writePrivateShellFile(fileName, fileName, context);
@@ -46,16 +53,15 @@ public class ExtractAssets {
         if (fileName == null || fileName.isEmpty()) {
             return null;
         }
+        fileName = normalize(fileName);
 
-        if (extractHisotry.containsKey(fileName)) {
-            return extractHisotry.get(fileName);
+        String cached = extractHisotry.get(fileName);
+        if (cached != null) {
+            return cached;
         }
 
         if (fileName.endsWith(".sh")) {
             return extractScript(fileName);
-        }
-        if (fileName.startsWith("file:///android_asset/")) {
-            fileName = fileName.substring("file:///android_asset/".length());
         }
         String filePath = FileWrite.INSTANCE.writePrivateFile(context.getAssets(), fileName, fileName, context);
 
@@ -70,15 +76,14 @@ public class ExtractAssets {
         if (dir == null || dir.isEmpty()) {
             return null;
         }
-
-        if (extractHisotry.containsKey(dir)) {
-            return extractHisotry.get(dir);
+        dir = normalize(dir);
+        if (dir.endsWith("/")) {
+            dir = dir.substring(0, dir.length() - 1);
         }
 
-        if (dir.startsWith("file:///android_asset/")) {
-            dir = dir.substring("file:///android_asset/".length());
-        } else if (dir.endsWith("/")) {
-            dir = dir.substring(0, dir.length() - 1);
+        String cached = extractHisotry.get(dir);
+        if (cached != null) {
+            return cached;
         }
 
         try {
@@ -101,9 +106,6 @@ public class ExtractAssets {
     }
 
     public String getExtractPath(String file) {
-        return FileWrite.INSTANCE.getPrivateFilePath(
-                context,
-                (file.startsWith("file:///android_asset/") ? (file.substring("file:///android_asset/".length())) : file)
-        );
+        return FileWrite.INSTANCE.getPrivateFilePath(context, normalize(file));
     }
 }

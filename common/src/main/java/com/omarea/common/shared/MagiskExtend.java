@@ -301,7 +301,8 @@ public class MagiskExtend {
         if (RootFile.INSTANCE.itemExists(orginPath)) {
             String output = getMagiskReplaceFilePath(orginPath);
             String dir = new File(output).getParent();
-            KeepShellPublic.INSTANCE.doCmdSync("mkdir -p \"" + dir + "\"\necho '' > \"" + output + "\"");
+            if (dir == null) return;
+            KeepShellPublic.INSTANCE.doCmdSync("mkdir -p " + shellLiteral(dir) + " && echo '' > " + shellLiteral(output));
         }
     }
 
@@ -341,9 +342,12 @@ public class MagiskExtend {
             if (RootFile.INSTANCE.itemExists(newfile)) {
                 String output = getMagiskReplaceFilePath(orginPath);
                 String dir = new File(output).getParent();
-                KeepShellPublic.INSTANCE.doCmdSync("mkdir -p \"" + dir + "\"\n" + "cp -a \"" + newfile + "\" \"" + output + "\"\n" +
-                        "chmod -R 777 \"" + output + "\"");
-                return true;
+                if (dir == null) return false;
+                String cmd = "mkdir -p " + shellLiteral(dir) +
+                        " && cp -a " + shellLiteral(newfile) + " " + shellLiteral(output) +
+                        " && chmod -R 777 " + shellLiteral(output) +
+                        " && echo OK";
+                return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(cmd).trim());
             }
         }
         return false;
@@ -351,7 +355,7 @@ public class MagiskExtend {
 
     public static void cancelReplace(String orginPath) {
         String output = getMagiskReplaceFilePath(orginPath);
-        KeepShellPublic.INSTANCE.doCmdSync("rm -f \"" + output + "\"");
+        KeepShellPublic.INSTANCE.doCmdSync("rm -f " + shellLiteral(output));
     }
 
     public static String getProps() {
@@ -364,10 +368,11 @@ public class MagiskExtend {
     public static boolean updateProps(String fromFile) {
         if (spaceValidation(getTotalSizeOfFilesInDir(new File(fromFile)))) {
             if (RootFile.INSTANCE.fileExists(fromFile)) {
-                KeepShellPublic.INSTANCE.doCmdSync("cp \"" + fromFile + "\" " + MAGISK_PATH + "system.prop\n" +
-                        "chmod 644 " + MAGISK_PATH + "system.prop");
+                String target = MAGISK_PATH + "system.prop";
+                String cmd = "cp " + shellLiteral(fromFile) + " " + shellLiteral(target) +
+                        " && chmod 644 " + shellLiteral(target) + " && echo OK";
+                return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(cmd).trim());
             }
-            return true;
         }
         return false;
     }
@@ -397,9 +402,11 @@ public class MagiskExtend {
     private static boolean updateFile(String fromFile, String moduleFile) {
         if (spaceValidation(getTotalSizeOfFilesInDir(new File(fromFile)))) {
             if (RootFile.INSTANCE.fileExists(fromFile)) {
-                KeepShellPublic.INSTANCE.doCmdSync("cp \"" + fromFile + "\" " + MAGISK_PATH + moduleFile + "\nchmod 777 " + MAGISK_PATH + moduleFile);
+                String target = MAGISK_PATH + moduleFile;
+                String cmd = "cp " + shellLiteral(fromFile) + " " + shellLiteral(target) +
+                        " && chmod 777 " + shellLiteral(target) + " && echo OK";
+                return "OK".equals(KeepShellPublic.INSTANCE.doCmdSync(cmd).trim());
             }
-            return true;
         }
         return false;
     }

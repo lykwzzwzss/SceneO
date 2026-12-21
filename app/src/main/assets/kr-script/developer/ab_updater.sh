@@ -23,8 +23,8 @@ elif [[ -e "$out_dir" ]]; then
   exit 1
 fi
 
-files=$(7za l $rom)
-if [[ $(echo "$files" | grep payload.bin) == "" ]] && [[ $(echo "$files" | grep payload_properties.txt) == "" ]]; then
+files=$(7za l "$rom")
+if [[ $(echo "$files" | grep payload.bin) == "" ]] || [[ $(echo "$files" | grep payload_properties.txt) == "" ]]; then
   echo '压缩文件无效：payload.bin或payload_properties.txt缺失' 1>&2
   exit 1
 fi
@@ -32,7 +32,7 @@ fi
 echo '解压ROM……'
 7za e -o"$out_dir" "$rom" > /dev/null
 
-if [[ ! -f "$out_dir/payload.bin" ]] && [[ ! -f "$out_dir/payload_properties.txt" ]]; then
+if [[ ! -f "$out_dir/payload.bin" ]] || [[ ! -f "$out_dir/payload_properties.txt" ]]; then
   echo '解压失败：payload.bin或payload_properties.txt缺失' 1>&2
   exit 1
 fi

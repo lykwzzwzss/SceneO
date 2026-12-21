@@ -100,16 +100,34 @@ function set_system_prop() {
     echo 'Step1.挂载/system为读写'
     mount_all
 
-    $BUSYBOX sed "/$prop=/"d $path > /cache/build.prop
-    $BUSYBOX echo "$prop=$state" >> /cache/build.prop
+    if [ ! -r "$path" ]; then
+        echo "无法读取 $path，已中止"
+        return 1
+    fi
+
+    local tmp="/cache/build.prop.$$"
+    if ! $BUSYBOX sed "/$prop=/"d "$path" > "$tmp" || [ ! -s "$tmp" ]; then
+        rm -f "$tmp"
+        echo "读取或处理 $path 失败，已中止（未覆盖原文件）"
+        return 1
+    fi
+    if ! $BUSYBOX echo "$prop=$state" >> "$tmp"; then
+        rm -f "$tmp"
+        echo "写入临时文件失败，已中止（未覆盖原文件）"
+        return 1
+    fi
     echo "Step2.修改$prop=$state"
 
     echo 'Step3.写入文件'
-    cp /cache/build.prop $path
-    chmod 0755 $path
+    if ! cp "$tmp" "$path"; then
+        rm -f "$tmp"
+        echo "写入 $path 失败，已中止"
+        return 1
+    fi
+    chmod 0755 "$path"
 
     echo 'Step4.删除临时文件'
-    rm /cache/build.prop
+    rm -f "$tmp"
     sync
 
     echo ''

@@ -46,9 +46,11 @@ object KernelProrp {
     fun setProp(propName: String, value: String): Boolean {
         val qProp = shellQuote(propName)
         val qVal = shellQuote(value)
-        return KeepShellPublic.doCmdSync(
+        // 直接比较输出是否为 "error" 会把写入失败（空输出）误判为成功；显式回显写入结果
+        val result = KeepShellPublic.doCmdSync(
                 "chmod 664 $qProp 2>/dev/null\n" +
-                "echo $qVal > $qProp"
-        ) != "error"
+                "if echo $qVal > $qProp; then echo 1; else echo 0; fi"
+        )
+        return result.trim() == "1"
     }
 }

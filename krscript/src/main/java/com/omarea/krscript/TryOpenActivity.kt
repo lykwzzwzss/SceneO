@@ -28,7 +28,9 @@ class TryOpenActivity(private val context:  Context, private val activity:String
 
     fun tryOpen(): Boolean {
         if (activity.startsWith("am ")) {
-            return KeepShellPublic.doCmdSync(activity).contains("Start")
+            // 不再把整段 activity 原样交给 root shell：仅允许 am start/start-activity + 白名单参数，并逐 token 转义
+            val command = AmCommandGuard.toSafeCommand(activity) ?: return false
+            return KeepShellPublic.doCmdSync(command).contains("Start")
             // am start -W -n com.miui.voiceassist/com.xiaomi.voiceassistant.AiSettings.AiShortcutActivity -a action.intent.action.VIEW
         } else {
             try {

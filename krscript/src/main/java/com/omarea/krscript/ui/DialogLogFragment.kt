@@ -240,9 +240,17 @@ class DialogLogFragment : androidx.fragment.app.DialogFragment() {
         }
 
         override fun onExit(msg: Any?) {
-            updateLog(context.getString(R.string.kr_shell_completed), endColor)
+            // ShellHandlerBase.EVENT_EXIT 的 obj 是进程退出码；非 0 即使 stderr 为空也是失败，
+            // 不能一律打印“脚本运行结束”并按成功触发 autoOff/onSuccess
+            val exitCode = (msg as? Number)?.toInt() ?: -1
+            val success = exitCode == 0 && !hasError
+            if (success) {
+                updateLog(context.getString(R.string.kr_shell_completed), endColor)
+            } else {
+                updateLog(context.getString(R.string.kr_shell_finish_error) + " " + exitCode, errorColor)
+            }
             actionEventHandler.onCompleted()
-            if (!hasError) {
+            if (success) {
                 actionEventHandler.onSuccess()
             }
         }

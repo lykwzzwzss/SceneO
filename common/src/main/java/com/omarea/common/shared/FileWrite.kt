@@ -35,7 +35,7 @@ object FileWrite {
                 file.substring(0, if (file.lastIndexOf(".") > 0) file.lastIndexOf(".") else file.length)
 
             inputStream.use { ins ->
-                FileOutputStream(filePath).use { fileOutputStream ->
+                AtomicFileWriter.write(File(filePath)) { fileOutputStream ->
                     ins.copyTo(fileOutputStream, 20480)
                 }
             }
@@ -80,7 +80,7 @@ object FileWrite {
                 fileDir.mkdirs()
 
             inputStream.use { ins ->
-                FileOutputStream(filePath).use { fileOutputStream ->
+                AtomicFileWriter.write(File(filePath)) { fileOutputStream ->
                     ins.copyTo(fileOutputStream, 20480)
                 }
             }
@@ -107,12 +107,9 @@ object FileWrite {
             if (!fileDir.exists())
                 fileDir.mkdirs()
 
-            FileOutputStream(filePath).use { fileOutputStream ->
-                fileOutputStream.write(bytes, 0, bytes.size)
-            }
-            File(filePath).setExecutable(true, false)
-            //getApplicationContext().getClassLoader().getResourceAsStream("");
+            // 原子写入：并发读脚本/配置时只会看到完整旧文件或完整新文件，失败不残留半截文件
             val writedFile = File(filePath)
+            AtomicFileWriter.writeBytes(writedFile, bytes)
             writedFile.setWritable(true)
             writedFile.setExecutable(true)
             writedFile.setReadable(true)

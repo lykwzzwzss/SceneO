@@ -144,7 +144,7 @@ fn external_power_online() -> Option<bool> {
     found.then_some(false)
 }
 
-pub fn start_sampler_thread(state: Arc<Mutex<SharedState>>) {
+pub fn start_sampler_thread(state: Arc<Mutex<SharedState>>) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let _ = sys::SAMPLER_THREAD.set(thread::current());
         let mut charge_due = Instant::now();
@@ -248,7 +248,7 @@ pub fn start_sampler_thread(state: Arc<Mutex<SharedState>>) {
                 if let Some(bat) = charge::read_battery(unit) {
                     sensors_ok = Some(true);
                     let ts = now_ms();
-                    if charging && bat.is_charging && bat.current_ma.abs() > 100 {
+                    if charging && bat.is_charging && bat.current_ma.unsigned_abs() > 100 {
                         let duration_ms = last_charge_sample
                             .map_or(CHARGE_INTERVAL, |previous| {
                                 now.duration_since(previous).min(CHARGE_INTERVAL * 2)
@@ -277,7 +277,8 @@ pub fn start_sampler_thread(state: Arc<Mutex<SharedState>>) {
                             .ok()
                             .map(|st| (st.current_mode.clone(), st.top_app.clone()))
                             .unwrap_or_default();
-                        let power_mw = (bat.current_ma.abs() as f64 * bat.voltage_v).round() as i64;
+                        let power_mw =
+                            (bat.current_ma.unsigned_abs() as f64 * bat.voltage_v).round() as i64;
                         let line = format!(
                             "{ts}\t{:.1}\t{}\t{mode}\t{}\t{top}\t{}\t{}\t{power_mw}\n",
                             bat.temp_c,
@@ -336,7 +337,7 @@ pub fn start_sampler_thread(state: Arc<Mutex<SharedState>>) {
                 &sys::SAMPLER_THREAD,
             );
         }
-    });
+    })
 }
 
 #[cfg(test)]

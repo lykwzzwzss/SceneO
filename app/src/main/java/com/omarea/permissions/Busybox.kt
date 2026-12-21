@@ -2,6 +2,8 @@ package com.omarea.permissions
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.omarea.common.shared.FileWrite
 import com.omarea.common.shell.KeepShellPublic
 import com.omarea.common.ui.DialogHelper
@@ -14,6 +16,8 @@ import java.util.*
  */
 
 class Busybox(private var context: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     companion object {
         //是否已经安装busybox
         fun systemBusyboxInstalled(): Boolean {
@@ -80,23 +84,26 @@ class Busybox(private var context: Context) {
     fun forceInstall(next: Runnable) {
         val privateBusybox = FileWrite.getPrivateFilePath(context, "busybox")
         if (!(File(privateBusybox).exists() || FileWrite.writePrivateFile(context.assets, "toolkit/busybox", "busybox", context) == privateBusybox)) {
+            // 资产复制失败时原来直接 return：调用方（启动页）会永远停在“正在初始化权限与配置...”
+            mainHandler.post { showUnsupported() }
             return
         }
-        if (systemBusyboxInstalled()) {
-            next.run()
+        if (systemBusyboxInstalled() || installPrivateBusybox()) {
+            // 复制资产、写安装脚本和同步 root shell 都是阻塞操作，调用方放在 IO 线程执行；
+            // 回调与弹窗统一切回主线程，避免从后台线程操作 Dialog / 启动 Activity。
+            mainHandler.post(next)
         } else {
-            if (installPrivateBusybox()) {
-                next.run()
-            } else {
-                DialogHelper.alert(
-                        context,
-                        "",
-                        context.getString(R.string.busybox_nonsupport)
-                ) {
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                }.setCancelable(false)
-            }
+            mainHandler.post { showUnsupported() }
         }
     }
 
+    private fun showUnsupported() {
+        DialogHelper.alert(
+                context,
+                "",
+                context.getString(R.string.busybox_nonsupport)
+        ) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }.setCancelable(false)
+    }
 }

@@ -330,6 +330,7 @@ fn run_supervisor(mut staged_flag: bool, boot_script_flag: bool) {
         }
         sys::log_line(&format!("supervisor: spawned worker pid={child}"));
         let mut status: i32 = 0;
+        let mut reaped = false;
         loop {
             if sys::stop_requested() {
                 unsafe { sys::kill(child, sys::SIGTERM) };
@@ -337,6 +338,7 @@ fn run_supervisor(mut staged_flag: bool, boot_script_flag: bool) {
                     if unsafe { sys::waitpid(child, &mut status, 0) } >= 0
                         || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted
                     {
+                        reaped = true;
                         break;
                     }
                 }
@@ -344,9 +346,15 @@ fn run_supervisor(mut staged_flag: bool, boot_script_flag: bool) {
             }
             let waited = unsafe { sys::waitpid(child, &mut status, sys::WNOHANG) };
             if waited == child {
+                reaped = true;
                 break;
             }
             if waited < 0 {
+                let error = std::io::Error::last_os_error();
+                if error.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                sys::log_line(&format!("supervisor: waitpid failed: {error}"));
                 break;
             }
             thread::sleep(Duration::from_millis(500));
@@ -357,7 +365,9 @@ fn run_supervisor(mut staged_flag: bool, boot_script_flag: bool) {
         }
 
         // Exit code 0 means worker received graceful STOP via IPC; supervisor should exit too.
-        let exited_cleanly = (status & 0x7f) == 0 && matches!((status >> 8) & 0xff, 0 | 2);
+        // waitpid 失败时 status 仍是初始值 0，不能把它当成正常退出而让 supervisor 直接消失。
+        let exited_cleanly =
+            reaped && (status & 0x7f) == 0 && matches!((status >> 8) & 0xff, 0 | 2);
         if exited_cleanly {
             sys::log_line("supervisor: worker stopped gracefully, exiting");
             break;
@@ -405,7 +415,7 @@ fn run_worker(staged: bool, boot_script: bool, supervisor_pid: Option<i32>) -> i
         write_boot_verified_marker();
     }
     let charge_thread = charge::start_charge_thread(Arc::clone(&state), hardware);
-    sampler::start_sampler_thread(Arc::clone(&state));
+    let sampler_thread = sampler::start_sampler_thread(Arc::clone(&state));
     let scheduler_thread = scheduler::start_scheduler_thread(Arc::clone(&state));
     let supervisor_lost = watchdog::run_watchdog_loop(state, supervisor_pid);
     sys::request_stop();
@@ -414,6 +424,7 @@ fn run_worker(staged: bool, boot_script: bool, supervisor_pid: Option<i32>) -> i
     // 调度线程可能正卡在旧模式的 powercfg.sh 里。不等它退出就拉起新引擎，
     // 会让两个脚本并发写同一批 freq 节点，最终状态取决于谁后写。
     let _ = scheduler_thread.join();
+    let _ = sampler_thread.join();
     if restored && supervisor_lost && !staged && lifecycle_allows_recovery() {
         let result = env::current_exe().and_then(|exe| {
             std::process::Command::new(exe)
